@@ -51,8 +51,9 @@ export function createActionHandler(adapter: OberonAdapter): OberonServerActions
       transport(async () => {
         const user = await adapter.whoWill({ action: "pages", permission: "write" })
         await adapter.addComponent({
-          ...component,
-          data: component.data ?? INITIAL_DATA,
+          ...(component.type === "page"
+            ? { ...component, data: component.data ?? INITIAL_DATA }
+            : component),
           updatedAt: new Date(),
           updatedBy: user.email,
         })

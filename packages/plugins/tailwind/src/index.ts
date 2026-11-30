@@ -2,9 +2,9 @@ import "server-cli-only"
 import { createHash } from "crypto"
 
 import {
+  type OberonComponentRecord,
   type OberonPlugin,
   type OberonPluginAdapter,
-  type PageData,
   ResponseError,
 } from "@oberoncms/core"
 import { walkStep } from "walkjs"
@@ -16,13 +16,35 @@ import { buildCss } from "./compiler"
 const tailwindStateSchema = z.object({
   activeHash: z.string().nullable(),
   classes: z.array(z.string()),
+  exposedClassKeys: z.array(z.string()).default([]),
 })
 
 const classDelimiter = /\s+/u
 
-function collectTailwindClasses(data: PageData, classes = new Set<string>()) {
+function collectExposedClassKeys(component: OberonComponentRecord, keys = new Set<string>()) {
+  if (component.type !== "shared") {
+    return keys
+  }
+
+  for (const exposure of component.data.exposures) {
+    if (exposure.prop === "className") {
+      keys.add(exposure.key)
+    }
+  }
+
+  return keys
+}
+
+function collectTailwindClasses(
+  data: OberonComponentRecord["data"],
+  exposedClassKeys = new Set<string>(),
+  classes = new Set<string>(),
+) {
   for (const node of walkStep(data)) {
-    if (node.key !== "className" || typeof node.val !== "string") {
+    if (
+      typeof node.val !== "string" ||
+      (node.key !== "className" && !exposedClassKeys.has(String(node.key)))
+    ) {
       continue
     }
 
@@ -34,8 +56,11 @@ function collectTailwindClasses(data: PageData, classes = new Set<string>()) {
   return classes
 }
 
-export function extractTailwindClasses(data: PageData) {
-  return [...collectTailwindClasses(data)].sort()
+export function extractTailwindClasses(
+  data: OberonComponentRecord["data"],
+  exposedClassKeys = new Set<string>(),
+) {
+  return [...collectTailwindClasses(data, exposedClassKeys)].sort()
 }
 
 async function getState(adapter: Pick<OberonPluginAdapter, "getKV">) {
@@ -43,7 +68,7 @@ async function getState(adapter: Pick<OberonPluginAdapter, "getKV">) {
     await adapter.getKV({ namespace: name, key: "state" }),
   )
 
-  return parsed.success ? parsed.data : { activeHash: null, classes: [] }
+  return parsed.success ? parsed.data : { activeHash: null, classes: [], exposedClassKeys: [] }
 }
 
 async function getAsset(
@@ -62,68 +87,123 @@ async function getAsset(
 async function getAllPublishedClasses(
   adapter: Pick<OberonPluginAdapter, "listComponents" | "getComponent">,
 ) {
-  const classes = new Set<string>()
+  const components: OberonComponentRecord[] = []
   for (const { key } of await adapter.listComponents()) {
     const component = await adapter.getComponent({ key })
-    if (!component) continue
-    collectTailwindClasses(component.data, classes)
+    if (component) components.push(component)
   }
 
-  return [...classes].sort()
+  const exposedClassKeys = new Set<string>()
+  for (const component of components) {
+    collectExposedClassKeys(component, exposedClassKeys)
+  }
+
+  const classes = new Set<string>()
+  for (const { data } of components) {
+    collectTailwindClasses(data, exposedClassKeys, classes)
+  }
+
+  return {
+    classes: [...classes].sort(),
+    exposedClassKeys: [...exposedClassKeys].sort(),
+  }
 }
 
-async function writeStyles(adapter: Pick<OberonPluginAdapter, "putKV">, classes: string[]) {
+function arraysEqual(left: string[], right: string[]) {
+  return left.length === right.length && left.every((value, index) => value === right[index])
+}
+
+async function writeStyles(
+  adapter: Pick<OberonPluginAdapter, "putKV">,
+  classes: string[],
+  exposedClassKeys: string[],
+) {
   const css = await buildCss(classes)
   const hash = createHash("sha256").update(css).digest("hex")
   await adapter.putKV({ namespace: name, key: `asset:${hash}`, value: css })
-  await adapter.putKV({ namespace: name, key: "state", value: { activeHash: hash, classes } })
+  await adapter.putKV({
+    namespace: name,
+    key: "state",
+    value: { activeHash: hash, classes, exposedClassKeys },
+  })
 }
 
 async function syncStyles(
   adapter: Pick<OberonPluginAdapter, "listComponents" | "getKV" | "getComponent" | "putKV">,
 ) {
-  const classes = await getAllPublishedClasses(adapter)
+  const { classes, exposedClassKeys } = await getAllPublishedClasses(adapter)
   const state = await getState(adapter)
+  const exposedUnchanged = arraysEqual(exposedClassKeys, state.exposedClassKeys)
 
   if (!classes.length) {
-    if (state.activeHash === null && state.classes.length === 0) {
+    if (state.activeHash === null && state.classes.length === 0 && exposedUnchanged) {
       return
     }
 
-    await adapter.putKV({ namespace: name, key: "state", value: { activeHash: null, classes: [] } })
+    await adapter.putKV({
+      namespace: name,
+      key: "state",
+      value: { activeHash: null, classes: [], exposedClassKeys },
+    })
     return
   }
 
-  const unchanged =
-    classes.length === state.classes.length &&
-    classes.every((className, index) => className === state.classes[index])
-
-  if (unchanged && (await getAsset(adapter, state.activeHash))) {
+  const classesUnchanged = arraysEqual(classes, state.classes)
+  if (classesUnchanged && (await getAsset(adapter, state.activeHash))) {
+    if (!exposedUnchanged) {
+      await adapter.putKV({
+        namespace: name,
+        key: "state",
+        value: { activeHash: state.activeHash, classes, exposedClassKeys },
+      })
+    }
     return
   }
 
-  await writeStyles(adapter, classes)
+  await writeStyles(adapter, classes, exposedClassKeys)
 }
 
 async function mergeComponentStyles(
   adapter: Pick<OberonPluginAdapter, "getKV" | "putKV">,
-  data: PageData,
+  component: OberonComponentRecord,
 ) {
-  const componentClasses = collectTailwindClasses(data)
   const state = await getState(adapter)
+  const existingExposed = new Set(state.exposedClassKeys)
+  const mergedExposed = collectExposedClassKeys(component, new Set(existingExposed))
+  const componentClasses = collectTailwindClasses(component.data, mergedExposed)
 
-  if (!componentClasses.size && !state.classes.length) {
+  const existingClasses = new Set(state.classes)
+  const mergedClasses = new Set([...existingClasses, ...componentClasses])
+  const exposedChanged = mergedExposed.size > existingExposed.size
+  const classesChanged = mergedClasses.size > existingClasses.size
+
+  if (!mergedClasses.size) {
+    if (exposedChanged) {
+      await adapter.putKV({
+        namespace: name,
+        key: "state",
+        value: { activeHash: null, classes: [], exposedClassKeys: [...mergedExposed].sort() },
+      })
+    }
     return
   }
 
-  const existing = new Set(state.classes)
-  const merged = new Set([...existing, ...componentClasses])
-
-  if (merged.size === existing.size && state.activeHash !== null) {
+  if (!classesChanged && state.activeHash !== null) {
+    if (exposedChanged) {
+      await adapter.putKV({
+        namespace: name,
+        key: "state",
+        value: {
+          activeHash: state.activeHash,
+          classes: state.classes,
+          exposedClassKeys: [...mergedExposed].sort(),
+        },
+      })
+    }
     return
   }
 
-  await writeStyles(adapter, [...merged].sort())
+  await writeStyles(adapter, [...mergedClasses].sort(), [...mergedExposed].sort())
 }
 
 function toResponseError(error: unknown, fallbackMessage: string) {
@@ -140,10 +220,10 @@ function toResponseError(error: unknown, fallbackMessage: string) {
 
 async function refreshStyles(
   getAdapter: () => Pick<OberonPluginAdapter, "getKV" | "putKV">,
-  data: PageData,
+  component: OberonComponentRecord,
 ) {
   try {
-    await mergeComponentStyles(getAdapter(), data)
+    await mergeComponentStyles(getAdapter(), component)
   } catch (error) {
     throw toResponseError(error, "Failed to update Tailwind styles")
   }
@@ -202,13 +282,13 @@ export const plugin: OberonPlugin = ({ getAdapter: getBootstrapAdapter }) => ({
       ({ getAdapter, next }) =>
       async (component) => {
         await next(component)
-        await refreshStyles(getAdapter, component.data)
+        await refreshStyles(getAdapter, component)
       },
     updateComponent:
       ({ getAdapter, next }) =>
       async (component) => {
         await next(component)
-        await refreshStyles(getAdapter, component.data)
+        await refreshStyles(getAdapter, component)
       },
   },
 })

@@ -57,7 +57,7 @@ Use the exported types for exact method signatures.
 route dispatch, and component migration. See [Authentication](/docs/plugins/auth) for access checks.
 
 Each Component record stores the authored Puck data and its publication metadata. The `page` type
-uses its public path as the key.
+uses its public path as the key. The `shared` type keeps a stable key across display name changes.
 
 `getComponent({ key })` returns the record for a unique key or `null` if it is missing.
 `deleteComponent({ key })` uses the same key. `listComponents(type)` returns metadata for records of

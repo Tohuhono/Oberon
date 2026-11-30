@@ -110,6 +110,7 @@ export const clientActions = [
   "users",
   "images",
   "pages",
+  "library",
   "site",
   "login",
 ] as const
@@ -148,10 +149,26 @@ export type JsonValue = z.infer<typeof JsonValueSchema>
 /*
  * Components
  */
-const PuckDataSchema: z.ZodType<Data> = z.looseObject({
+export const PuckDataSchema: z.ZodType<Data> = z.looseObject({
   content: z.array(z.custom<Data["content"][number]>()),
   root: z.looseObject({}),
 })
+
+export const SharedExposureSchema = z.object({
+  key: z.string().min(1),
+  nodeId: z.string().min(1),
+  prop: z.string().min(1),
+  label: z.string().trim().min(1),
+})
+
+export const SharedComponentDataSchema = z.object({
+  name: z.string().trim().min(1),
+  tree: PuckDataSchema,
+  exposures: z.array(SharedExposureSchema),
+  defaults: z.record(z.string(), JsonValueSchema),
+})
+
+export type SharedComponentData = z.infer<typeof SharedComponentDataSchema>
 
 const PageKeySchema = z
   .string()
@@ -165,35 +182,51 @@ export const PageSchema = z.object({
   updatedBy: z.string(),
 })
 
-export const ComponentTypeSchema = z.enum(["page"])
+export const ComponentTypeSchema = z.enum(["page", "shared"])
 export type ComponentType = z.infer<typeof ComponentTypeSchema>
 
 const ComponentKeySchema = z.string().min(1, "Component key cannot be empty")
-export const ComponentRecordSchema = PageSchema.extend({
-  key: ComponentKeySchema,
-  type: ComponentTypeSchema,
-})
 
-export const AddComponentSchema = z.object({
+const PageComponentSchema = z.object({
   key: PageKeySchema,
-  type: ComponentTypeSchema,
-  data: PuckDataSchema.optional(),
+  type: z.literal("page"),
+  data: PuckDataSchema,
 })
+const SharedComponentSchema = z.object({
+  key: ComponentKeySchema,
+  type: z.literal("shared"),
+  data: SharedComponentDataSchema,
+})
+const PublicationSchema = PageSchema.pick({ updatedAt: true, updatedBy: true })
+
+export const ComponentRecordSchema = z.discriminatedUnion("type", [
+  PageComponentSchema.extend({ key: ComponentKeySchema }).extend(PublicationSchema.shape),
+  SharedComponentSchema.extend(PublicationSchema.shape),
+])
+
+export const AddComponentSchema = z.discriminatedUnion("type", [
+  PageComponentSchema.partial({ data: true }),
+  SharedComponentSchema,
+])
 
 export const GetComponentSchema = z.object({ key: ComponentKeySchema })
 
 export const DeleteComponentSchema = GetComponentSchema
 
-export const PublishComponentSchema = AddComponentSchema.required({ data: true })
+export const PublishComponentSchema = z.discriminatedUnion("type", [
+  PageComponentSchema,
+  SharedComponentSchema,
+])
 
 export const ComponentMetaSchema = z.object({
   key: ComponentKeySchema,
   type: ComponentTypeSchema,
-  updatedAt: z.date(),
-  updatedBy: z.string(),
+  ...PublicationSchema.shape,
 })
 
 export type OberonComponentRecord = z.infer<typeof ComponentRecordSchema>
+
+export type OberonSharedComponentRecord = Extract<OberonComponentRecord, { type: "shared" }>
 
 export type OberonComponentMeta = MaybeOptimistic<z.infer<typeof ComponentMetaSchema>>
 
@@ -349,7 +382,9 @@ export type OberonHandler = {
 }
 
 export type OberonAdapter = Omit<OberonPluginAdapter, "updateComponent"> & {
-  updateComponent: (data: Omit<OberonComponentRecord, "updatedAt">) => Promise<void>
+  updateComponent: (
+    data: z.infer<typeof PublishComponentSchema> & Pick<OberonComponentRecord, "updatedBy">,
+  ) => Promise<void>
   can: (data: z.infer<typeof CanSchema>) => Promise<boolean>
   handleRequest: (
     request: Request,
@@ -454,10 +489,19 @@ type DescriminatedContext =
   | {
       action: "edit" | "preview"
       data: Data | null
+      sharedComponents: Record<string, SharedComponentData>
     }
   | { action: "users"; data: OberonUser[] }
   | { action: "images"; data: OberonImage[] }
   | { action: "pages"; data: OberonComponentMeta[] }
+  | {
+      action: "library"
+      data: {
+        sources: OberonSharedComponentRecord[]
+        sourceKey: string | null
+        returnTo: string | null
+      }
+    }
   | { action: "site"; data: OberonSiteConfig }
   | {
       action: "login"

@@ -1,4 +1,4 @@
-import { ResolvePathSchema } from "@oberoncms/core"
+import { getSharedComponentLibrary, ResolvePathSchema } from "@oberoncms/core"
 import { Render } from "@oberoncms/core/render"
 import { createFileRoute } from "@tanstack/react-router"
 import { createServerFn } from "@tanstack/react-start"
@@ -23,6 +23,7 @@ const getPage = createServerFn({ method: "GET" })
   .validator(ResolvePathSchema)
   .handler(async ({ data }) => {
     const page = await actions.resolvePath(data)
+    const sharedComponents = await getSharedComponentLibrary(adapter)
     const activeHash = getActiveHash(
       await adapter.getKV({ namespace: "@oberoncms/plugin-tailwind", key: "state" }),
     )
@@ -33,7 +34,7 @@ const getPage = createServerFn({ method: "GET" })
         {stylesheet ? (
           <link rel="stylesheet" href={stylesheet} precedence="oberon-dynamic" />
         ) : null}
-        <Render data={page.data} config={clientConfig} />
+        <Render data={page.data} config={clientConfig} sharedComponents={sharedComponents} />
       </>,
     )
   })

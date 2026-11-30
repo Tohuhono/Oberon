@@ -8,6 +8,7 @@ import {
   AddUserSchema,
   defineOberonComponent,
   PageSchema,
+  PublishComponentSchema,
   SignInSchema,
   UserSchema,
 } from "./dtd"
@@ -138,12 +139,29 @@ describe("defineOberonComponent", { tags: ["ai", "feature-component-typing"] }, 
   })
 })
 
-describe("Component input schemas", { tags: ["ai", "feature-component-storage"] }, () => {
-  it("requires a route for a Page Component key", () => {
+describe("Component input schemas", { tags: ["ai", "feature-shared-components"] }, () => {
+  it("applies route validation only to Page Component keys", () => {
     expect(AddComponentSchema.parse({ key: "/articles/first-article", type: "page" })).toEqual({
       key: "/articles/first-article",
       type: "page",
     })
     expect(AddComponentSchema.safeParse({ key: "Article", type: "page" }).success).toBe(false)
+    const data = {
+      name: "Article",
+      tree: { content: [], root: { props: {} } },
+      exposures: [],
+      defaults: {},
+    }
+
+    expect(AddComponentSchema.parse({ key: "article", type: "shared", data })).toEqual({
+      key: "article",
+      type: "shared",
+      data,
+    })
+    expect(AddComponentSchema.safeParse({ key: "article", type: "shared" }).success).toBe(false)
+  })
+
+  it("requires data when publishing a Component", () => {
+    expect(PublishComponentSchema.safeParse({ key: "/test", type: "page" }).success).toBe(false)
   })
 })

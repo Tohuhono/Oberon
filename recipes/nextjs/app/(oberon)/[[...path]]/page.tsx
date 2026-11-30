@@ -1,4 +1,4 @@
-import { getMetaData } from "@oberoncms/core"
+import { getMetaData, getSharedComponentLibrary } from "@oberoncms/core"
 import { Render } from "@oberoncms/core/render"
 
 import { actions } from "@/oberon/actions"
@@ -17,5 +17,6 @@ export async function generateMetadata({ params }: { params: Promise<{ path?: st
 export default async function OberonRender({ params }: { params: Promise<{ path?: string[] }> }) {
   const { path = [] } = await params
   const page = await actions.resolvePath({ key: `/${path.join("/")}` })
-  return <Render data={page.data} config={clientConfig} />
+  const sharedComponents = await getSharedComponentLibrary(adapter)
+  return <Render data={page.data} config={clientConfig} sharedComponents={sharedComponents} />
 }

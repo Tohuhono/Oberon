@@ -11,7 +11,19 @@ import type {
   OberonServerActions,
 } from "./lib/dtd"
 import { ResponseError } from "./lib/dtd"
+import { getSharedComponentRecords, getSharedComponentLibrary } from "./lib/shared-components"
 import { parseClientAction, resolveSlug } from "./lib/utils"
+
+function pageEditorReturnPath(value: unknown) {
+  if (
+    typeof value !== "string" ||
+    !/^\/cms\/edit\/(?:[0-9a-zA-Z_.-]+(?:\/[0-9a-zA-Z_.-]+)*)?$/u.test(value)
+  ) {
+    return null
+  }
+
+  return value.split("/").some((segment) => segment === "." || segment === "..") ? null : value
+}
 
 async function getContext(
   { getComponent, getAllImages, listComponents, getAllUsers, getConfig }: OberonAdapter,
@@ -36,7 +48,8 @@ async function getContext(
       return {
         action,
         slug,
-        data: component?.data ?? null,
+        data: component?.type === "page" ? component.data : null,
+        sharedComponents: await getSharedComponentLibrary({ listComponents, getComponent }),
       }
     }
     case "users":
@@ -63,11 +76,21 @@ async function getContext(
         slug,
         data: await listComponents("page"),
       }
+    case "library":
+      return {
+        action,
+        slug,
+        data: {
+          sources: await getSharedComponentRecords({ listComponents, getComponent }),
+          sourceKey: typeof searchParams.source === "string" ? searchParams.source : null,
+          returnTo: pageEditorReturnPath(searchParams.returnTo),
+        },
+      }
   }
 }
 
 function getActionGroup(action: Exclude<ClientAction, "login">): AdapterActionGroup {
-  if (action === "edit" || action === "preview") {
+  if (action === "edit" || action === "preview" || action === "library") {
     return "pages"
   }
   return action

@@ -53,7 +53,11 @@ const useOberonPages = (pages: OberonComponentMeta[]) => {
           { key: newKey, type: "page", updatedAt: new Date(), updatedBy: "", pending: true },
         ])
         const component = await getComponent({ key })
-        await addComponent({ key: newKey, type: "page", data: component?.data })
+        await addComponent({
+          key: newKey,
+          type: "page",
+          data: component?.type === "page" ? component.data : undefined,
+        })
       })
     },
     deletePage: (key: OberonComponentMeta["key"]) => {

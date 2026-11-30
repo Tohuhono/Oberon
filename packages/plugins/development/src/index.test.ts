@@ -162,3 +162,91 @@ developmentAdapterTest.describe(
     )
   },
 )
+
+developmentAdapterTest.describe(
+  "Component migrations",
+  { tags: ["ai", "feature-shared-components"] },
+  () => {
+    developmentAdapterTest(
+      "migrates Puck data in both Pages and Shared components",
+      async ({ adapter: storage }) => {
+        const { initAdapter } = await import("@oberoncms/core/adapter")
+        const updatedAt = new Date()
+        const user = { id: "editor", email: "editor@example.com", role: "admin" as const }
+        const page = "/migration-page"
+        const shared = "migration-shared"
+        const publication = { updatedAt, updatedBy: user.email }
+
+        const adapter = initAdapter({
+          client: fromPartial({
+            version: 1,
+            components: {
+              Text: {
+                transforms: [
+                  (props: Record<string, unknown>) => {
+                    return { ...props, text: String(props.text) + " migrated" }
+                  },
+                ],
+              },
+            },
+          }),
+          plugins: [
+            () => ({
+              name: "component-storage",
+              adapter: {
+                listComponents: () => storage.listComponents,
+                getComponent: () => storage.getComponent,
+                getSite: () => storage.getSite,
+                updateComponent: () => storage.updateComponent,
+                updateSite: () => storage.updateSite,
+              },
+            }),
+          ],
+        })
+
+        await storage.updateSite({ ...publication, version: 1, components: { Text: 0 } })
+        await storage.addComponent({
+          ...publication,
+          key: page,
+          type: "page",
+          data: {
+            ...INITIAL_DATA,
+            content: [{ type: "Text", props: { id: "page-text", text: "page" } }],
+          },
+        })
+        await storage.addComponent({
+          ...publication,
+          key: shared,
+          type: "shared",
+          data: {
+            name: "Shared",
+            tree: {
+              ...INITIAL_DATA,
+              content: [{ type: "Text", props: { id: "shared-text", text: "shared" } }],
+            },
+            exposures: [],
+            defaults: {},
+          },
+        })
+
+        const migrate = async () => {
+          let chunk = await adapter.migrateData(user)
+          while (chunk.next && chunk.iteratorResult.value?.type !== "summary")
+            chunk = await chunk.next
+          return chunk.iteratorResult.value
+        }
+
+        await expect(migrate()).resolves.toMatchObject({
+          error: [],
+          success: expect.arrayContaining([page, shared]),
+        })
+        await expect(adapter.getComponent({ key: page })).resolves.toMatchObject({
+          data: { content: [{ props: { text: "page migrated" } }] },
+        })
+        await expect(adapter.getComponent({ key: shared })).resolves.toMatchObject({
+          data: { tree: { content: [{ props: { text: "shared migrated" } }] } },
+        })
+      },
+    )
+  },
+)

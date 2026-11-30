@@ -40,11 +40,11 @@ export function EditorWorkspace({
 }: {
   config: Config
   data: Data
-  metadata?: Metadata
+  metadata: Metadata
   onChange: (data: Data) => void
   onPublish: (data: Data) => Promise<void>
   header: ReactNode
-  fieldsFooter?: ReactNode
+  fieldsFooter: ReactNode
 }) {
   const { activeTab, setActiveTab } = useSidebarTab()
   const { currentViewport, setCurrentViewport } = useViewPort()
@@ -54,7 +54,7 @@ export function EditorWorkspace({
       <Puck
         config={config}
         data={data}
-        metadata={metadata}
+        metadata={{ ...metadata, showUnavailableSharedContent: true }}
         onChange={onChange}
         onAction={(action) => {
           if (action.type === "insert") {
