@@ -6,6 +6,8 @@
   "compilerOptions": {
     "rootDir": "${configDir}/src",
     "outDir": "${configDir}/dist",
+    "declaration": true,
+    "declarationMap": true,
     "esModuleInterop": true,
     "isolatedModules": true,
     "jsx": "preserve",
