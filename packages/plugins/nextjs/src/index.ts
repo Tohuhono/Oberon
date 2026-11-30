@@ -1,9 +1,4 @@
-import {
-  ComponentTypeSchema,
-  componentTag,
-  type ComponentType,
-  type OberonPlugin,
-} from "@oberoncms/core"
+import { componentTag, type ComponentType, type OberonPlugin } from "@oberoncms/core"
 import { nextCookies } from "better-auth/next-js"
 import { revalidatePath, updateTag, unstable_cache as cache } from "next/cache"
 import { headers } from "next/headers"
@@ -14,11 +9,13 @@ import { name, version } from "../package.json" with { type: "json" }
 
 export { createRestHandler } from "./handler"
 
-const componentListTag = (type: ComponentType) => `oberon-components-${type}`
+const componentListTag = (type?: ComponentType) =>
+  type ? `oberon-components-${type}` : "oberon-components"
 
 async function refreshComponent({ key, type }: { key: string; type: ComponentType }) {
   updateTag(await componentTag(key))
   updateTag(componentListTag(type))
+  updateTag(componentListTag())
 
   if (type === "page") {
     revalidatePath(key)
@@ -111,11 +108,7 @@ export const plugin: OberonPlugin = ({ phase }) => {
             listComponents:
               ({ next }) =>
               (type) =>
-                cache(next, ["oberon-list-components"], {
-                  tags: type
-                    ? [componentListTag(type)]
-                    : ComponentTypeSchema.options.map(componentListTag),
-                })(type),
+                cache(next, ["oberon-list-components"], { tags: [componentListTag(type)] })(type),
             getAllUsers: ({ next }) =>
               cache(next, ["oberon-get-all-users"], {
                 tags: ["oberon-users"],
