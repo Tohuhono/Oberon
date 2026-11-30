@@ -1,12 +1,7 @@
 import "server-cli-only"
 import { createHash } from "crypto"
 
-import {
-  ComponentTypeSchema,
-  type OberonPlugin,
-  type OberonPluginAdapter,
-  ResponseError,
-} from "@oberoncms/core"
+import { type OberonPlugin, type OberonPluginAdapter, ResponseError } from "@oberoncms/core"
 import { walkAsyncStep } from "walkjs"
 import { z } from "zod"
 
@@ -61,15 +56,14 @@ async function getAllPublishedClasses(
   adapter: Pick<OberonPluginAdapter, "listComponents" | "getComponent">,
 ) {
   const classes = new Set<string>()
-  for (const type of ComponentTypeSchema.options) {
-    for (const { key } of await adapter.listComponents(type)) {
-      const component = await adapter.getComponent({ key })
-      if (!component) continue
-      for (const className of await extractTailwindClasses(component.data)) {
-        classes.add(className)
-      }
+  for (const { key } of await adapter.listComponents()) {
+    const component = await adapter.getComponent({ key })
+    if (!component) continue
+    for (const className of await extractTailwindClasses(component.data)) {
+      classes.add(className)
     }
   }
+
   return [...classes].sort()
 }
 
@@ -100,6 +94,14 @@ async function syncStyles(
   await adapter.putKV({ namespace: name, key: `asset:${hash}`, value: css })
 
   await adapter.putKV({ namespace: name, key: "state", value: { activeHash: hash, classes } })
+}
+
+async function refreshStyles(getAdapter: () => Parameters<typeof syncStyles>[0]) {
+  try {
+    await syncStyles(getAdapter())
+  } catch (error) {
+    console.error("Failed to update Tailwind styles", error)
+  }
 }
 
 export const plugin: OberonPlugin = ({ getAdapter: getBootstrapAdapter }) => ({
@@ -159,23 +161,23 @@ export const plugin: OberonPlugin = ({ getAdapter: getBootstrapAdapter }) => ({
     }
   },
   adapter: {
+    addComponent:
+      ({ getAdapter, next }) =>
+      async (component) => {
+        await next(component)
+        await refreshStyles(getAdapter)
+      },
     updateComponent:
       ({ getAdapter, next }) =>
-      async (page) => {
-        try {
-          await next(page)
-          await syncStyles(getAdapter())
-        } catch (error) {
-          if (error instanceof ResponseError) {
-            throw error
-          }
-
-          throw new ResponseError(
-            error instanceof Error && error.message
-              ? `Failed to update Tailwind styles: ${error.message}`
-              : "Failed to update Tailwind styles",
-          )
-        }
+      async (component) => {
+        await next(component)
+        await refreshStyles(getAdapter)
+      },
+    deleteComponent:
+      ({ getAdapter, next }) =>
+      async (component) => {
+        await next(component)
+        await refreshStyles(getAdapter)
       },
   },
 })

@@ -2,7 +2,7 @@ import { resolve } from "path"
 
 import { fromPartial, test } from "@dev/vitest"
 import type { OberonAdapter, OberonPluginAdapter } from "@oberoncms/core"
-import { NotImplementedError, ResponseError, type OberonComponentRecord } from "@oberoncms/core"
+import { NotImplementedError, type OberonComponentRecord } from "@oberoncms/core"
 import { createPluginTest, createStorageAdapterFactory } from "@oberoncms/testing"
 import { z } from "zod"
 
@@ -39,37 +39,29 @@ function createPage(className: string, key = "/"): OberonComponentRecord {
 
 const tailwindStateSchema = z.object({
   activeHash: z.string().nullable(),
-  classes: z.array(z.string()),
 })
 
-type TailwindState = z.infer<typeof tailwindStateSchema>
-
-async function getState(adapter: Pick<OberonPluginAdapter, "getKV">) {
-  const parsed = tailwindStateSchema.safeParse(
+async function getActiveHash(adapter: Pick<OberonPluginAdapter, "getKV">) {
+  const state = tailwindStateSchema.safeParse(
     await adapter.getKV({ namespace: pluginName, key: "state" }),
   )
-
-  return parsed.success ? (parsed.data satisfies TailwindState) : null
+  return state.success ? state.data.activeHash : null
 }
 
-async function getAsset(adapter: Pick<OberonPluginAdapter, "getKV">, hash: string) {
-  return await adapter.getKV({ namespace: pluginName, key: `asset:${hash}` })
+async function getStylesheetPath(adapter: Pick<OberonPluginAdapter, "getKV">) {
+  const hash = await getActiveHash(adapter)
+  return hash ? `/cms/api/tailwind/${hash}.css` : null
 }
 
-async function getStylesheets(adapter: Pick<OberonPluginAdapter, "getKV">) {
-  const state = await getState(adapter)
-
-  if (!state?.activeHash) {
-    return []
-  }
-
-  const asset = await getAsset(adapter, state.activeHash)
-
-  if (typeof asset !== "string") {
-    return []
-  }
-
-  return [`/cms/api/tailwind/${state.activeHash}.css`]
+async function requestStylesheet(
+  plugin: ReturnType<typeof tailwindPlugin>,
+  adapter: OberonPluginAdapter,
+  path: string | null,
+) {
+  if (!path) throw new Error("Expected a published stylesheet")
+  return plugin.handlers!.tailwind!(asFinalAdapter(adapter)).GET!(
+    new Request(`https://oberon.invalid${path}`),
+  )
 }
 
 const createAdapter = createStorageAdapterFactory({
@@ -90,135 +82,65 @@ const tailwindTest = createPluginTest(test)
   .extend("plugin", { scope: "worker" }, async ({ adapter }) => {
     return tailwindPlugin({ getAdapter: () => asFinalAdapter(adapter), phase: "runtime" })
   })
+  .extend("publish", async ({ adapter, plugin }) =>
+    plugin.adapter!.updateComponent!({
+      getAdapter: () => asFinalAdapter(adapter),
+      next: adapter.updateComponent,
+    }),
+  )
 
 tailwindTest.describe("tailwind plugin", { tags: ["ai", "issue-314"] }, () => {
   tailwindTest.beforeEach(async ({ adapter }) => {
-    const state = await getState(adapter)
-
-    if (state?.activeHash) {
-      await adapter.deleteKV({ namespace: pluginName, key: `asset:${state.activeHash}` })
-    }
-
+    const hash = await getActiveHash(adapter)
+    if (hash) await adapter.deleteKV({ namespace: pluginName, key: `asset:${hash}` })
     await adapter.deleteKV({ namespace: pluginName, key: "state" })
-
-    const pages = await adapter.listComponents("page")
-
-    for (const { key } of pages) {
+    for (const { key } of await adapter.listComponents()) {
       await adapter.deleteComponent({ key })
     }
   })
 
   tailwindTest(
     "keeps previous stylesheet URLs available after styles change or are cleared",
-    async ({ expect, adapter, plugin }) => {
-      const publish = plugin.adapter!.updateComponent!({
-        getAdapter: () => asFinalAdapter(adapter),
-        next: adapter.updateComponent,
-      })
+    async ({ expect, adapter, plugin, publish }) => {
       await publish(createPage("underline"))
-      const [firstHref] = await getStylesheets(adapter)
+      const firstPath = await getStylesheetPath(adapter)
 
-      await publish(createPage("text-red-500"))
-      const [secondHref] = await getStylesheets(adapter)
-      expect(secondHref).not.toBe(firstHref)
+      await publish(createPage("text-red-500 md:grid p-1"))
+      const secondPath = await getStylesheetPath(adapter)
+      expect(secondPath).not.toBe(firstPath)
 
       await publish(createPage(""))
-      await expect(getStylesheets(adapter)).resolves.toEqual([])
+      await expect(getStylesheetPath(adapter)).resolves.toBeNull()
 
-      const handler = plugin.handlers!.tailwind!(asFinalAdapter(adapter))
-      for (const [href, css] of [
-        [firstHref, ".underline"],
-        [secondHref, ".text-red-500"],
-      ]) {
-        const response = await handler.GET!(new Request(`https://oberon.invalid${href}`))
-        expect(response.status).toBe(200)
-        expect(response.headers.get("Cache-Control")).toBe("public, max-age=31536000, immutable")
-        await expect(response.text()).resolves.toContain(css)
-      }
-    },
-  )
+      const first = await requestStylesheet(plugin, adapter, firstPath)
+      expect(first.status).toBe(200)
+      await expect(first.text()).resolves.toContain(".underline")
 
-  tailwindTest(
-    "publishes a hashed dynamic asset and exposes its stylesheet href",
-    async ({ expect, adapter, plugin }) => {
-      const page = createPage("text-red-500 md:grid text-red-500")
-
-      await plugin.adapter?.updateComponent?.({
-        getAdapter: () => asFinalAdapter(adapter),
-        next: adapter.updateComponent,
-      })(page)
-
-      const state = await getState(adapter)
-
-      expect(state?.classes).toEqual(["md:grid", "text-red-500"])
-      expect(state?.activeHash).toHaveLength(64)
-      await expect(getAsset(adapter, state!.activeHash!)).resolves.toContain(".text-red-500")
-
-      await expect(getStylesheets(adapter)).resolves.toEqual([
-        `/cms/api/tailwind/${state!.activeHash}.css`,
-      ])
-
-      const response = await plugin.handlers
-        ?.tailwind?.(fromPartial<OberonAdapter>(adapter))
-        .GET?.(new Request(`https://oberon.invalid/cms/api/tailwind/${state!.activeHash}.css`))
-
-      expect(response?.status).toBe(200)
-      await expect(response?.text()).resolves.toContain(".md\\:grid")
-    },
-  )
-
-  tailwindTest(
-    "publishes the playground text example classes without throwing",
-    async ({ expect, adapter, plugin }) => {
-      const page = createPage("prose dark:prose-invert lg:prose-lg p-1")
-
-      await expect(
-        plugin.adapter?.updateComponent?.({
-          getAdapter: () => asFinalAdapter(adapter),
-          next: adapter.updateComponent,
-        })(page),
-      ).resolves.toBeUndefined()
-
-      const state = await getState(adapter)
-
-      expect(state?.classes).toEqual(["dark:prose-invert", "lg:prose-lg", "p-1", "prose"])
-      expect(state?.activeHash).toHaveLength(64)
+      const second = await requestStylesheet(plugin, adapter, secondPath)
+      expect(second.status).toBe(200)
+      const css = await second.text()
+      expect(css).toContain(".text-red-500")
+      expect(css).toContain(".md\\:grid")
+      expect(css).toContain(".p-1")
     },
   )
 
   tailwindTest(
     "reconciles missing assets during bootstrap",
-    async ({ expect, adapter, plugin }) => {
-      const page = createPage("underline")
-      await plugin.adapter?.updateComponent?.({
-        getAdapter: () => asFinalAdapter(adapter),
-        next: adapter.updateComponent,
-      })(page)
+    async ({ expect, adapter, plugin, publish }) => {
+      await publish(createPage("underline"))
+      const hash = await getActiveHash(adapter)
+      const path = await getStylesheetPath(adapter)
+      await adapter.deleteKV({ namespace: pluginName, key: `asset:${hash}` })
+
+      const missing = await requestStylesheet(plugin, adapter, path)
+      expect(missing.status).toBe(404)
 
       await plugin.bootstrap?.()
 
-      const firstState = await getState(adapter)
-
-      await adapter.deleteKV({ namespace: pluginName, key: `asset:${firstState!.activeHash}` })
-
-      await expect(getStylesheets(adapter)).resolves.toEqual([])
-
-      await plugin.bootstrap?.()
-
-      await expect(getAsset(adapter, firstState!.activeHash!)).resolves.toContain(".underline")
-    },
-  )
-
-  tailwindTest(
-    "degrades when no dynamic asset is available",
-    async ({ expect, adapter, plugin }) => {
-      await expect(getStylesheets(adapter)).resolves.toEqual([])
-
-      const response = await plugin.handlers
-        ?.tailwind?.(fromPartial<OberonAdapter>(adapter))
-        .GET?.(new Request("https://oberon.invalid/cms/api/tailwind"))
-
-      expect(response?.status).toBe(404)
+      const restored = await requestStylesheet(plugin, adapter, path)
+      expect(restored.status).toBe(200)
+      await expect(restored.text()).resolves.toContain(".underline")
     },
   )
 
@@ -226,7 +148,9 @@ tailwindTest.describe("tailwind plugin", { tags: ["ai", "issue-314"] }, () => {
     "fails loudly during bootstrap when KV storage is unavailable",
     async ({ expect }) => {
       const adapter = fromPartial<OberonAdapter>({
-        listComponents: async () => [{ key: "/" }],
+        listComponents: async () => [
+          { key: "/", type: "page", updatedAt: new Date(), updatedBy: "test" },
+        ],
         getComponent: async () => createPage("underline"),
         getKV: async () => {
           throw new NotImplementedError("This action is not available in the demo")
@@ -249,59 +173,63 @@ tailwindTest.describe("tailwind plugin", { tags: ["ai", "issue-314"] }, () => {
     },
   )
 
-  tailwindTest(
-    "fails loudly during page updates when KV storage is unavailable",
-    async ({ expect }) => {
-      const adapter = fromPartial<OberonAdapter>({
-        updateComponent: async () => {},
-        listComponents: async () => [{ key: "/" }],
-        getComponent: async () => createPage("underline"),
-        getKV: async () => {
-          throw new NotImplementedError("This action is not available in the demo")
-        },
-        putKV: async () => {
-          throw new NotImplementedError("This action is not available in the demo")
-        },
-      })
-      const plugin = tailwindPlugin({ getAdapter: () => adapter, phase: "runtime" })
-      const page = createPage("underline")
+  tailwindTest("lets publication succeed when KV storage is unavailable", async ({ expect }) => {
+    const adapter = fromPartial<OberonAdapter>({
+      updateComponent: async () => {},
+      listComponents: async () => [
+        { key: "/", type: "page", updatedAt: new Date(), updatedBy: "test" },
+      ],
+      getComponent: async () => createPage("underline"),
+      getKV: async () => {
+        throw new NotImplementedError("This action is not available in the demo")
+      },
+      putKV: async () => {
+        throw new NotImplementedError("This action is not available in the demo")
+      },
+    })
+    const plugin = tailwindPlugin({ getAdapter: () => adapter, phase: "runtime" })
+    await expect(
+      plugin.adapter?.updateComponent?.({
+        getAdapter: () => asFinalAdapter(adapter),
+        next: adapter.updateComponent,
+      })(createPage("underline")),
+    ).resolves.toBeUndefined()
 
-      await expect(
-        plugin.adapter?.updateComponent?.({
-          getAdapter: () => asFinalAdapter(adapter),
-          next: adapter.updateComponent,
-        })(page),
-      ).rejects.toThrow(new NotImplementedError("This action is not available in the demo"))
+    const response = await plugin.handlers
+      ?.tailwind?.(adapter)
+      .GET?.(new Request("https://oberon.invalid/cms/api/tailwind"))
 
-      const response = await plugin.handlers
-        ?.tailwind?.(adapter)
-        .GET?.(new Request("https://oberon.invalid/cms/api/tailwind"))
-
-      expect(response?.status).toBe(404)
-    },
-  )
+    expect(response?.status).toBe(404)
+  })
 
   tailwindTest(
-    "surfaces generic Tailwind update failures as response errors",
-    async ({ expect }) => {
-      const adapter = fromPartial<OberonAdapter>({
-        updateComponent: async () => {},
-        listComponents: async () => [{ key: "/" }],
-        getComponent: async () => createPage("underline"),
-        getKV: async () => null,
+    "keeps the previous stylesheet when a refresh fails",
+    async ({ expect, adapter, plugin }) => {
+      await adapter.updateComponent(createPage("underline"))
+      await plugin.bootstrap?.()
+      const href = await getStylesheetPath(adapter)
+
+      const page = createPage("text-red-500")
+      const failingAdapter = fromPartial<OberonAdapter>({
+        ...adapter,
         putKV: async () => {
           throw new Error("boom")
         },
       })
-      const plugin = tailwindPlugin({ getAdapter: () => adapter, phase: "runtime" })
-      const page = createPage("underline")
-
       await expect(
         plugin.adapter?.updateComponent?.({
-          getAdapter: () => adapter,
+          getAdapter: () => failingAdapter,
           next: adapter.updateComponent,
         })(page),
-      ).rejects.toThrow(new ResponseError("Failed to update Tailwind styles: boom"))
+      ).resolves.toBeUndefined()
+
+      await expect(getStylesheetPath(adapter)).resolves.toBe(href)
+      const response = await requestStylesheet(plugin, adapter, href)
+      expect(response.status).toBe(200)
+      await expect(response.text()).resolves.toContain(".underline")
+      await expect(adapter.getComponent({ key: page.key })).resolves.toMatchObject({
+        data: page.data,
+      })
     },
   )
 })

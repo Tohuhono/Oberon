@@ -22,9 +22,10 @@ for plugin order. The installer does not add this plugin automatically.
 
 ## Generated styles
 
-Bootstrap and page updates collect classes from all published pages. The plugin stores CSS and its
-hash through the Adapter's key-value methods. The state uses namespace `@oberoncms/plugin-tailwind`
-and key `state`.
+Bootstrap and Component changes collect classes from all published Components. The Plugin stores CSS
+and its hash through the Adapter's key-value methods. The state uses namespace
+`@oberoncms/plugin-tailwind` and key `state`. If a refresh fails after publication, the Plugin logs
+the error and keeps the previous stylesheet available.
 
 Read the active hash in your server render route:
 
