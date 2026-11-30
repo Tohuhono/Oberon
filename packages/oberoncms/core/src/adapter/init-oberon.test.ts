@@ -50,9 +50,11 @@ describe("adapter handlers", { tags: ["ai", "feature-runtime-composition"] }, ()
     const databasePlugin: OberonPlugin = () => ({
       name: "database-plugin",
       adapter: {
-        listComponents: () => async (type) => [
-          { key: "/database", type, updatedAt: new Date(), updatedBy: "system" },
-        ],
+        listComponents:
+          () =>
+          async (type = "page") => [
+            { key: "/database", type, updatedAt: new Date(), updatedBy: "system" },
+          ],
       },
     })
 

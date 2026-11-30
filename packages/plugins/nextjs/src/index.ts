@@ -1,4 +1,9 @@
-import { componentTag, type ComponentType, type OberonPlugin } from "@oberoncms/core"
+import {
+  ComponentTypeSchema,
+  componentTag,
+  type ComponentType,
+  type OberonPlugin,
+} from "@oberoncms/core"
 import { nextCookies } from "better-auth/next-js"
 import { revalidatePath, updateTag, unstable_cache as cache } from "next/cache"
 import { headers } from "next/headers"
@@ -106,7 +111,11 @@ export const plugin: OberonPlugin = ({ phase }) => {
             listComponents:
               ({ next }) =>
               (type) =>
-                cache(next, ["oberon-list-components"], { tags: [componentListTag(type)] })(type),
+                cache(next, ["oberon-list-components"], {
+                  tags: type
+                    ? [componentListTag(type)]
+                    : ComponentTypeSchema.options.map(componentListTag),
+                })(type),
             getAllUsers: ({ next }) =>
               cache(next, ["oberon-get-all-users"], {
                 tags: ["oberon-users"],
