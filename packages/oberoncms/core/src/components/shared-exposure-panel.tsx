@@ -11,7 +11,7 @@ import {
   getExposureField,
   getSharedComponentExposures,
   indexSharedTree,
-  isSharedEditorComponent,
+  isSharedComponentKey,
 } from "../lib/shared-components"
 
 const usePuck = createUsePuck()
@@ -22,12 +22,11 @@ export function SharedExposurePanel() {
   const config = usePuck((state) => state.config)
   const dispatch = usePuck((state) => state.dispatch)
   const exposures = getSharedComponentExposures(currentData)
-  const { nodes, owned } = indexSharedTree(currentData, exposures, config)
+  const nodes = indexSharedTree(currentData, config)
   const selectedId = selectedItem?.props.id
   const component = selectedItem ? config.components[selectedItem.type] : undefined
-  const selectedIsOwned = selectedId !== undefined && owned.has(selectedId)
   const fields =
-    selectedIsOwned || (selectedItem && isSharedEditorComponent(selectedItem.type))
+    selectedItem && isSharedComponentKey(selectedItem.type)
       ? []
       : Object.entries(component?.fields ?? {}).filter(([prop]) => prop !== "id" && prop !== "puck")
   const selectedExposures = new Map(
@@ -65,11 +64,6 @@ export function SharedExposurePanel() {
       </p>
       {selectedItem ? (
         <div className="mt-4 space-y-2">
-          {selectedIsOwned && (
-            <p className="text-xs text-muted-foreground">
-              Each instance owns the contents of this exposed slot.
-            </p>
-          )}
           {fields.map(([prop, { label: fieldLabel, type }]) => {
             const exposure = selectedExposures.get(prop)
             const label = fieldLabel || prop
@@ -141,8 +135,7 @@ export function SharedExposurePanel() {
         <h4 className="text-sm font-medium">All Exposed props</h4>
         {exposures.map((exposure) => {
           const node = nodes.get(exposure.nodeId)
-          const field =
-            node && !owned.has(exposure.nodeId) && getExposureField(node, exposure.prop, config)
+          const field = node && getExposureField(node, exposure.prop, config)
 
           return (
             <div key={exposure.key} className="flex items-center justify-between gap-2 text-sm">

@@ -10,7 +10,7 @@ import { withSharedComponentMetadata } from "../lib/shared-components"
 import { Header } from "./editor/header"
 import { ResolvedPreview } from "./editor/resolved-preview"
 import { EditorWorkspace } from "./editor/workspace"
-import { withSharedEditorComponents } from "./shared-component-render"
+import { withSharedComponents } from "./shared-component-render"
 import { SharedInstancePanel } from "./shared-instance-panel"
 
 export function Editor(props: {
@@ -24,25 +24,24 @@ export function Editor(props: {
 
 function PageEditor({ path, data, config, sharedComponents }: Parameters<typeof Editor>[0]) {
   const { publishComponent } = useOberonActions()
-  const editorSession = useMemo(
-    () => withSharedEditorComponents(config, sharedComponents, ResolvedPreview),
-    [config, sharedComponents],
-  )
   const [localData, setLocalData] = useLocalData(path, config)
-  const [editorData] = useState(() => editorSession.toEditorData(localData ?? data ?? INITIAL_DATA))
+  const [editorData] = useState(() => localData ?? data ?? INITIAL_DATA)
+  const editorConfig = useMemo(
+    () => withSharedComponents(config, sharedComponents, ResolvedPreview, { data: editorData }),
+    [config, sharedComponents, editorData],
+  )
 
   const onPublish = async (pageData: Data) => {
-    const storedData = editorSession.toStoredData(pageData)
-    await publishComponent({ key: path, type: "page", data: storedData })
+    await publishComponent({ key: path, type: "page", data: pageData })
     setLocalData(null)
   }
 
   return (
     <EditorWorkspace
-      config={editorSession.config}
+      config={editorConfig}
       data={editorData}
       metadata={withSharedComponentMetadata(undefined, { sharedComponents })}
-      onChange={(nextData) => setLocalData(editorSession.toStoredData(nextData))}
+      onChange={setLocalData}
       onPublish={onPublish}
       header={<Header path={path} onPublish={onPublish} />}
       fieldsFooter={<SharedInstancePanel path={path} library={sharedComponents} />}

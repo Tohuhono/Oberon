@@ -1,6 +1,6 @@
 import { describe, expect, fromPartial, it } from "@dev/vitest"
 import type { Data, SlotComponent } from "@puckeditor/core"
-import { createElement } from "react"
+import { createElement, type ReactNode } from "react"
 import { renderToReadableStream } from "react-dom/server"
 
 import type { OberonClientConfig, SharedComponentLibrary } from "./lib/dtd"
@@ -34,8 +34,8 @@ describe(
           root: { props: { title: "Site header", exposures: [] } },
           content: [
             {
-              type: "SharedComponent",
-              props: { id: "navigation-in-header", sharedComponentKey: "/_shared/navigation" },
+              type: "/_shared/navigation",
+              props: { id: "navigation-in-header" },
             },
           ],
         },
@@ -60,17 +60,16 @@ describe(
       const data: Data = {
         root: {},
         content: ["First", "Second"].map((text) => ({
-          type: "SharedComponent",
+          type: "/_shared/article",
           props: {
             id: text,
-            sharedComponentKey: "/_shared/article",
             [body]: [
               { type: "Text", props: { id: `${text}-child`, text } },
               ...(text === "First"
                 ? [
                     {
-                      type: "SharedComponent",
-                      props: { id: "header-in-article", sharedComponentKey: "/_shared/header" },
+                      type: "/_shared/header",
+                      props: { id: "header-in-article" },
                     },
                   ]
                 : []),
@@ -96,8 +95,8 @@ describe(
 
     it("renders available content when a Shared component contains missing or circular references", async () => {
       const reference = (key: string) => ({
-        type: "SharedComponent",
-        props: { id: `ref-${key}`, sharedComponentKey: key },
+        type: key,
+        props: { id: `ref-${key}` },
       })
       const library: SharedComponentLibrary = {
         "/_shared/header": {
@@ -156,8 +155,8 @@ describe(
         root: {},
         content: [
           {
-            type: "SharedComponent",
-            props: { id: "banner", sharedComponentKey: "/_shared/banner" },
+            type: "/_shared/banner",
+            props: { id: "banner" },
           },
         ],
       }
@@ -166,6 +165,45 @@ describe(
 
       expect(html).toContain("Authored text")
       expect(html).toContain("Registered text")
+    })
+
+    it("does not run Page root resolveData or render during Shared component instance rendering", async () => {
+      let rootResolveCount = 0
+      let rootRenderCount = 0
+      const config = fromPartial<OberonClientConfig>({
+        root: {
+          resolveData: (root: Data["root"]) => {
+            rootResolveCount += 1
+            return root
+          },
+          render: ({ children }: { children: ReactNode }) => {
+            rootRenderCount += 1
+            return createElement("main", null, children)
+          },
+        },
+        components: {
+          Text: {
+            render: ({ text }: { text: string }) => createElement("p", null, text),
+          },
+        },
+      })
+      const sharedComponents: SharedComponentLibrary = {
+        "/_shared/banner": {
+          root: { props: { title: "Banner", exposures: [] } },
+          content: [{ type: "Text", props: { id: "text", text: "Banner text" } }],
+        },
+      }
+      const data: Data = {
+        root: {},
+        content: [{ type: "/_shared/banner", props: { id: "banner" } }],
+      }
+
+      const result = await Render({ config, data, sharedComponents })
+      const html = await new Response(await renderToReadableStream(result)).text()
+
+      expect(html).toContain("Banner text")
+      expect(rootResolveCount).toBe(1)
+      expect(rootRenderCount).toBe(1)
     })
   },
 )

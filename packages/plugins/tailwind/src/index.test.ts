@@ -298,10 +298,9 @@ tailwindTest.describe("tailwind plugin", { tags: ["ai", "issue-314", "issue-407"
           root: {},
           content: [
             {
-              type: "SharedComponent",
+              type: "/_shared/banner",
               props: {
                 id: "instance",
-                sharedComponentKey: "/_shared/banner",
                 [key]: "underline",
                 [body]: [{ type: "Text", props: { id: "owned-text", className: "font-bold" } }],
               },

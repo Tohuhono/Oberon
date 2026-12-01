@@ -30,15 +30,8 @@ export function getSharedComponentExposures(data: PageData): SharedExposure[] {
   return parsed.success ? parsed.data : []
 }
 
-export const SHARED_COMPONENT_TYPE = "SharedComponent"
-const sharedPalettePrefix = "SharedPalette_"
-
-export function sharedEditorType(key: string) {
-  return `${sharedPalettePrefix}${encodeURIComponent(key)}`
-}
-
-export function isSharedEditorComponent(type: string) {
-  return type === SHARED_COMPONENT_TYPE || type.startsWith(sharedPalettePrefix)
+export function isSharedComponentKey(type: string) {
+  return type.startsWith("/_shared/")
 }
 
 export function createSharedExposureKey(prop: string) {
@@ -89,54 +82,26 @@ export function readSharedComponentMetadata(
 }
 
 export function getExposureField(node: ComponentData, prop: string, config: Config) {
-  if (prop === "id" || prop === "puck" || isSharedEditorComponent(node.type)) return
+  if (prop === "id" || prop === "puck" || isSharedComponentKey(node.type)) return
   const fields = config.components[node.type]?.fields
   return fields && Object.hasOwn(fields, prop) ? fields[prop] : undefined
 }
 
-export function indexSharedTree(tree: Data, exposures: SharedExposure[], config: Config) {
+export function indexSharedTree(tree: Data, config: Config) {
   const nodes = new Map<string, ComponentData>()
   walkTree(tree, config, (content) => {
     for (const node of content) nodes.set(node.props.id, node)
   })
-  const owned = new Set<string>()
-  for (const { nodeId, prop } of exposures) {
-    const node = nodes.get(nodeId)
-    if (!node || getExposureField(node, prop, config)?.type !== "slot") continue
-    const children: unknown = node.props[prop]
-    if (isSlotContent(children)) {
-      walkTree({ root: {}, content: children }, config, (content) => {
-        for (const child of content) owned.add(child.props.id)
-      })
-    }
-  }
-  return { nodes, owned }
-}
-
-function isComponentData(value: unknown): value is Data["content"][number] {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "type" in value &&
-    typeof value.type === "string" &&
-    "props" in value &&
-    typeof value.props === "object" &&
-    value.props !== null
-  )
-}
-
-export function isSlotContent(value: unknown): value is Data["content"] {
-  return Array.isArray(value) && value.every((item) => isComponentData(item))
+  return nodes
 }
 
 export function getSharedInstanceProps(sharedComponent: Data, config: Config) {
   const fields: NonNullable<Config["components"][string]["fields"]> = {}
   const defaultProps: Record<string, unknown> = {}
   const exposures = getSharedComponentExposures(sharedComponent)
-  const { nodes, owned } = indexSharedTree(migrate(sharedComponent, config), exposures, config)
+  const nodes = indexSharedTree(migrate(sharedComponent, config), config)
 
   for (const exposure of exposures) {
-    if (owned.has(exposure.nodeId)) continue
     const node = nodes.get(exposure.nodeId)
     const field = node && getExposureField(node, exposure.prop, config)
     if (!node || !field) continue
@@ -145,29 +110,10 @@ export function getSharedInstanceProps(sharedComponent: Data, config: Config) {
       : config.components[node.type]?.defaultProps?.[exposure.prop]
 
     fields[exposure.key] = { ...field, label: exposure.label || exposure.prop }
-    defaultProps[exposure.key] =
-      field.type === "slot" ? (isSlotContent(value) ? value : []) : value === undefined ? "" : value
+    defaultProps[exposure.key] = field.type === "slot" ? [] : value === undefined ? "" : value
   }
 
   return { fields, defaultProps }
-}
-
-function withSharedSlotFields(config: Config, library: SharedComponentLibrary): Config {
-  const fields: NonNullable<Config["components"][string]["fields"]> = {}
-  const sharedConfig: Config = {
-    ...config,
-    components: {
-      ...config.components,
-      [SHARED_COMPONENT_TYPE]: { fields, render: () => createElement(Fragment) },
-    },
-  }
-  for (const sharedComponent of Object.values(library)) {
-    const instance = getSharedInstanceProps(sharedComponent, sharedConfig)
-    for (const [prop, field] of Object.entries(instance.fields)) {
-      if (field.type === "slot") fields[prop] = field
-    }
-  }
-  return sharedConfig
 }
 
 export function findSharedReferences(
@@ -175,23 +121,24 @@ export function findSharedReferences(
   config: Config,
   library: SharedComponentLibrary = {},
 ) {
-  const walkConfig = withSharedSlotFields(config, library)
+  const components: Config["components"] = { ...config.components }
+  const walkConfig: Config = { ...config, components }
+  for (const [key, sharedComponent] of Object.entries(library)) {
+    const { fields } = getSharedInstanceProps(sharedComponent, walkConfig)
+    const slotFields = Object.fromEntries(
+      Object.entries(fields).filter(([, field]) => field.type === "slot"),
+    )
+    components[key] = { fields: slotFields, render: () => createElement(Fragment) }
+  }
+
   const references = new Set<string>()
-  const migratedData = migrate(data, walkConfig)
-
-  const collect = (content: Data["content"]) => {
+  walkTree(migrate(data, walkConfig), walkConfig, (content) => {
     for (const node of content) {
-      if (node.type !== SHARED_COMPONENT_TYPE) {
-        continue
-      }
-
-      const sharedComponentKey = node.props.sharedComponentKey
-      if (typeof sharedComponentKey === "string" && sharedComponentKey) {
-        references.add(sharedComponentKey)
+      if (isSharedComponentKey(node.type)) {
+        references.add(node.type)
       }
     }
-  }
-  walkTree(migratedData, walkConfig, collect)
+  })
 
   return [...references]
 }

@@ -5,7 +5,7 @@ import { useLocalData } from "../hooks/use-local-data"
 import type { SharedComponentLibrary } from "../lib/dtd"
 import { withSharedComponentMetadata } from "../lib/shared-components"
 import { ResolvedPreview } from "./editor/resolved-preview"
-import { withSharedComponent } from "./shared-component-render"
+import { withSharedComponents } from "./shared-component-render"
 
 export function Preview({
   path,
@@ -18,12 +18,12 @@ export function Preview({
   data: Data | null
   sharedComponents: SharedComponentLibrary
 }) {
-  const renderConfig = useMemo(
-    () => withSharedComponent(config, ResolvedPreview, sharedComponents),
-    [config, sharedComponents],
-  )
   const [draft] = useLocalData(path, config)
   const preview = draft ?? data
+  const renderConfig = useMemo(
+    () => withSharedComponents(config, sharedComponents, ResolvedPreview, { data: preview }),
+    [config, sharedComponents, preview],
+  )
 
   return preview ? (
     <ResolvedPreview

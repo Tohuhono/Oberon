@@ -14,7 +14,7 @@ import { EditorHistory } from "./editor/header"
 import { ResolvedPreview } from "./editor/resolved-preview"
 import { EditorWorkspace } from "./editor/workspace"
 import { Menu } from "./menu"
-import { withSharedEditorComponents } from "./shared-component-render"
+import { withSharedComponents } from "./shared-component-render"
 import { SharedExposurePanel } from "./shared-exposure-panel"
 
 const usePuck = createUsePuck()
@@ -51,10 +51,6 @@ export function SharedComponentEditor({
   returnTo: string | null
   canWrite: boolean
 }) {
-  const editorSession = useMemo(
-    () => withSharedEditorComponents(clientConfig, library, ResolvedPreview),
-    [clientConfig, library],
-  )
   if (!useBrowserDraftsReady()) return null
   return canWrite ? (
     <EditableSharedComponent
@@ -63,14 +59,13 @@ export function SharedComponentEditor({
       library={library}
       clientConfig={clientConfig}
       returnTo={returnTo}
-      session={editorSession}
     />
   ) : (
     <ReadOnlySharedComponent
       sharedComponent={sharedComponent}
       library={library}
+      clientConfig={clientConfig}
       returnTo={returnTo}
-      session={editorSession}
     />
   )
 }
@@ -78,14 +73,20 @@ export function SharedComponentEditor({
 function ReadOnlySharedComponent({
   sharedComponent,
   library,
+  clientConfig,
   returnTo,
-  session,
 }: {
   sharedComponent: OberonSharedComponentRecord
   library: SharedComponentLibrary
+  clientConfig: Config
   returnTo: string | null
-  session: ReturnType<typeof withSharedEditorComponents>
 }) {
+  const renderConfig = useMemo(
+    () =>
+      withSharedComponents(clientConfig, library, ResolvedPreview, { data: sharedComponent.data }),
+    [clientConfig, library, sharedComponent.data],
+  )
+
   return (
     <div className="min-h-dvh bg-background">
       <SharedComponentHeader returnTo={returnTo} />
@@ -94,8 +95,8 @@ function ReadOnlySharedComponent({
       </p>
       <main className="mx-auto max-w-5xl p-4">
         <ResolvedPreview
-          data={session.toEditorData(sharedComponent.data)}
-          config={session.config}
+          data={sharedComponent.data}
+          config={renderConfig}
           metadata={withSharedComponentMetadata(undefined, {
             sharedComponents: library,
             sharedComponentStack: [sharedComponent.key],
@@ -112,18 +113,21 @@ function EditableSharedComponent({
   library,
   clientConfig,
   returnTo,
-  session,
-}: Parameters<typeof ReadOnlySharedComponent>[0] & { clientConfig: Config }) {
+}: Parameters<typeof ReadOnlySharedComponent>[0]) {
   const { publishComponent } = useOberonActions()
   const { refresh } = useOberonNavigation()
   const [draft, setDraft] = useLocalData(sharedComponent.key, clientConfig)
-  const [editorData] = useState(() => session.toEditorData(draft ?? sharedComponent.data))
+  const [editorData] = useState(() => draft ?? sharedComponent.data)
+  const editorConfig = useMemo(
+    () => withSharedComponents(clientConfig, library, ResolvedPreview, { data: editorData }),
+    [clientConfig, library, editorData],
+  )
 
   const onPublish = async (nextData: Data) => {
     await publishComponent({
       key: sharedComponent.key,
       type: "shared",
-      data: session.toStoredData(nextData),
+      data: nextData,
     })
     setDraft(null)
     refresh()
@@ -131,13 +135,13 @@ function EditableSharedComponent({
 
   return (
     <EditorWorkspace
-      config={session.config}
+      config={editorConfig}
       data={editorData}
       metadata={withSharedComponentMetadata(undefined, {
         sharedComponents: library,
         sharedComponentStack: [sharedComponent.key],
       })}
-      onChange={(nextData) => setDraft(session.toStoredData(nextData))}
+      onChange={setDraft}
       onPublish={onPublish}
       header={<SharedComponentControls returnTo={returnTo} onPublish={onPublish} />}
       fieldsFooter={<SharedExposurePanel />}

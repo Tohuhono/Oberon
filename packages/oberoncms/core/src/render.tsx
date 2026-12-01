@@ -2,7 +2,7 @@ import { resolveAllData, type Render as PuckClientRender } from "@puckeditor/cor
 import { Render as PuckRender } from "@puckeditor/core/rsc"
 import type { ComponentProps } from "react"
 
-import { withSharedComponent } from "./components/shared-component-render"
+import { withSharedComponents } from "./components/shared-component-render"
 import type { OberonClientConfig, PageData, SharedComponentLibrary } from "./lib/dtd"
 import { withSharedComponentMetadata } from "./lib/shared-components"
 
@@ -15,7 +15,7 @@ export async function Render({
   config: OberonClientConfig
   sharedComponents?: SharedComponentLibrary
 }) {
-  const sharedConfig = withSharedComponent(config, ResolvedPuckTree, sharedComponents)
+  const sharedConfig = withSharedComponents(config, sharedComponents, ResolvedPuckTree)
 
   return ResolvedPuckTree({
     data,
