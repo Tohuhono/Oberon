@@ -12,46 +12,36 @@ describe(
   () => {
     it("renders distinct instance-owned slot children and resolves components inside the Shared component", async () => {
       const body = "instance_body"
-      const library = {
-        article: {
-          name: "Article",
-          tree: {
-            root: {},
-            content: [
-              {
-                type: "Container",
-                props: {
-                  id: "container",
-                  content: [{ type: "Text", props: { id: "default", text: "Source default" } }],
-                },
+      const library: SharedComponentLibrary = {
+        "/_shared/article": {
+          root: {
+            props: {
+              title: "Article",
+              exposures: [{ key: body, nodeId: "container", prop: "content", label: "Body" }],
+            },
+          },
+          content: [
+            {
+              type: "Container",
+              props: {
+                id: "container",
+                content: [{ type: "Text", props: { id: "default", text: "Source default" } }],
               },
-            ],
-          },
-          exposures: [{ key: body, nodeId: "container", prop: "content", label: "Body" }],
-          defaults: {},
+            },
+          ],
         },
-        header: {
-          name: "Site header",
-          tree: {
-            root: {},
-            content: [
-              {
-                type: "SharedComponent",
-                props: { id: "navigation-in-header", sharedComponentKey: "navigation" },
-              },
-            ],
-          },
-          exposures: [],
-          defaults: {},
+        "/_shared/header": {
+          root: { props: { title: "Site header", exposures: [] } },
+          content: [
+            {
+              type: "SharedComponent",
+              props: { id: "navigation-in-header", sharedComponentKey: "/_shared/navigation" },
+            },
+          ],
         },
-        navigation: {
-          name: "Main navigation",
-          tree: {
-            root: {},
-            content: [{ type: "Text", props: { id: "navigation", text: "Main navigation" } }],
-          },
-          exposures: [],
-          defaults: {},
+        "/_shared/navigation": {
+          root: { props: { title: "Main navigation", exposures: [] } },
+          content: [{ type: "Text", props: { id: "navigation", text: "Main navigation" } }],
         },
       }
       const publicConfig = fromPartial<OberonClientConfig>({
@@ -73,14 +63,14 @@ describe(
           type: "SharedComponent",
           props: {
             id: text,
-            sharedComponentKey: "article",
+            sharedComponentKey: "/_shared/article",
             [body]: [
               { type: "Text", props: { id: `${text}-child`, text } },
               ...(text === "First"
                 ? [
                     {
                       type: "SharedComponent",
-                      props: { id: "header-in-article", sharedComponentKey: "header" },
+                      props: { id: "header-in-article", sharedComponentKey: "/_shared/header" },
                     },
                   ]
                 : []),
@@ -110,23 +100,16 @@ describe(
         props: { id: `ref-${key}`, sharedComponentKey: key },
       })
       const library: SharedComponentLibrary = {
-        header: {
-          name: "Site header",
-          tree: {
-            root: {},
-            content: [
-              { type: "Text", props: { id: "valid", text: "Header content" } },
-              reference("navigation"),
-            ],
-          },
-          exposures: [],
-          defaults: {},
+        "/_shared/header": {
+          root: { props: { title: "Site header", exposures: [] } },
+          content: [
+            { type: "Text", props: { id: "valid", text: "Header content" } },
+            reference("/_shared/navigation"),
+          ],
         },
-        navigation: {
-          name: "Main navigation",
-          tree: { root: {}, content: [reference("header"), reference("missing")] },
-          exposures: [],
-          defaults: {},
+        "/_shared/navigation": {
+          root: { props: { title: "Main navigation", exposures: [] } },
+          content: [reference("/_shared/header"), reference("/_shared/missing")],
         },
       }
       const appConfig = fromPartial<OberonClientConfig>({
@@ -134,7 +117,7 @@ describe(
           Text: { render: ({ text }: { text: string }) => createElement("p", null, text) },
         },
       })
-      const data = { root: {}, content: [reference("header")] }
+      const data = { root: {}, content: [reference("/_shared/header")] }
       const publicRender = await Render({ config: appConfig, data, sharedComponents: library })
       const publicHtml = await new Response(await renderToReadableStream(publicRender)).text()
       expect(publicHtml.match(/Header content/gu)).toHaveLength(1)
@@ -152,38 +135,37 @@ describe(
           },
         },
       })
-      const sharedComponents = {
-        banner: {
-          name: "Banner",
-          tree: {
-            root: {},
-            content: [
-              { type: "Text", props: { id: "explicit", text: "Overridden source text" } },
-              { type: "Text", props: { id: "authored", text: "Authored text" } },
-              { type: "Text", props: { id: "registered" } },
-            ],
+      const sharedComponents: SharedComponentLibrary = {
+        "/_shared/banner": {
+          root: {
+            props: {
+              title: "Banner",
+              exposures: [
+                { key: "authored", nodeId: "authored", prop: "text", label: "Caption" },
+                { key: "registered", nodeId: "registered", prop: "text", label: "Footer" },
+              ],
+            },
           },
-          exposures: [
-            { key: "explicit", nodeId: "explicit", prop: "text", label: "Heading" },
-            { key: "authored", nodeId: "authored", prop: "text", label: "Caption" },
-            { key: "registered", nodeId: "registered", prop: "text", label: "Footer" },
+          content: [
+            { type: "Text", props: { id: "authored", text: "Authored text" } },
+            { type: "Text", props: { id: "registered" } },
           ],
-          defaults: { explicit: "Published default" },
         },
       }
       const data = {
         root: {},
         content: [
-          { type: "SharedComponent", props: { id: "banner", sharedComponentKey: "banner" } },
+          {
+            type: "SharedComponent",
+            props: { id: "banner", sharedComponentKey: "/_shared/banner" },
+          },
         ],
       }
       const result = await Render({ config, data, sharedComponents })
       const html = await new Response(await renderToReadableStream(result)).text()
 
-      expect(html).toContain("Published default")
       expect(html).toContain("Authored text")
       expect(html).toContain("Registered text")
-      expect(html).not.toContain("Overridden source text")
     })
   },
 )

@@ -16,10 +16,14 @@ import {
 import { Link } from "@tohuhono/ui/link"
 import { useState, useTransition } from "react"
 
-import { clearLocalSharedComponent } from "../hooks/use-local-data"
+import { clearLocalData } from "../hooks/use-local-data"
 import { useOberonActions, useOberonNavigation } from "../hooks/use-oberon"
 import type { OberonSharedComponentRecord } from "../lib/dtd"
-import { sharedComponentEditorUrl } from "../lib/shared-components"
+import {
+  getSharedComponentExposures,
+  getSharedComponentTitle,
+  sharedComponentEditorUrl,
+} from "../lib/shared-components"
 
 export function SharedComponentCard({
   sharedComponent,
@@ -30,8 +34,8 @@ export function SharedComponentCard({
   canWrite: boolean
   nestedInCount: number
 }) {
-  const labels = sharedComponent.data.exposures.map(({ label }) => label)
-  const componentTypes = [...new Set(sharedComponent.data.tree.content.map(({ type }) => type))]
+  const labels = getSharedComponentExposures(sharedComponent.data).map(({ label }) => label)
+  const componentTypes = [...new Set(sharedComponent.data.content.map(({ type }) => type))]
   const editorUrl = sharedComponentEditorUrl(sharedComponent.key, null)
 
   return (
@@ -46,7 +50,7 @@ export function SharedComponentCard({
       </div>
       <h2 className="mt-3 text-lg font-semibold">
         <Link className="hover:underline" href={editorUrl}>
-          {sharedComponent.data.name}
+          {getSharedComponentTitle(sharedComponent.data, sharedComponent.key)}
         </Link>
       </h2>
       <p className="mt-1 min-h-5 text-xs text-muted-foreground">
@@ -96,7 +100,7 @@ function useDeleteSharedComponent(componentKey: string) {
     startTransition(async () => {
       try {
         await deleteComponent({ key: componentKey })
-        clearLocalSharedComponent(componentKey)
+        clearLocalData(componentKey)
         setOpen(false)
         refresh()
       } catch (cause) {

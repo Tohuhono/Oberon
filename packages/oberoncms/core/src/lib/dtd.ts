@@ -25,7 +25,13 @@ export class NotImplementedError extends ResponseError {}
 // oxlint-disable-next-line @typescript/no-explicit-any
 type Transforms = Array<(props: any) => any>
 
-export type PageData = Data
+export type PageData = Data<
+  DefaultComponents,
+  {
+    title?: string
+    exposures?: SharedExposure[]
+  }
+>
 
 export type OberonClientConfig<Components extends DefaultComponents = DefaultComponents> = Config<{
   components: Components
@@ -149,7 +155,7 @@ export type JsonValue = z.infer<typeof JsonValueSchema>
 /*
  * Components
  */
-export const PuckDataSchema: z.ZodType<Data> = z.looseObject({
+export const PuckDataSchema: z.ZodType<PageData> = z.looseObject({
   content: z.array(z.custom<Data["content"][number]>()),
   root: z.looseObject({}),
 })
@@ -161,21 +167,22 @@ export const SharedExposureSchema = z.object({
   label: z.string().trim().min(1),
 })
 
-export const SharedComponentDataSchema = z.object({
-  name: z.string().trim().min(1),
-  tree: PuckDataSchema,
-  exposures: z.array(SharedExposureSchema),
-  defaults: z.record(z.string(), JsonValueSchema),
-})
+export type SharedExposure = z.infer<typeof SharedExposureSchema>
 
-export type SharedComponentData = z.infer<typeof SharedComponentDataSchema>
+export type SharedComponentLibrary = Record<string, PageData>
 
-export type SharedComponentLibrary = Record<string, SharedComponentData>
+const SharedKeySchema = z
+  .string()
+  .regex(/^\/_shared\/[0-9a-zA-Z_-]+$/u, "Shared component key must start with /_shared/")
 
 const PageKeySchema = z
   .string()
   .regex(/^[0-9a-zA-Z_./-]+$/u, "Valid characters: 0-9 a-z A-Z -_./")
   .regex(/^(\/|\/[^/]+(\/[^/]+)*)$/u, "Route segments cannot be empty")
+  .refine(
+    (key) => key !== "/_shared" && !key.startsWith("/_shared/"),
+    "Page path cannot start with /_shared",
+  )
 
 export const PageSchema = z.object({
   key: PageKeySchema,
@@ -195,19 +202,19 @@ const PageComponentSchema = z.object({
   data: PuckDataSchema,
 })
 const SharedComponentSchema = z.object({
-  key: ComponentKeySchema,
+  key: SharedKeySchema,
   type: z.literal("shared"),
-  data: SharedComponentDataSchema,
+  data: PuckDataSchema,
 })
 const PublicationSchema = PageSchema.pick({ updatedAt: true, updatedBy: true })
 
 export const ComponentRecordSchema = z.discriminatedUnion("type", [
   PageComponentSchema.extend({ key: ComponentKeySchema }).extend(PublicationSchema.shape),
-  SharedComponentSchema.extend(PublicationSchema.shape),
+  SharedComponentSchema.extend({ key: ComponentKeySchema }).extend(PublicationSchema.shape),
 ])
 
 export const AddComponentSchema = z.discriminatedUnion("type", [
-  PageComponentSchema.partial({ data: true }),
+  PageComponentSchema,
   SharedComponentSchema,
 ])
 
@@ -215,10 +222,7 @@ export const GetComponentSchema = z.object({ key: ComponentKeySchema })
 
 export const DeleteComponentSchema = GetComponentSchema
 
-export const PublishComponentSchema = z.discriminatedUnion("type", [
-  PageComponentSchema,
-  SharedComponentSchema,
-])
+export const PublishComponentSchema = AddComponentSchema
 
 export const ComponentMetaSchema = z.object({
   key: ComponentKeySchema,

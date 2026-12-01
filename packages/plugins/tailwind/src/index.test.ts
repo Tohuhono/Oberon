@@ -269,24 +269,24 @@ tailwindTest.describe("tailwind plugin", { tags: ["ai", "issue-314", "issue-407"
       const body = "content__66666666_7777_8888_9999_aaaaaaaaaaaa"
       const updatedAt = new Date()
       const source = {
-        key: "banner",
+        key: "/_shared/banner",
         type: "shared" as const,
         updatedAt,
         updatedBy: "test",
         data: {
-          name: "Banner",
-          tree: {
-            root: {},
-            content: [
-              { type: "Text", props: { id: "banner-text", className: "block" } },
-              { type: "Container", props: { id: "banner-body", content: [] } },
-            ],
+          root: {
+            props: {
+              title: "Banner",
+              exposures: [
+                { key, label: "Style", nodeId: "banner-text", prop: "className" },
+                { key: body, label: "Body", nodeId: "banner-body", prop: "content" },
+              ],
+            },
           },
-          exposures: [
-            { key, label: "Style", nodeId: "banner-text", prop: "className" },
-            { key: body, label: "Body", nodeId: "banner-body", prop: "content" },
+          content: [
+            { type: "Text", props: { id: "banner-text", className: "block italic" } },
+            { type: "Container", props: { id: "banner-body", content: [] } },
           ],
-          defaults: { [key]: "italic" },
         },
       }
       const page = {
@@ -301,7 +301,7 @@ tailwindTest.describe("tailwind plugin", { tags: ["ai", "issue-314", "issue-407"
               type: "SharedComponent",
               props: {
                 id: "instance",
-                sharedComponentKey: "banner",
+                sharedComponentKey: "/_shared/banner",
                 [key]: "underline",
                 [body]: [{ type: "Text", props: { id: "owned-text", className: "font-bold" } }],
               },
@@ -330,7 +330,10 @@ tailwindTest.describe("tailwind plugin", { tags: ["ai", "issue-314", "issue-407"
         ...source,
         data: {
           ...source.data,
-          defaults: { [key]: "uppercase" },
+          content: [
+            { type: "Text", props: { id: "banner-text", className: "block uppercase" } },
+            { type: "Container", props: { id: "banner-body", content: [] } },
+          ],
         },
       })
 

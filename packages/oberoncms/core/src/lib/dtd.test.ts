@@ -140,28 +140,47 @@ describe("defineOberonComponent", { tags: ["ai", "feature-component-typing"] }, 
 })
 
 describe("Component input schemas", { tags: ["ai", "feature-shared-components"] }, () => {
-  it("applies route validation only to Page Component keys", () => {
-    expect(AddComponentSchema.parse({ key: "/articles/first-article", type: "page" })).toEqual({
+  const data = { content: [], root: { props: { title: "Article", exposures: [] } } }
+
+  it("enforces key namespaces and requires data for Page and Shared components", () => {
+    expect(
+      AddComponentSchema.parse({ key: "/articles/first-article", type: "page", data }),
+    ).toEqual({
       key: "/articles/first-article",
       type: "page",
+      data,
     })
-    expect(AddComponentSchema.safeParse({ key: "Article", type: "page" }).success).toBe(false)
-    const data = {
-      name: "Article",
-      tree: { content: [], root: { props: {} } },
-      exposures: [],
-      defaults: {},
-    }
+    expect(
+      AddComponentSchema.safeParse({ key: "/articles/first-article", type: "page" }).success,
+    ).toBe(false)
+    expect(AddComponentSchema.safeParse({ key: "Article", type: "page", data }).success).toBe(false)
+    expect(AddComponentSchema.safeParse({ key: "/_shared", type: "page", data }).success).toBe(
+      false,
+    )
+    expect(
+      AddComponentSchema.safeParse({ key: "/_shared/article", type: "page", data }).success,
+    ).toBe(false)
 
-    expect(AddComponentSchema.parse({ key: "article", type: "shared", data })).toEqual({
-      key: "article",
+    expect(AddComponentSchema.parse({ key: "/_shared/article-1", type: "shared", data })).toEqual({
+      key: "/_shared/article-1",
       type: "shared",
       data,
     })
-    expect(AddComponentSchema.safeParse({ key: "article", type: "shared" }).success).toBe(false)
+    expect(AddComponentSchema.safeParse({ key: "article", type: "shared", data }).success).toBe(
+      false,
+    )
+    expect(
+      AddComponentSchema.safeParse({ key: "/_shared/nested/id", type: "shared", data }).success,
+    ).toBe(false)
+    expect(
+      AddComponentSchema.safeParse({ key: "/_shared/article-1", type: "shared" }).success,
+    ).toBe(false)
   })
 
   it("requires data when publishing a Component", () => {
     expect(PublishComponentSchema.safeParse({ key: "/test", type: "page" }).success).toBe(false)
+    expect(
+      PublishComponentSchema.safeParse({ key: "/_shared/article-1", type: "shared" }).success,
+    ).toBe(false)
   })
 })

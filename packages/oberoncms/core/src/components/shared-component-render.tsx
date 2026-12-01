@@ -17,6 +17,8 @@ import {
 import type { SharedComponentLibrary } from "../lib/dtd"
 import {
   getExposureField,
+  getSharedComponentExposures,
+  getSharedComponentTitle,
   getSharedInstanceProps,
   isSlotContent,
   readSharedComponentMetadata,
@@ -54,8 +56,8 @@ function renderSharedComponent(
     if (!showUnavailable) return createElement(Fragment)
     return (
       <p className="rounded border border-dashed p-2 text-sm">
-        {sharedComponent
-          ? `Circular Shared component reference: ${sharedComponent.name}`
+        {sharedComponent && typeof key === "string"
+          ? `Circular Shared component reference: ${getSharedComponentTitle(sharedComponent, key)}`
           : "Shared component unavailable"}
       </p>
     )
@@ -63,8 +65,11 @@ function renderSharedComponent(
 
   const slots = new Map<string, Record<string, SlotComponent>>()
   const slotOwners = new Set<string>()
-  const exposuresByNode = Map.groupBy(sharedComponent.exposures, ({ nodeId }) => nodeId)
-  const tree = migrate(sharedComponent.tree, config)
+  const exposuresByNode = Map.groupBy(
+    getSharedComponentExposures(sharedComponent),
+    ({ nodeId }) => nodeId,
+  )
+  const tree = migrate(sharedComponent, config)
   const data = walkTree(tree, config, (content) =>
     content.map((node) => {
       const props: typeof node.props = { ...node.props, id: `${id}__${node.props.id}` }
@@ -163,7 +168,17 @@ export function withSharedEditorComponents(
       const type = sharedEditorType(key)
       const { fields, defaultProps } = getSharedInstanceProps(sharedComponent, sharedConfig)
       const slotProps = Object.keys(fields).filter((prop) => fields[prop]?.type === "slot")
-      return [type, { key, type, name: sharedComponent.name, fields, defaultProps, slotProps }]
+      return [
+        type,
+        {
+          key,
+          type,
+          name: getSharedComponentTitle(sharedComponent, key),
+          fields,
+          defaultProps,
+          slotProps,
+        },
+      ]
     }),
   )
 

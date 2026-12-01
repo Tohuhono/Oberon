@@ -174,7 +174,7 @@ developmentAdapterTest.describe(
         const updatedAt = new Date()
         const user = { id: "editor", email: "editor@example.com", role: "admin" as const }
         const page = "/migration-page"
-        const shared = "migration-shared"
+        const shared = "/_shared/migration-shared"
         const publication = { updatedAt, updatedBy: user.email }
 
         const adapter = initAdapter({
@@ -219,13 +219,8 @@ developmentAdapterTest.describe(
           key: shared,
           type: "shared",
           data: {
-            name: "Shared",
-            tree: {
-              ...INITIAL_DATA,
-              content: [{ type: "Text", props: { id: "shared-text", text: "shared" } }],
-            },
-            exposures: [],
-            defaults: {},
+            root: { props: { title: "Shared", exposures: [] } },
+            content: [{ type: "Text", props: { id: "shared-text", text: "shared" } }],
           },
         })
 
@@ -244,7 +239,7 @@ developmentAdapterTest.describe(
           data: { content: [{ props: { text: "page migrated" } }] },
         })
         await expect(adapter.getComponent({ key: shared })).resolves.toMatchObject({
-          data: { tree: { content: [{ props: { text: "shared migrated" } }] } },
+          data: { content: [{ props: { text: "shared migrated" } }] },
         })
       },
     )

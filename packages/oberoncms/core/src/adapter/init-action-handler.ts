@@ -1,5 +1,4 @@
 import {
-  INITIAL_DATA,
   ResponseError,
   type OberonAdapter,
   type OberonResponse,
@@ -51,9 +50,7 @@ export function createActionHandler(adapter: OberonAdapter): OberonServerActions
       transport(async () => {
         const user = await adapter.whoWill({ action: "pages", permission: "write" })
         await adapter.addComponent({
-          ...(component.type === "page"
-            ? { ...component, data: component.data ?? INITIAL_DATA }
-            : component),
+          ...component,
           updatedAt: new Date(),
           updatedBy: user.email,
         })

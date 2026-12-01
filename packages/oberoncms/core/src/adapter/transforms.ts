@@ -30,12 +30,8 @@ async function applyTransform(
     }
 
     await updateComponent({
-      ...(component.type === "shared"
-        ? {
-            ...component,
-            data: { ...component.data, tree: transformProps(component.data.tree, transforms) },
-          }
-        : { ...component, data: transformProps(component.data, transforms) }),
+      ...component,
+      data: transformProps(component.data, transforms),
       updatedBy: "migration",
     })
 

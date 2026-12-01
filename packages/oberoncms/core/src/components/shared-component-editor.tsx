@@ -1,18 +1,13 @@
 "use client"
 
-import { type Config, type Data, useGetPuck } from "@puckeditor/core"
+import { createUsePuck, type Config, type Data, useGetPuck } from "@puckeditor/core"
 import { LayersIcon } from "@radix-ui/react-icons"
 import { Button } from "@tohuhono/ui/button"
 import { Input } from "@tohuhono/ui/input"
 import { useMemo, useState, type ReactNode } from "react"
 
-import { useBrowserDraftsReady, useLocalSharedComponent } from "../hooks/use-local-data"
+import { useBrowserDraftsReady, useLocalData } from "../hooks/use-local-data"
 import { useOberonActions, useOberonNavigation } from "../hooks/use-oberon"
-import {
-  readSharedComponentDraft,
-  useSharedComponentSettings,
-  withSharedComponentSettings,
-} from "../hooks/use-shared-component-settings"
 import type { OberonSharedComponentRecord, SharedComponentLibrary } from "../lib/dtd"
 import { withSharedComponentMetadata } from "../lib/shared-components"
 import { EditorHistory } from "./editor/header"
@@ -21,6 +16,8 @@ import { EditorWorkspace } from "./editor/workspace"
 import { Menu } from "./menu"
 import { withSharedEditorComponents } from "./shared-component-render"
 import { SharedExposurePanel } from "./shared-exposure-panel"
+
+const usePuck = createUsePuck()
 
 function SharedComponentHeader({
   returnTo,
@@ -64,6 +61,7 @@ export function SharedComponentEditor({
       key={sharedComponent.key}
       sharedComponent={sharedComponent}
       library={library}
+      clientConfig={clientConfig}
       returnTo={returnTo}
       session={editorSession}
     />
@@ -96,7 +94,7 @@ function ReadOnlySharedComponent({
       </p>
       <main className="mx-auto max-w-5xl p-4">
         <ResolvedPreview
-          data={session.toEditorData(sharedComponent.data.tree)}
+          data={session.toEditorData(sharedComponent.data)}
           config={session.config}
           metadata={withSharedComponentMetadata(undefined, {
             sharedComponents: library,
@@ -112,24 +110,20 @@ function ReadOnlySharedComponent({
 function EditableSharedComponent({
   sharedComponent,
   library,
+  clientConfig,
   returnTo,
   session,
-}: Parameters<typeof ReadOnlySharedComponent>[0]) {
+}: Parameters<typeof ReadOnlySharedComponent>[0] & { clientConfig: Config }) {
   const { publishComponent } = useOberonActions()
   const { refresh } = useOberonNavigation()
-  const [draft, setDraft] = useLocalSharedComponent(sharedComponent.key)
-  const [editorData] = useState(() => {
-    const { tree, ...settings } = draft ?? sharedComponent.data
-    return withSharedComponentSettings(session.toEditorData(tree), settings)
-  })
-  const toSharedComponentData = (nextData: Data) =>
-    readSharedComponentDraft(session.toStoredData(nextData))
+  const [draft, setDraft] = useLocalData(sharedComponent.key, clientConfig)
+  const [editorData] = useState(() => session.toEditorData(draft ?? sharedComponent.data))
 
   const onPublish = async (nextData: Data) => {
     await publishComponent({
       key: sharedComponent.key,
       type: "shared",
-      data: toSharedComponentData(nextData),
+      data: session.toStoredData(nextData),
     })
     setDraft(null)
     refresh()
@@ -143,7 +137,7 @@ function EditableSharedComponent({
         sharedComponents: library,
         sharedComponentStack: [sharedComponent.key],
       })}
-      onChange={(nextData) => setDraft(toSharedComponentData(nextData))}
+      onChange={(nextData) => setDraft(session.toStoredData(nextData))}
       onPublish={onPublish}
       header={<SharedComponentControls returnTo={returnTo} onPublish={onPublish} />}
       fieldsFooter={<SharedExposurePanel />}
@@ -203,15 +197,24 @@ function SharedComponentControls({
 }
 
 function SharedComponentName() {
-  const { settings, updateSettings } = useSharedComponentSettings()
+  const root = usePuck((state) => state.appState.data.root)
+  const dispatch = usePuck((state) => state.dispatch)
+  const title = typeof root.props?.title === "string" ? root.props.title : ""
+
   return (
     <div className="flex flex-wrap items-center gap-2">
       <LayersIcon aria-hidden="true" className="text-primary" />
       <Input
         aria-label="Shared component name"
         className="max-w-sm"
-        value={settings.name}
-        onChange={(event) => updateSettings({ name: event.currentTarget.value })}
+        value={title}
+        onChange={(event) =>
+          dispatch({
+            type: "replaceRoot",
+            root: { ...root, props: { ...root.props, title: event.currentTarget.value } },
+            recordHistory: true,
+          })
+        }
       />
       <span className="rounded-full border border-primary/20 bg-primary/5 px-2 py-1 text-xs">
         Source

@@ -20,12 +20,12 @@ import { useMemo, useState, useTransition } from "react"
 import useSWR from "swr"
 
 import { useOberonActions, useOberonNavigation } from "../hooks/use-oberon"
+import { type OberonSharedComponentRecord, type SharedComponentLibrary } from "../lib/dtd"
 import {
-  INITIAL_DATA,
-  type OberonSharedComponentRecord,
-  type SharedComponentLibrary,
-} from "../lib/dtd"
-import { findSharedReferences, sharedComponentEditorUrl } from "../lib/shared-components"
+  findSharedReferences,
+  getSharedComponentTitle,
+  sharedComponentEditorUrl,
+} from "../lib/shared-components"
 import { Menu } from "./menu"
 import { SharedComponentCard } from "./shared-component-card"
 import { SharedComponentEditor } from "./shared-component-editor"
@@ -95,17 +95,12 @@ function SharedComponentList({
 }) {
   const [search, setSearch] = useState("")
   const query = search.trim().toLocaleLowerCase()
-  const filteredComponents = sharedComponents.filter(({ data }) =>
-    data.name.toLocaleLowerCase().includes(query),
+  const filteredComponents = sharedComponents.filter(({ key, data }) =>
+    getSharedComponentTitle(data, key).toLocaleLowerCase().includes(query),
   )
   const nestedInCounts = new Map<string, number>()
   for (const item of sharedComponents) {
-    for (const referencedKey of findSharedReferences(
-      item.data.tree,
-      clientConfig,
-      item.data.defaults,
-      library,
-    )) {
+    for (const referencedKey of findSharedReferences(item.data, clientConfig, library)) {
       if (referencedKey !== item.key) {
         nestedInCounts.set(referencedKey, (nestedInCounts.get(referencedKey) ?? 0) + 1)
       }
@@ -212,11 +207,11 @@ function useCreateSharedComponent(returnTo: string | null) {
     setError(null)
     startTransition(async () => {
       try {
-        const key = `shared-${crypto.randomUUID()}`
+        const key = `/_shared/${crypto.randomUUID()}`
         await addComponent({
           key,
           type: "shared",
-          data: { name: name.trim(), tree: INITIAL_DATA, exposures: [], defaults: {} },
+          data: { content: [], root: { props: { title: name.trim(), exposures: [] } } },
         })
         navigate(sharedComponentEditorUrl(key, returnTo))
       } catch (cause) {

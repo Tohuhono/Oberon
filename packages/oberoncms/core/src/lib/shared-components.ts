@@ -7,13 +7,28 @@ import {
   type Metadata,
 } from "@puckeditor/core"
 import { createElement, Fragment } from "react"
+import { z } from "zod"
 
-import type {
-  OberonAdapter,
-  OberonSharedComponentRecord,
-  SharedComponentData,
-  SharedComponentLibrary,
+import {
+  SharedExposureSchema,
+  type OberonAdapter,
+  type OberonSharedComponentRecord,
+  type PageData,
+  type SharedComponentLibrary,
+  type SharedExposure,
 } from "./dtd"
+
+const SharedExposuresSchema = z.array(SharedExposureSchema.extend({ label: z.string() }))
+
+export function getSharedComponentTitle(data: PageData, fallback: string) {
+  const title: unknown = data.root.props?.title
+  return typeof title === "string" && title.trim() ? title : fallback
+}
+
+export function getSharedComponentExposures(data: PageData): SharedExposure[] {
+  const parsed = SharedExposuresSchema.safeParse(data.root.props?.exposures)
+  return parsed.success ? parsed.data : []
+}
 
 export const SHARED_COMPONENT_TYPE = "SharedComponent"
 const sharedPalettePrefix = "SharedPalette_"
@@ -79,11 +94,7 @@ export function getExposureField(node: ComponentData, prop: string, config: Conf
   return fields && Object.hasOwn(fields, prop) ? fields[prop] : undefined
 }
 
-export function indexSharedTree(
-  tree: Data,
-  exposures: SharedComponentData["exposures"],
-  config: Config,
-) {
+export function indexSharedTree(tree: Data, exposures: SharedExposure[], config: Config) {
   const nodes = new Map<string, ComponentData>()
   walkTree(tree, config, (content) => {
     for (const node of content) nodes.set(node.props.id, node)
@@ -118,27 +129,22 @@ export function isSlotContent(value: unknown): value is Data["content"] {
   return Array.isArray(value) && value.every((item) => isComponentData(item))
 }
 
-export function getSharedInstanceProps(sharedComponent: SharedComponentData, config: Config) {
+export function getSharedInstanceProps(sharedComponent: Data, config: Config) {
   const fields: NonNullable<Config["components"][string]["fields"]> = {}
   const defaultProps: Record<string, unknown> = {}
-  const { nodes, owned } = indexSharedTree(
-    migrate(sharedComponent.tree, config),
-    sharedComponent.exposures,
-    config,
-  )
+  const exposures = getSharedComponentExposures(sharedComponent)
+  const { nodes, owned } = indexSharedTree(migrate(sharedComponent, config), exposures, config)
 
-  for (const exposure of sharedComponent.exposures) {
+  for (const exposure of exposures) {
     if (owned.has(exposure.nodeId)) continue
     const node = nodes.get(exposure.nodeId)
     const field = node && getExposureField(node, exposure.prop, config)
     if (!node || !field) continue
-    const value = Object.hasOwn(sharedComponent.defaults, exposure.key)
-      ? sharedComponent.defaults[exposure.key]
-      : Object.hasOwn(node.props, exposure.prop)
-        ? node.props[exposure.prop]
-        : config.components[node.type]?.defaultProps?.[exposure.prop]
+    const value = Object.hasOwn(node.props, exposure.prop)
+      ? node.props[exposure.prop]
+      : config.components[node.type]?.defaultProps?.[exposure.prop]
 
-    fields[exposure.key] = { ...field, label: exposure.label }
+    fields[exposure.key] = { ...field, label: exposure.label || exposure.prop }
     defaultProps[exposure.key] =
       field.type === "slot" ? (isSlotContent(value) ? value : []) : value === undefined ? "" : value
   }
@@ -167,7 +173,6 @@ function withSharedSlotFields(config: Config, library: SharedComponentLibrary): 
 export function findSharedReferences(
   data: Data,
   config: Config,
-  defaults: SharedComponentData["defaults"] = {},
   library: SharedComponentLibrary = {},
 ) {
   const walkConfig = withSharedSlotFields(config, library)
@@ -187,11 +192,6 @@ export function findSharedReferences(
     }
   }
   walkTree(migratedData, walkConfig, collect)
-  for (const value of Object.values(defaults)) {
-    if (isSlotContent(value)) {
-      walkTree({ root: {}, content: value }, walkConfig, collect)
-    }
-  }
 
   return [...references]
 }

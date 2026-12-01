@@ -2,13 +2,6 @@ import { Config, Data } from "@puckeditor/core"
 import { encode } from "@tohuhono/utils"
 import { useLocalStorage } from "@tohuhono/utils/use-local-storage"
 import { useCallback, useRef, useSyncExternalStore } from "react"
-import { z } from "zod"
-
-import {
-  SharedComponentDataSchema,
-  SharedExposureSchema,
-  type SharedComponentData,
-} from "../lib/dtd"
 
 function isData(value: unknown): value is Data {
   return (
@@ -50,30 +43,6 @@ export const useLocalData = (path: string, config: Config) => {
 }
 
 const STORAGE_PREFIX = "oberon:"
-
-const SharedComponentDraftSchema = SharedComponentDataSchema.extend({
-  name: z.string(),
-  exposures: z.array(SharedExposureSchema.extend({ label: z.string() })),
-})
-
-function parseSharedComponentDraft(maybeData: string | null): SharedComponentData | null {
-  if (!maybeData) return null
-
-  try {
-    const parsed = SharedComponentDraftSchema.safeParse(JSON.parse(maybeData))
-    return parsed.success ? parsed.data : null
-  } catch {
-    return null
-  }
-}
-
-export function useLocalSharedComponent(key: string) {
-  return useLocalStorage(`shared:${key}`, { parser: parseSharedComponentDraft })
-}
-
-export function clearLocalSharedComponent(key: string) {
-  localStorage.removeItem(`${STORAGE_PREFIX}shared:${key}`)
-}
 
 export function clearLocalData(path: string) {
   const suffix = `:${path}`

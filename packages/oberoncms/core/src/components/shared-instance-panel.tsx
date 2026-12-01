@@ -6,7 +6,11 @@ import { buttonVariants } from "@tohuhono/ui/button"
 import { Link } from "@tohuhono/ui/link"
 
 import type { SharedComponentLibrary } from "../lib/dtd"
-import { isSharedEditorComponent, sharedComponentEditorUrl } from "../lib/shared-components"
+import {
+  getSharedComponentTitle,
+  isSharedEditorComponent,
+  sharedComponentEditorUrl,
+} from "../lib/shared-components"
 
 const usePuck = createUsePuck()
 
@@ -46,7 +50,11 @@ export function SharedInstancePanel({
         Shared instance
       </h3>
       <p className="mt-2 text-sm">
-        {sharedComponent?.name ?? (typeof key === "string" ? key : null)}
+        {typeof key === "string"
+          ? sharedComponent
+            ? getSharedComponentTitle(sharedComponent, key)
+            : key
+          : null}
       </p>
       <p className="mt-1 text-xs text-muted-foreground">
         These Exposed props belong to this instance. The rest of the design stays shared.
