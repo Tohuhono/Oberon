@@ -1,6 +1,7 @@
 import { randomUUID } from "crypto"
 
 import { UserSchema, JsonValueSchema, type OberonDatabaseAdapter } from "@oberoncms/core"
+import { ComponentRecordSchema, ResponseError } from "@oberoncms/core"
 import { and, eq } from "drizzle-orm"
 import { z } from "zod"
 
@@ -68,7 +69,7 @@ export const getDatabaseAdapter = (db: () => DatabaseClient): OberonDatabaseAdap
   getComponent: async ({ key }) => {
     const result = await db().select().from(components).where(eq(components.key, key)).execute()
 
-    return result[0] ?? null
+    return result[0] ? ComponentRecordSchema.parse(result[0]) : null
   },
   getKV: async ({ namespace, key }) => {
     const result = await db()
@@ -82,14 +83,18 @@ export const getDatabaseAdapter = (db: () => DatabaseClient): OberonDatabaseAdap
     return value === undefined ? null : JsonValueSchema.parse(value)
   },
   updateComponent: async ({ key, type, data, updatedAt, updatedBy }) => {
-    await db()
+    const [updated] = await db()
       .insert(components)
       .values({ key, type, data, updatedAt, updatedBy })
       .onConflictDoUpdate({
         target: components.key,
         set: { data, updatedAt, updatedBy },
+        where: eq(components.type, type),
       })
+      .returning({ key: components.key })
       .execute()
+    if (!updated)
+      throw new ResponseError("A Component with this key already exists with a different type.")
   },
   putKV: async ({ namespace, key, value }) => {
     await db()
@@ -110,7 +115,7 @@ export const getDatabaseAdapter = (db: () => DatabaseClient): OberonDatabaseAdap
         updatedBy: components.updatedBy,
       })
       .from(components)
-      .where(eq(components.type, type))
+      .where(type ? eq(components.type, type) : undefined)
       .execute()
   },
 

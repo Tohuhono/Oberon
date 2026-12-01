@@ -158,7 +158,7 @@ export function composeAdapter(
         return summary
       }
 
-      const components = await listComponents("page")
+      const components = await listComponents()
 
       const results = applyTransforms({
         transforms,

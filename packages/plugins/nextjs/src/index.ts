@@ -9,11 +9,13 @@ import { name, version } from "../package.json" with { type: "json" }
 
 export { createRestHandler } from "./handler"
 
-const componentListTag = (type: ComponentType) => `oberon-components-${type}`
+const componentListTag = (type?: ComponentType) =>
+  type ? `oberon-components-${type}` : "oberon-components"
 
 async function refreshComponent({ key, type }: { key: string; type: ComponentType }) {
   updateTag(await componentTag(key))
   updateTag(componentListTag(type))
+  updateTag(componentListTag())
 
   if (type === "page") {
     revalidatePath(key)
