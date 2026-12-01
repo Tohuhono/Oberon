@@ -55,7 +55,7 @@ const test = base.extend<{ sharedName: string; navigationName: string }>({
 
 test.describe("CMS Shared components", { tag: "@cms" }, () => {
   test(
-    "shows a circular reference in the source editor and lets the author publish",
+    "shows a circular reference in the Shared component editor and lets the author publish",
     { tag: "@playground" },
     async ({ cms, sharedName }) => {
       await createSharedComponent(cms, sharedName)

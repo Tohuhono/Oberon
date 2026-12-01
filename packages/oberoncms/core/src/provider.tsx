@@ -81,8 +81,8 @@ async function getContext(
         action,
         slug,
         data: {
-          sources: await getSharedComponentRecords({ listComponents, getComponent }),
-          sourceKey: typeof searchParams.source === "string" ? searchParams.source : null,
+          sharedComponents: await getSharedComponentRecords({ listComponents, getComponent }),
+          sharedComponentKey: typeof searchParams.source === "string" ? searchParams.source : null,
           returnTo: pageEditorReturnPath(searchParams.returnTo),
         },
       }

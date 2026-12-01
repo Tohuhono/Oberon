@@ -3,7 +3,7 @@
 import { Render, resolveAllData } from "@puckeditor/core"
 import { useEffect, useState, type ComponentProps } from "react"
 
-export function ResolvedPreview({ config, data, metadata }: ComponentProps<typeof Render>) {
+function useResolvedPuckData({ config, data, metadata }: ComponentProps<typeof Render>) {
   const [resolution, setResolution] = useState<
     { input: typeof data; data: typeof data } | { input: typeof data; error: Error }
   >()
@@ -28,7 +28,13 @@ export function ResolvedPreview({ config, data, metadata }: ComponentProps<typeo
     }
   }, [config, data, metadata])
 
-  const resolved = resolution?.input === data ? resolution : undefined
+  return resolution?.input === data ? resolution : undefined
+}
+
+export function ResolvedPreview(props: ComponentProps<typeof Render>) {
+  const resolved = useResolvedPuckData(props)
   if (resolved && "error" in resolved) throw resolved.error
-  return <Render config={config} data={resolved?.data ?? data} metadata={metadata} />
+  return (
+    <Render config={props.config} data={resolved?.data ?? props.data} metadata={props.metadata} />
+  )
 }

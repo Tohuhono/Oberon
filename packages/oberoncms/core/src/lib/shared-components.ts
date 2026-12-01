@@ -1,6 +1,19 @@
-import { migrate, walkTree, type ComponentData, type Config, type Data } from "@puckeditor/core"
+import {
+  migrate,
+  walkTree,
+  type ComponentData,
+  type Config,
+  type Data,
+  type Metadata,
+} from "@puckeditor/core"
+import { createElement, Fragment } from "react"
 
-import type { OberonAdapter, OberonSharedComponentRecord, SharedComponentData } from "./dtd"
+import type {
+  OberonAdapter,
+  OberonSharedComponentRecord,
+  SharedComponentData,
+  SharedComponentLibrary,
+} from "./dtd"
 
 export const SHARED_COMPONENT_TYPE = "SharedComponent"
 const sharedPalettePrefix = "SharedPalette_"
@@ -27,9 +40,37 @@ export async function getSharedComponentRecords(
 
 export async function getSharedComponentLibrary(
   adapter: Pick<OberonAdapter, "listComponents" | "getComponent">,
-) {
+): Promise<SharedComponentLibrary> {
   const components = await getSharedComponentRecords(adapter)
   return Object.fromEntries(components.map(({ key, data }) => [key, data]))
+}
+
+export function withSharedComponentMetadata(
+  metadata: Metadata | undefined,
+  updates: {
+    sharedComponents?: SharedComponentLibrary
+    sharedComponentStack?: readonly string[]
+    showUnavailableSharedContent?: boolean
+  },
+): Metadata {
+  return { ...metadata, ...updates }
+}
+
+export function readSharedComponentMetadata(
+  metadata: Metadata | undefined,
+  fallbackLibrary: SharedComponentLibrary,
+) {
+  const sharedComponents: SharedComponentLibrary = metadata?.sharedComponents ?? fallbackLibrary
+  const sharedComponentStack: readonly string[] = Array.isArray(metadata?.sharedComponentStack)
+    ? metadata.sharedComponentStack.filter((item): item is string => typeof item === "string")
+    : []
+  const showUnavailableSharedContent = metadata?.showUnavailableSharedContent === true
+
+  return {
+    sharedComponents,
+    sharedComponentStack,
+    showUnavailableSharedContent,
+  }
 }
 
 export function getExposureField(node: ComponentData, prop: string, config: Config) {
@@ -77,18 +118,22 @@ export function isSlotContent(value: unknown): value is Data["content"] {
   return Array.isArray(value) && value.every((item) => isComponentData(item))
 }
 
-export function getSharedInstanceProps(source: SharedComponentData, config: Config) {
+export function getSharedInstanceProps(sharedComponent: SharedComponentData, config: Config) {
   const fields: NonNullable<Config["components"][string]["fields"]> = {}
   const defaultProps: Record<string, unknown> = {}
-  const { nodes, owned } = indexSharedTree(migrate(source.tree, config), source.exposures, config)
+  const { nodes, owned } = indexSharedTree(
+    migrate(sharedComponent.tree, config),
+    sharedComponent.exposures,
+    config,
+  )
 
-  for (const exposure of source.exposures) {
+  for (const exposure of sharedComponent.exposures) {
     if (owned.has(exposure.nodeId)) continue
     const node = nodes.get(exposure.nodeId)
     const field = node && getExposureField(node, exposure.prop, config)
     if (!node || !field) continue
-    const value = Object.hasOwn(source.defaults, exposure.key)
-      ? source.defaults[exposure.key]
+    const value = Object.hasOwn(sharedComponent.defaults, exposure.key)
+      ? sharedComponent.defaults[exposure.key]
       : Object.hasOwn(node.props, exposure.prop)
         ? node.props[exposure.prop]
         : config.components[node.type]?.defaultProps?.[exposure.prop]
@@ -101,13 +146,33 @@ export function getSharedInstanceProps(source: SharedComponentData, config: Conf
   return { fields, defaultProps }
 }
 
+function withSharedSlotFields(config: Config, library: SharedComponentLibrary): Config {
+  const fields: NonNullable<Config["components"][string]["fields"]> = {}
+  const sharedConfig: Config = {
+    ...config,
+    components: {
+      ...config.components,
+      [SHARED_COMPONENT_TYPE]: { fields, render: () => createElement(Fragment) },
+    },
+  }
+  for (const sharedComponent of Object.values(library)) {
+    const instance = getSharedInstanceProps(sharedComponent, sharedConfig)
+    for (const [prop, field] of Object.entries(instance.fields)) {
+      if (field.type === "slot") fields[prop] = field
+    }
+  }
+  return sharedConfig
+}
+
 export function findSharedReferences(
   data: Data,
   config: Config,
   defaults: SharedComponentData["defaults"] = {},
+  library: SharedComponentLibrary = {},
 ) {
+  const walkConfig = withSharedSlotFields(config, library)
   const references = new Set<string>()
-  const migratedData = migrate(data, config)
+  const migratedData = migrate(data, walkConfig)
 
   const collect = (content: Data["content"]) => {
     for (const node of content) {
@@ -121,17 +186,17 @@ export function findSharedReferences(
       }
     }
   }
-  walkTree(migratedData, config, collect)
+  walkTree(migratedData, walkConfig, collect)
   for (const value of Object.values(defaults)) {
     if (isSlotContent(value)) {
-      walkTree({ root: {}, content: value }, config, collect)
+      walkTree({ root: {}, content: value }, walkConfig, collect)
     }
   }
 
   return [...references]
 }
 
-export function sourceEditorUrl(key: string, returnTo: string | null) {
+export function sharedComponentEditorUrl(key: string, returnTo: string | null) {
   const search = new URLSearchParams({ source: key })
   if (returnTo) search.set("returnTo", returnTo)
   return `/cms/library?${search}`

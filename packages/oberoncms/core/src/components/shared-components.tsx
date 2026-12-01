@@ -1,6 +1,6 @@
 "use client"
 
-import { Render as PuckRender, type Config } from "@puckeditor/core"
+import type { Config } from "@puckeditor/core"
 
 import "@puckeditor/core/puck.css"
 import { LayersIcon } from "@radix-ui/react-icons"
@@ -20,21 +20,24 @@ import { useMemo, useState, useTransition } from "react"
 import useSWR from "swr"
 
 import { useOberonActions, useOberonNavigation } from "../hooks/use-oberon"
-import { INITIAL_DATA, type OberonSharedComponentRecord } from "../lib/dtd"
-import { findSharedReferences, sourceEditorUrl } from "../lib/shared-components"
+import {
+  INITIAL_DATA,
+  type OberonSharedComponentRecord,
+  type SharedComponentLibrary,
+} from "../lib/dtd"
+import { findSharedReferences, sharedComponentEditorUrl } from "../lib/shared-components"
 import { Menu } from "./menu"
 import { SharedComponentCard } from "./shared-component-card"
-import { withSharedComponent } from "./shared-component-render"
-import { SharedSourceEditor } from "./shared-source-editor"
+import { SharedComponentEditor } from "./shared-component-editor"
 
 export function SharedComponents({
-  sources,
-  sourceKey,
+  sharedComponents,
+  sharedComponentKey,
   returnTo,
   clientConfig,
 }: {
-  sources: OberonSharedComponentRecord[]
-  sourceKey: string | null
+  sharedComponents: OberonSharedComponentRecord[]
+  sharedComponentKey: string | null
   returnTo: string | null
   clientConfig: Config
 }) {
@@ -43,16 +46,18 @@ export function SharedComponents({
     can({ action: "pages", permission: "write" }),
   )
 
-  const library = useMemo(
-    () => Object.fromEntries(sources.map(({ key, data }) => [key, data])),
-    [sources],
+  const library = useMemo<SharedComponentLibrary>(
+    () => Object.fromEntries(sharedComponents.map(({ key, data }) => [key, data])),
+    [sharedComponents],
   )
-  const source = sourceKey ? sources.find(({ key }) => key === sourceKey) : undefined
+  const sharedComponent = sharedComponentKey
+    ? sharedComponents.find(({ key }) => key === sharedComponentKey)
+    : undefined
 
-  if (source) {
+  if (sharedComponent) {
     return (
-      <SharedSourceEditor
-        source={source}
+      <SharedComponentEditor
+        sharedComponent={sharedComponent}
         library={library}
         clientConfig={clientConfig}
         returnTo={returnTo}
@@ -62,37 +67,45 @@ export function SharedComponents({
   }
 
   return (
-    <SharedComponentLibrary
-      sources={sources}
+    <SharedComponentList
+      sharedComponents={sharedComponents}
+      library={library}
       returnTo={returnTo}
       canWrite={canWrite}
-      sourceUnavailable={sourceKey !== null}
-      config={withSharedComponent(clientConfig, PuckRender, library)}
+      sharedComponentUnavailable={sharedComponentKey !== null}
+      clientConfig={clientConfig}
     />
   )
 }
 
-function SharedComponentLibrary({
-  sources,
+function SharedComponentList({
+  sharedComponents,
+  library,
   returnTo,
   canWrite,
-  sourceUnavailable,
-  config,
+  sharedComponentUnavailable,
+  clientConfig,
 }: {
-  sources: OberonSharedComponentRecord[]
+  sharedComponents: OberonSharedComponentRecord[]
+  library: SharedComponentLibrary
   returnTo: string | null
   canWrite: boolean
-  sourceUnavailable: boolean
-  config: Config
+  sharedComponentUnavailable: boolean
+  clientConfig: Config
 }) {
   const [search, setSearch] = useState("")
   const query = search.trim().toLocaleLowerCase()
-  const filteredSources = sources.filter(({ data }) =>
+  const filteredComponents = sharedComponents.filter(({ data }) =>
     data.name.toLocaleLowerCase().includes(query),
   )
   const nestedInCounts = new Map<string, number>()
-  for (const item of sources) {
-    for (const referencedKey of findSharedReferences(item.data.tree, config, item.data.defaults)) {
+  for (const item of sharedComponents) {
+    for (const referencedKey of findSharedReferences(
+      item.data.tree,
+      clientConfig,
+      item.data.defaults,
+      library,
+    )) {
       if (referencedKey !== item.key) {
         nestedInCounts.set(referencedKey, (nestedInCounts.get(referencedKey) ?? 0) + 1)
       }
@@ -114,7 +127,7 @@ function SharedComponentLibrary({
           </div>
           {canWrite && <CreateSharedComponent returnTo={returnTo} />}
         </header>
-        {sourceUnavailable && (
+        {sharedComponentUnavailable && (
           <p
             role="alert"
             className="rounded border border-destructive/20 bg-destructive/10 p-3 text-sm"
@@ -131,18 +144,18 @@ function SharedComponentLibrary({
             className="max-w-sm"
           />
           <span className="text-sm text-muted-foreground">
-            {filteredSources.length} component{filteredSources.length === 1 ? "" : "s"}
+            {filteredComponents.length} component{filteredComponents.length === 1 ? "" : "s"}
           </span>
           <span className="rounded-full border px-3 py-1 text-xs text-muted-foreground">
             Published changes update all instances
           </span>
         </div>
-        {filteredSources.length ? (
+        {filteredComponents.length ? (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {filteredSources.map((item) => (
+            {filteredComponents.map((item) => (
               <SharedComponentCard
                 key={item.key}
-                source={item}
+                sharedComponent={item}
                 canWrite={canWrite}
                 nestedInCount={nestedInCounts.get(item.key) ?? 0}
               />
@@ -186,14 +199,16 @@ function SharedComponentLibrary({
   )
 }
 
-function CreateSharedComponent({ returnTo }: { returnTo: string | null }) {
+function useCreateSharedComponent(returnTo: string | null) {
   const { addComponent } = useOberonActions()
   const { navigate } = useOberonNavigation()
   const [name, setName] = useState("")
   const [error, setError] = useState<string | null>(null)
   const [isCreating, startTransition] = useTransition()
 
-  const createSource = () => {
+  const clearError = () => setError(null)
+
+  const createSharedComponent = () => {
     setError(null)
     startTransition(async () => {
       try {
@@ -203,15 +218,22 @@ function CreateSharedComponent({ returnTo }: { returnTo: string | null }) {
           type: "shared",
           data: { name: name.trim(), tree: INITIAL_DATA, exposures: [], defaults: {} },
         })
-        navigate(sourceEditorUrl(key, returnTo))
+        navigate(sharedComponentEditorUrl(key, returnTo))
       } catch (cause) {
         setError(cause instanceof Error ? cause.message : "Could not create Shared component.")
       }
     })
   }
 
+  return { name, setName, error, clearError, isCreating, createSharedComponent }
+}
+
+function CreateSharedComponent({ returnTo }: { returnTo: string | null }) {
+  const { name, setName, error, clearError, isCreating, createSharedComponent } =
+    useCreateSharedComponent(returnTo)
+
   return (
-    <Dialog onOpenChange={() => setError(null)}>
+    <Dialog onOpenChange={clearError}>
       <DialogTrigger render={<Button />}>+ New Shared component</DialogTrigger>
       <DialogContent>
         <DialogHeader>
@@ -231,7 +253,7 @@ function CreateSharedComponent({ returnTo }: { returnTo: string | null }) {
         )}
         <DialogFooter>
           <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
-          <Button onClick={createSource} disabled={!name.trim() || isCreating}>
+          <Button onClick={createSharedComponent} disabled={!name.trim() || isCreating}>
             Create Shared component
           </Button>
         </DialogFooter>

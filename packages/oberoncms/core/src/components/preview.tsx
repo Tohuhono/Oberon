@@ -2,7 +2,8 @@ import type { Config, Data } from "@puckeditor/core"
 import { useMemo } from "react"
 
 import { useLocalData } from "../hooks/use-local-data"
-import type { SharedComponentData } from "../lib/dtd"
+import type { SharedComponentLibrary } from "../lib/dtd"
+import { withSharedComponentMetadata } from "../lib/shared-components"
 import { ResolvedPreview } from "./editor/resolved-preview"
 import { withSharedComponent } from "./shared-component-render"
 
@@ -15,7 +16,7 @@ export function Preview({
   path: string
   config: Config
   data: Data | null
-  sharedComponents: Record<string, SharedComponentData>
+  sharedComponents: SharedComponentLibrary
 }) {
   const renderConfig = useMemo(
     () => withSharedComponent(config, ResolvedPreview, sharedComponents),
@@ -25,6 +26,10 @@ export function Preview({
   const preview = draft ?? data
 
   return preview ? (
-    <ResolvedPreview data={preview} config={renderConfig} metadata={{ sharedComponents }} />
+    <ResolvedPreview
+      data={preview}
+      config={renderConfig}
+      metadata={withSharedComponentMetadata(undefined, { sharedComponents })}
+    />
   ) : null
 }

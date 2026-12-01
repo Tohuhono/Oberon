@@ -170,6 +170,8 @@ export const SharedComponentDataSchema = z.object({
 
 export type SharedComponentData = z.infer<typeof SharedComponentDataSchema>
 
+export type SharedComponentLibrary = Record<string, SharedComponentData>
+
 const PageKeySchema = z
   .string()
   .regex(/^[0-9a-zA-Z_./-]+$/u, "Valid characters: 0-9 a-z A-Z -_./")
@@ -489,7 +491,7 @@ type DescriminatedContext =
   | {
       action: "edit" | "preview"
       data: Data | null
-      sharedComponents: Record<string, SharedComponentData>
+      sharedComponents: SharedComponentLibrary
     }
   | { action: "users"; data: OberonUser[] }
   | { action: "images"; data: OberonImage[] }
@@ -497,8 +499,8 @@ type DescriminatedContext =
   | {
       action: "library"
       data: {
-        sources: OberonSharedComponentRecord[]
-        sourceKey: string | null
+        sharedComponents: OberonSharedComponentRecord[]
+        sharedComponentKey: string | null
         returnTo: string | null
       }
     }

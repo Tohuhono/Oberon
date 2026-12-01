@@ -113,6 +113,17 @@ function arraysEqual(left: string[], right: string[]) {
   return left.length === right.length && left.every((value, index) => value === right[index])
 }
 
+async function writeState(
+  adapter: Pick<OberonPluginAdapter, "putKV">,
+  state: z.infer<typeof tailwindStateSchema>,
+) {
+  await adapter.putKV({
+    namespace: name,
+    key: "state",
+    value: state,
+  })
+}
+
 async function writeStyles(
   adapter: Pick<OberonPluginAdapter, "putKV">,
   classes: string[],
@@ -121,11 +132,44 @@ async function writeStyles(
   const css = await buildCss(classes)
   const hash = createHash("sha256").update(css).digest("hex")
   await adapter.putKV({ namespace: name, key: `asset:${hash}`, value: css })
-  await adapter.putKV({
-    namespace: name,
-    key: "state",
-    value: { activeHash: hash, classes, exposedClassKeys },
-  })
+  await writeState(adapter, { activeHash: hash, classes, exposedClassKeys })
+}
+
+async function updateStyleState(
+  adapter: Pick<OberonPluginAdapter, "putKV">,
+  state: z.infer<typeof tailwindStateSchema>,
+  next: {
+    classes: string[]
+    exposedClassKeys: string[]
+    hasActiveAsset: boolean
+  },
+) {
+  const exposedUnchanged = arraysEqual(next.exposedClassKeys, state.exposedClassKeys)
+  const classesUnchanged = arraysEqual(next.classes, state.classes)
+
+  if (!next.classes.length) {
+    if (state.activeHash !== null || state.classes.length > 0 || !exposedUnchanged) {
+      await writeState(adapter, {
+        activeHash: null,
+        classes: [],
+        exposedClassKeys: next.exposedClassKeys,
+      })
+    }
+    return
+  }
+
+  if (classesUnchanged && next.hasActiveAsset) {
+    if (!exposedUnchanged) {
+      await writeState(adapter, {
+        activeHash: state.activeHash,
+        classes: next.classes,
+        exposedClassKeys: next.exposedClassKeys,
+      })
+    }
+    return
+  }
+
+  await writeStyles(adapter, next.classes, next.exposedClassKeys)
 }
 
 async function syncStyles(
@@ -133,34 +177,12 @@ async function syncStyles(
 ) {
   const { classes, exposedClassKeys } = await getAllPublishedClasses(adapter)
   const state = await getState(adapter)
-  const exposedUnchanged = arraysEqual(exposedClassKeys, state.exposedClassKeys)
+  const hasActiveAsset =
+    classes.length > 0 &&
+    arraysEqual(classes, state.classes) &&
+    Boolean(await getAsset(adapter, state.activeHash))
 
-  if (!classes.length) {
-    if (state.activeHash === null && state.classes.length === 0 && exposedUnchanged) {
-      return
-    }
-
-    await adapter.putKV({
-      namespace: name,
-      key: "state",
-      value: { activeHash: null, classes: [], exposedClassKeys },
-    })
-    return
-  }
-
-  const classesUnchanged = arraysEqual(classes, state.classes)
-  if (classesUnchanged && (await getAsset(adapter, state.activeHash))) {
-    if (!exposedUnchanged) {
-      await adapter.putKV({
-        namespace: name,
-        key: "state",
-        value: { activeHash: state.activeHash, classes, exposedClassKeys },
-      })
-    }
-    return
-  }
-
-  await writeStyles(adapter, classes, exposedClassKeys)
+  await updateStyleState(adapter, state, { classes, exposedClassKeys, hasActiveAsset })
 }
 
 async function mergeComponentStyles(
@@ -168,42 +190,18 @@ async function mergeComponentStyles(
   component: OberonComponentRecord,
 ) {
   const state = await getState(adapter)
-  const existingExposed = new Set(state.exposedClassKeys)
-  const mergedExposed = collectExposedClassKeys(component, new Set(existingExposed))
+  const mergedExposed = collectExposedClassKeys(component, new Set(state.exposedClassKeys))
   const componentClasses = collectTailwindClasses(component.data, mergedExposed)
+  const mergedClasses = new Set([...state.classes, ...componentClasses])
 
-  const existingClasses = new Set(state.classes)
-  const mergedClasses = new Set([...existingClasses, ...componentClasses])
-  const exposedChanged = mergedExposed.size > existingExposed.size
-  const classesChanged = mergedClasses.size > existingClasses.size
-
-  if (!mergedClasses.size) {
-    if (exposedChanged) {
-      await adapter.putKV({
-        namespace: name,
-        key: "state",
-        value: { activeHash: null, classes: [], exposedClassKeys: [...mergedExposed].sort() },
-      })
-    }
-    return
-  }
-
-  if (!classesChanged && state.activeHash !== null) {
-    if (exposedChanged) {
-      await adapter.putKV({
-        namespace: name,
-        key: "state",
-        value: {
-          activeHash: state.activeHash,
-          classes: state.classes,
-          exposedClassKeys: [...mergedExposed].sort(),
-        },
-      })
-    }
-    return
-  }
-
-  await writeStyles(adapter, [...mergedClasses].sort(), [...mergedExposed].sort())
+  await updateStyleState(adapter, state, {
+    classes: mergedClasses.size > state.classes.length ? [...mergedClasses].sort() : state.classes,
+    exposedClassKeys:
+      mergedExposed.size > state.exposedClassKeys.length
+        ? [...mergedExposed].sort()
+        : state.exposedClassKeys,
+    hasActiveAsset: state.activeHash !== null,
+  })
 }
 
 function toResponseError(error: unknown, fallbackMessage: string) {

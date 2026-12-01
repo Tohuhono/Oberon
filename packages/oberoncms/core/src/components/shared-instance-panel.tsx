@@ -5,8 +5,8 @@ import { LayersIcon } from "@radix-ui/react-icons"
 import { buttonVariants } from "@tohuhono/ui/button"
 import { Link } from "@tohuhono/ui/link"
 
-import type { SharedComponentData } from "../lib/dtd"
-import { isSharedEditorComponent, sourceEditorUrl } from "../lib/shared-components"
+import type { SharedComponentLibrary } from "../lib/dtd"
+import { isSharedEditorComponent, sharedComponentEditorUrl } from "../lib/shared-components"
 
 const usePuck = createUsePuck()
 
@@ -15,7 +15,7 @@ export function SharedInstancePanel({
   library,
 }: {
   path: string
-  library: Record<string, SharedComponentData>
+  library: SharedComponentLibrary
 }) {
   const selectedItem = usePuck((state) => state.selectedItem)
   if (!selectedItem || !isSharedEditorComponent(selectedItem.type)) {
@@ -36,7 +36,8 @@ export function SharedInstancePanel({
   }
 
   const key: unknown = selectedItem.props.sharedComponentKey
-  const source = typeof key === "string" && Object.hasOwn(library, key) ? library[key] : undefined
+  const sharedComponent =
+    typeof key === "string" && Object.hasOwn(library, key) ? library[key] : undefined
 
   return (
     <div className="mt-4 rounded-lg border border-primary/20 bg-primary/5 p-3">
@@ -44,14 +45,16 @@ export function SharedInstancePanel({
         <LayersIcon aria-hidden="true" className="text-primary" />
         Shared instance
       </h3>
-      <p className="mt-2 text-sm">{source?.name ?? (typeof key === "string" ? key : null)}</p>
+      <p className="mt-2 text-sm">
+        {sharedComponent?.name ?? (typeof key === "string" ? key : null)}
+      </p>
       <p className="mt-1 text-xs text-muted-foreground">
         These Exposed props belong to this instance. The rest of the design stays shared.
       </p>
-      {source && typeof key === "string" ? (
+      {sharedComponent && typeof key === "string" ? (
         <Link
           className={buttonVariants({ variant: "outline", size: "sm", className: "mt-3" })}
-          href={sourceEditorUrl(key, `/cms/edit${path}`)}
+          href={sharedComponentEditorUrl(key, `/cms/edit${path}`)}
         >
           Edit Shared source
         </Link>

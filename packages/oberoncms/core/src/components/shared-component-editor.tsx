@@ -4,17 +4,17 @@ import { type Config, type Data, useGetPuck } from "@puckeditor/core"
 import { LayersIcon } from "@radix-ui/react-icons"
 import { Button } from "@tohuhono/ui/button"
 import { Input } from "@tohuhono/ui/input"
-import { useLocalStorage } from "@tohuhono/utils/use-local-storage"
 import { useMemo, useState, type ReactNode } from "react"
 
-import { useBrowserDraftsReady } from "../hooks/use-local-data"
+import { useBrowserDraftsReady, useLocalSharedComponent } from "../hooks/use-local-data"
 import { useOberonActions, useOberonNavigation } from "../hooks/use-oberon"
 import {
-  readSourceDraft,
-  useSharedSourceSettings,
-  withSourceSettings,
-} from "../hooks/use-shared-source-settings"
-import type { OberonSharedComponentRecord, SharedComponentData } from "../lib/dtd"
+  readSharedComponentDraft,
+  useSharedComponentSettings,
+  withSharedComponentSettings,
+} from "../hooks/use-shared-component-settings"
+import type { OberonSharedComponentRecord, SharedComponentLibrary } from "../lib/dtd"
+import { withSharedComponentMetadata } from "../lib/shared-components"
 import { EditorHistory } from "./editor/header"
 import { ResolvedPreview } from "./editor/resolved-preview"
 import { EditorWorkspace } from "./editor/workspace"
@@ -22,7 +22,7 @@ import { Menu } from "./menu"
 import { withSharedEditorComponents } from "./shared-component-render"
 import { SharedExposurePanel } from "./shared-exposure-panel"
 
-function SharedSourceHeader({
+function SharedComponentHeader({
   returnTo,
   children,
 }: {
@@ -41,15 +41,15 @@ function SharedSourceHeader({
   )
 }
 
-export function SharedSourceEditor({
-  source,
+export function SharedComponentEditor({
+  sharedComponent,
   library,
   clientConfig,
   returnTo,
   canWrite,
 }: {
-  source: OberonSharedComponentRecord
-  library: Record<string, SharedComponentData>
+  sharedComponent: OberonSharedComponentRecord
+  library: SharedComponentLibrary
   clientConfig: Config
   returnTo: string | null
   canWrite: boolean
@@ -60,16 +60,16 @@ export function SharedSourceEditor({
   )
   if (!useBrowserDraftsReady()) return null
   return canWrite ? (
-    <EditableSharedSource
-      key={source.key}
-      source={source}
+    <EditableSharedComponent
+      key={sharedComponent.key}
+      sharedComponent={sharedComponent}
       library={library}
       returnTo={returnTo}
       session={editorSession}
     />
   ) : (
-    <ReadOnlySharedSource
-      source={source}
+    <ReadOnlySharedComponent
+      sharedComponent={sharedComponent}
       library={library}
       returnTo={returnTo}
       session={editorSession}
@@ -77,55 +77,60 @@ export function SharedSourceEditor({
   )
 }
 
-function ReadOnlySharedSource({
-  source,
+function ReadOnlySharedComponent({
+  sharedComponent,
   library,
   returnTo,
   session,
 }: {
-  source: OberonSharedComponentRecord
-  library: Record<string, SharedComponentData>
+  sharedComponent: OberonSharedComponentRecord
+  library: SharedComponentLibrary
   returnTo: string | null
   session: ReturnType<typeof withSharedEditorComponents>
 }) {
   return (
     <div className="min-h-dvh bg-background">
-      <SharedSourceHeader returnTo={returnTo} />
+      <SharedComponentHeader returnTo={returnTo} />
       <p className="m-4 rounded-lg bg-muted p-4 text-sm text-muted-foreground">
         Read-only source. Ask an author with Pages write permission to make changes.
       </p>
       <main className="mx-auto max-w-5xl p-4">
         <ResolvedPreview
-          data={session.toEditorData(source.data.tree)}
+          data={session.toEditorData(sharedComponent.data.tree)}
           config={session.config}
-          metadata={{
+          metadata={withSharedComponentMetadata(undefined, {
             sharedComponents: library,
-            sharedComponentStack: [source.key],
+            sharedComponentStack: [sharedComponent.key],
             showUnavailableSharedContent: true,
-          }}
+          })}
         />
       </main>
     </div>
   )
 }
 
-function EditableSharedSource({
-  source,
+function EditableSharedComponent({
+  sharedComponent,
   library,
   returnTo,
   session,
-}: Parameters<typeof ReadOnlySharedSource>[0]) {
+}: Parameters<typeof ReadOnlySharedComponent>[0]) {
   const { publishComponent } = useOberonActions()
   const { refresh } = useOberonNavigation()
-  const [draft, setDraft] = useLocalStorage<SharedComponentData>(`shared:${source.key}`)
+  const [draft, setDraft] = useLocalSharedComponent(sharedComponent.key)
   const [editorData] = useState(() => {
-    const { tree, ...settings } = draft?.tree ? draft : source.data
-    return withSourceSettings(session.toEditorData(tree), settings)
+    const { tree, ...settings } = draft ?? sharedComponent.data
+    return withSharedComponentSettings(session.toEditorData(tree), settings)
   })
-  const toSourceData = (nextData: Data) => readSourceDraft(session.toStoredData(nextData))
+  const toSharedComponentData = (nextData: Data) =>
+    readSharedComponentDraft(session.toStoredData(nextData))
 
   const onPublish = async (nextData: Data) => {
-    await publishComponent({ key: source.key, type: "shared", data: toSourceData(nextData) })
+    await publishComponent({
+      key: sharedComponent.key,
+      type: "shared",
+      data: toSharedComponentData(nextData),
+    })
     setDraft(null)
     refresh()
   }
@@ -134,22 +139,19 @@ function EditableSharedSource({
     <EditorWorkspace
       config={session.config}
       data={editorData}
-      metadata={{ sharedComponents: library, sharedComponentStack: [source.key] }}
-      onChange={(nextData) => setDraft(toSourceData(nextData))}
+      metadata={withSharedComponentMetadata(undefined, {
+        sharedComponents: library,
+        sharedComponentStack: [sharedComponent.key],
+      })}
+      onChange={(nextData) => setDraft(toSharedComponentData(nextData))}
       onPublish={onPublish}
-      header={<SharedSourceControls returnTo={returnTo} onPublish={onPublish} />}
+      header={<SharedComponentControls returnTo={returnTo} onPublish={onPublish} />}
       fieldsFooter={<SharedExposurePanel />}
     />
   )
 }
 
-function SharedSourceControls({
-  returnTo,
-  onPublish,
-}: {
-  returnTo: string | null
-  onPublish: (data: Data) => Promise<void>
-}) {
+function usePublishSharedComponent(onPublish: (data: Data) => Promise<void>) {
   const getPuck = useGetPuck()
   const [isPublishing, setIsPublishing] = useState(false)
   const [publishError, setPublishError] = useState<string | null>(null)
@@ -168,16 +170,28 @@ function SharedSourceControls({
     }
   }
 
+  return { isPublishing, publishError, publish }
+}
+
+function SharedComponentControls({
+  returnTo,
+  onPublish,
+}: {
+  returnTo: string | null
+  onPublish: (data: Data) => Promise<void>
+}) {
+  const { isPublishing, publishError, publish } = usePublishSharedComponent(onPublish)
+
   return (
     <>
-      <SharedSourceHeader returnTo={returnTo}>
+      <SharedComponentHeader returnTo={returnTo}>
         <EditorHistory />
         <Button size="sm" onClick={publish} disabled={isPublishing}>
           Publish source
         </Button>
-      </SharedSourceHeader>
+      </SharedComponentHeader>
       <div className="border-b bg-card px-4 py-2">
-        <SourceName />
+        <SharedComponentName />
         {publishError && (
           <p role="alert" className="p-2 text-sm text-destructive">
             {publishError}
@@ -188,8 +202,8 @@ function SharedSourceControls({
   )
 }
 
-function SourceName() {
-  const { settings, updateSettings } = useSharedSourceSettings()
+function SharedComponentName() {
+  const { settings, updateSettings } = useSharedComponentSettings()
   return (
     <div className="flex flex-wrap items-center gap-2">
       <LayersIcon aria-hidden="true" className="text-primary" />

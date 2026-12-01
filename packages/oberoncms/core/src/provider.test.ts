@@ -46,7 +46,7 @@ describe("server routing surfaces", { tags: ["ai", "feature-remove-nextjs-from-c
     ["https://example.test/cms/edit/", null],
     ["/cms/edit/%2e%2e/pages", null],
     ["/cms/edit/../pages", null],
-  ])("checks a Shared source return path of %s", async (returnTo, expected) => {
+  ])("checks a Shared component return path of %s", async (returnTo, expected) => {
     const adapter = fromPartial<OberonAdapter>({
       can: async () => true,
       listComponents: async () => [],

@@ -3,33 +3,34 @@ import {
   walkTree,
   type Config,
   type Data,
-  type Metadata,
+  type Render,
   type SlotComponent,
 } from "@puckeditor/core"
-import { createElement, Fragment, type ComponentType, type ReactElement } from "react"
+import {
+  createElement,
+  Fragment,
+  type ComponentProps,
+  type ComponentType,
+  type ReactElement,
+} from "react"
 
-import type { SharedComponentData } from "../lib/dtd"
+import type { SharedComponentLibrary } from "../lib/dtd"
 import {
   getExposureField,
   getSharedInstanceProps,
   isSlotContent,
+  readSharedComponentMetadata,
   SHARED_COMPONENT_TYPE,
   sharedEditorType,
+  withSharedComponentMetadata,
 } from "../lib/shared-components"
 import { SharedSlot, SharedSlotOwner } from "./editor/shared-slot"
-
-type SharedComponentLibrary = Record<string, SharedComponentData>
-type SharedTreeRenderer = ComponentType<{
-  config: Config
-  data: Data
-  metadata: Metadata
-}>
 
 function isRenderedSlot(value: unknown): value is SlotComponent {
   return typeof value === "function"
 }
 
-function renderSharedSource(
+function renderSharedComponent(
   {
     id,
     puck: { metadata, isEditing },
@@ -38,21 +39,23 @@ function renderSharedSource(
   }: Parameters<Config["components"][string]["render"]>[0],
   config: Config,
   fallbackLibrary: SharedComponentLibrary,
-  RenderTree: SharedTreeRenderer,
+  RenderTree: ComponentType<ComponentProps<typeof Render>>,
 ) {
   const key: unknown = sharedComponentKey
-  const library: SharedComponentLibrary = metadata.sharedComponents ?? fallbackLibrary
-  const stack: readonly string[] = Array.isArray(metadata.sharedComponentStack)
-    ? metadata.sharedComponentStack
-    : []
-  const showUnavailable = isEditing || metadata.showUnavailableSharedContent === true
-  const source = typeof key === "string" && Object.hasOwn(library, key) ? library[key] : undefined
-  if (typeof key !== "string" || !source || stack.includes(key)) {
+  const {
+    sharedComponents: library,
+    sharedComponentStack: stack,
+    showUnavailableSharedContent,
+  } = readSharedComponentMetadata(metadata, fallbackLibrary)
+  const showUnavailable = isEditing || showUnavailableSharedContent
+  const sharedComponent =
+    typeof key === "string" && Object.hasOwn(library, key) ? library[key] : undefined
+  if (typeof key !== "string" || !sharedComponent || stack.includes(key)) {
     if (!showUnavailable) return createElement(Fragment)
     return (
       <p className="rounded border border-dashed p-2 text-sm">
-        {source
-          ? `Circular Shared component reference: ${source.name}`
+        {sharedComponent
+          ? `Circular Shared component reference: ${sharedComponent.name}`
           : "Shared component unavailable"}
       </p>
     )
@@ -60,8 +63,8 @@ function renderSharedSource(
 
   const slots = new Map<string, Record<string, SlotComponent>>()
   const slotOwners = new Set<string>()
-  const exposuresByNode = Map.groupBy(source.exposures, ({ nodeId }) => nodeId)
-  const tree = migrate(source.tree, config)
+  const exposuresByNode = Map.groupBy(sharedComponent.exposures, ({ nodeId }) => nodeId)
+  const tree = migrate(sharedComponent.tree, config)
   const data = walkTree(tree, config, (content) =>
     content.map((node) => {
       const props: typeof node.props = { ...node.props, id: `${id}__${node.props.id}` }
@@ -99,11 +102,10 @@ function renderSharedSource(
     <RenderTree
       config={{ ...config, components, root: config.root && { ...config.root, render: undefined } }}
       data={data}
-      metadata={{
-        ...metadata,
+      metadata={withSharedComponentMetadata(metadata, {
         showUnavailableSharedContent: showUnavailable,
         sharedComponentStack: [...stack, key],
-      }}
+      })}
     />
   )
   return isEditing && slots.size > 0 ? <SharedSlotOwner>{rendered}</SharedSlotOwner> : rendered
@@ -111,7 +113,7 @@ function renderSharedSource(
 
 export function withSharedComponent(
   config: Config,
-  renderTree: SharedTreeRenderer,
+  renderTree: ComponentType<ComponentProps<typeof Render>>,
   library: SharedComponentLibrary,
 ) {
   const fields: NonNullable<Config["components"][string]["fields"]> = {}
@@ -121,23 +123,26 @@ export function withSharedComponent(
     resolveData: (data) => {
       const key: unknown = data.props.sharedComponentKey
       if (typeof key !== "string" || !Object.hasOwn(library, key)) return data
-      const source = library[key]
-      if (!source) return data
-      const { defaultProps } = getSharedInstanceProps(source, sharedConfig)
-      // Puck fills declared slots before resolveData. Only supply scalar defaults here.
+      const sharedComponent = library[key]
+      if (!sharedComponent) return data
+      const { defaultProps } = getSharedInstanceProps(sharedComponent, sharedConfig)
+      // In Puck 0.24, Puck fills declared slot fields before resolveData runs, so slot defaults
+      // cannot be applied here without overwriting instance slots; supply only scalar defaults.
+      // https://puckeditor.com/docs/api-reference/configuration/component-config#resolvedata
       const defaults = Object.fromEntries(
         Object.entries(defaultProps).filter(([prop]) => !Object.hasOwn(fields, prop)),
       )
       return { props: { ...defaults, ...data.props } }
     },
-    render: (props): ReactElement => renderSharedSource(props, sharedConfig, library, renderTree),
+    render: (props): ReactElement =>
+      renderSharedComponent(props, sharedConfig, library, renderTree),
   }
   const sharedConfig = {
     ...config,
     components: { ...config.components, [SHARED_COMPONENT_TYPE]: component },
   }
-  for (const source of Object.values(library)) {
-    const instance = getSharedInstanceProps(source, sharedConfig)
+  for (const sharedComponent of Object.values(library)) {
+    const instance = getSharedInstanceProps(sharedComponent, sharedConfig)
     for (const [prop, field] of Object.entries(instance.fields)) {
       if (field.type === "slot") fields[prop] = field
     }
@@ -149,16 +154,16 @@ export function withSharedComponent(
 export function withSharedEditorComponents(
   config: Config,
   library: SharedComponentLibrary,
-  renderTree: SharedTreeRenderer,
+  renderTree: ComponentType<ComponentProps<typeof Render>>,
 ) {
   const sharedConfig = withSharedComponent(config, renderTree, library)
   const component = sharedConfig.components[SHARED_COMPONENT_TYPE]
   const instances = new Map(
-    Object.entries(library).map(([key, source]) => {
+    Object.entries(library).map(([key, sharedComponent]) => {
       const type = sharedEditorType(key)
-      const { fields, defaultProps } = getSharedInstanceProps(source, sharedConfig)
+      const { fields, defaultProps } = getSharedInstanceProps(sharedComponent, sharedConfig)
       const slotProps = Object.keys(fields).filter((prop) => fields[prop]?.type === "slot")
-      return [type, { key, type, name: source.name, fields, defaultProps, slotProps }]
+      return [type, { key, type, name: sharedComponent.name, fields, defaultProps, slotProps }]
     }),
   )
 
@@ -173,7 +178,9 @@ export function withSharedEditorComponents(
     walkTree<Data>({ root: {}, content }, sharedConfig, (children) =>
       children.map((node) => {
         const props = { ...node.props }
-        // Puck assigns IDs to slot templates only when they have no ID.
+        // In Puck 0.24, defaultProps slot templates only receive fresh generated IDs on insert
+        // when the template items omit `id`.
+        // https://puckeditor.com/docs/api-reference/fields/slot
         if (ids === "omit") Reflect.deleteProperty(props, "id")
         else props.id = crypto.randomUUID()
         const instance = getEditorInstance(node)
@@ -181,7 +188,10 @@ export function withSharedEditorComponents(
       }),
     ).content
 
-  // Puck defaults missing slots to empty arrays. Apply the source defaults before using alias fields.
+  // In Puck 0.24, migrate() initializes declared missing slot fields to empty arrays.
+  // Clear fields on SharedComponent so toEditorData can apply Shared component slot defaults
+  // before mapping to per-component alias types.
+  // https://puckeditor.com/docs/api-reference/fields/slot
   const components: Config["components"] = {
     ...sharedConfig.components,
     [SHARED_COMPONENT_TYPE]: { ...component, fields: {} },

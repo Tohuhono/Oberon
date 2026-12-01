@@ -5,7 +5,7 @@ import { Button } from "@tohuhono/ui/button"
 import { Input } from "@tohuhono/ui/input"
 import { Switch } from "@tohuhono/ui/switch"
 
-import { useSharedSourceSettings } from "../hooks/use-shared-source-settings"
+import { useSharedComponentSettings } from "../hooks/use-shared-component-settings"
 import {
   createSharedExposureKey,
   getExposureField,
@@ -19,7 +19,7 @@ export function SharedExposurePanel() {
   const {
     settings: { exposures, defaults },
     updateSettings,
-  } = useSharedSourceSettings()
+  } = useSharedComponentSettings()
   const selectedItem = usePuck((state) => state.selectedItem)
   const currentData = usePuck((state) => state.appState.data)
   const config = usePuck((state) => state.config)

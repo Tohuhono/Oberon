@@ -16,22 +16,23 @@ import {
 import { Link } from "@tohuhono/ui/link"
 import { useState, useTransition } from "react"
 
+import { clearLocalSharedComponent } from "../hooks/use-local-data"
 import { useOberonActions, useOberonNavigation } from "../hooks/use-oberon"
 import type { OberonSharedComponentRecord } from "../lib/dtd"
-import { sourceEditorUrl } from "../lib/shared-components"
+import { sharedComponentEditorUrl } from "../lib/shared-components"
 
 export function SharedComponentCard({
-  source,
+  sharedComponent,
   canWrite,
   nestedInCount,
 }: {
-  source: OberonSharedComponentRecord
+  sharedComponent: OberonSharedComponentRecord
   canWrite: boolean
   nestedInCount: number
 }) {
-  const labels = source.data.exposures.map(({ label }) => label)
-  const componentTypes = [...new Set(source.data.tree.content.map(({ type }) => type))]
-  const sourceUrl = sourceEditorUrl(source.key, null)
+  const labels = sharedComponent.data.exposures.map(({ label }) => label)
+  const componentTypes = [...new Set(sharedComponent.data.tree.content.map(({ type }) => type))]
+  const editorUrl = sharedComponentEditorUrl(sharedComponent.key, null)
 
   return (
     <article className="rounded-lg border bg-card p-4 text-card-foreground">
@@ -44,8 +45,8 @@ export function SharedComponentCard({
         </span>
       </div>
       <h2 className="mt-3 text-lg font-semibold">
-        <Link className="hover:underline" href={sourceUrl}>
-          {source.data.name}
+        <Link className="hover:underline" href={editorUrl}>
+          {sharedComponent.data.name}
         </Link>
       </h2>
       <p className="mt-1 min-h-5 text-xs text-muted-foreground">
@@ -61,7 +62,7 @@ export function SharedComponentCard({
           : "An empty canvas, ready for your design"}
       </div>
       <p className="mt-3 text-xs text-muted-foreground">
-        Updated <LocalDate date={source.updatedAt} />
+        Updated <LocalDate date={sharedComponent.updatedAt} />
       </p>
       {nestedInCount > 0 && (
         <p className="mt-2 text-xs text-muted-foreground">
@@ -69,8 +70,8 @@ export function SharedComponentCard({
         </p>
       )}
       <div className="mt-4 flex justify-end gap-2">
-        {canWrite && <DeleteSharedComponent componentKey={source.key} />}
-        <Link className={buttonVariants({ size: "sm" })} href={sourceUrl}>
+        {canWrite && <DeleteSharedComponent componentKey={sharedComponent.key} />}
+        <Link className={buttonVariants({ size: "sm" })} href={editorUrl}>
           {canWrite ? "Edit source" : "View source"}
         </Link>
       </div>
@@ -78,18 +79,24 @@ export function SharedComponentCard({
   )
 }
 
-function DeleteSharedComponent({ componentKey }: { componentKey: string }) {
+function useDeleteSharedComponent(componentKey: string) {
   const { deleteComponent } = useOberonActions()
   const { refresh } = useOberonNavigation()
   const [open, setOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [isDeleting, startTransition] = useTransition()
 
-  const deleteSource = () => {
+  const onOpenChange = (nextOpen: boolean) => {
+    setOpen(nextOpen)
+    setError(null)
+  }
+
+  const deleteSharedComponent = () => {
     setError(null)
     startTransition(async () => {
       try {
         await deleteComponent({ key: componentKey })
+        clearLocalSharedComponent(componentKey)
         setOpen(false)
         refresh()
       } catch (cause) {
@@ -98,21 +105,22 @@ function DeleteSharedComponent({ componentKey }: { componentKey: string }) {
     })
   }
 
+  return { open, error, isDeleting, onOpenChange, deleteSharedComponent }
+}
+
+function DeleteSharedComponent({ componentKey }: { componentKey: string }) {
+  const { open, error, isDeleting, onOpenChange, deleteSharedComponent } =
+    useDeleteSharedComponent(componentKey)
+
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(nextOpen) => {
-        setOpen(nextOpen)
-        setError(null)
-      }}
-    >
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogTrigger render={<Button size="sm" variant="destructive" />}>Delete</DialogTrigger>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Delete Shared component?</DialogTitle>
           <DialogDescription>
-            Published Pages and other Shared components will omit this content. Browser drafts are
-            not checked.
+            Published Pages and other Shared components will omit this content. Deleting a Shared
+            component does not check browser drafts.
           </DialogDescription>
         </DialogHeader>
         {error && (
@@ -122,7 +130,7 @@ function DeleteSharedComponent({ componentKey }: { componentKey: string }) {
         )}
         <DialogFooter>
           <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
-          <Button variant="destructive" disabled={isDeleting} onClick={deleteSource}>
+          <Button variant="destructive" disabled={isDeleting} onClick={deleteSharedComponent}>
             Delete
           </Button>
         </DialogFooter>

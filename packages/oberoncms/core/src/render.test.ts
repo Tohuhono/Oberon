@@ -3,14 +3,14 @@ import type { Data, SlotComponent } from "@puckeditor/core"
 import { createElement } from "react"
 import { renderToReadableStream } from "react-dom/server"
 
-import type { OberonClientConfig, SharedComponentData } from "./lib/dtd"
+import type { OberonClientConfig, SharedComponentLibrary } from "./lib/dtd"
 import { Render } from "./render"
 
 describe(
   "Shared component instance rendering",
   { tags: ["ai", "feature-shared-components"] },
   () => {
-    it("renders distinct instance-owned slot children and resolves components inside the source", async () => {
+    it("renders distinct instance-owned slot children and resolves components inside the Shared component", async () => {
       const body = "instance_body"
       const library = {
         article: {
@@ -104,12 +104,12 @@ describe(
       expect(html).not.toContain("Source default")
     })
 
-    it("renders available content when a source contains missing or circular references", async () => {
+    it("renders available content when a Shared component contains missing or circular references", async () => {
       const reference = (key: string) => ({
         type: "SharedComponent",
         props: { id: `ref-${key}`, sharedComponentKey: key },
       })
-      const library: Record<string, SharedComponentData> = {
+      const library: SharedComponentLibrary = {
         header: {
           name: "Site header",
           tree: {

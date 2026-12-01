@@ -16,10 +16,10 @@ server cannot protect private content on a cache hit.
 
 ## Invalidation
 
-The custom Plugin tags Page reads by Component key, including missing Pages. Reading the Shared
-library adds one tag for the library. Page writes invalidate the Page tag. Shared writes and
-Component deletions also invalidate the library tag. Vercel can serve stale content while it
-regenerates a response. The Plugin logs invalidation errors after the write.
+The custom Plugin tags Page reads by Component key, including missing Pages. Reading Shared
+components adds one tag for the Shared component library. Page writes invalidate the Page tag.
+Shared component writes and Component deletions also invalidate that tag. Vercel can serve stale
+content while it regenerates a response. The Plugin logs invalidation errors after the write.
 
 The [Tailwind Plugin](/docs/plugins/tailwind) keeps previous stylesheet URLs available, so cached
 Pages can continue to use them.

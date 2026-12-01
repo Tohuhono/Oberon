@@ -56,8 +56,8 @@ export function OberonClient({ config }: { config: OberonClientConfig }) {
   if (action === "library") {
     return (
       <SharedComponents
-        sources={data.sources}
-        sourceKey={data.sourceKey}
+        sharedComponents={data.sharedComponents}
+        sharedComponentKey={data.sharedComponentKey}
         returnTo={data.returnTo}
         clientConfig={config}
       />
