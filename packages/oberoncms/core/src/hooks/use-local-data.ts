@@ -19,7 +19,7 @@ export const useLocalData = (path: string, config: Config) => {
     data: Data | null
   } | null>(null)
 
-  const key = localDataKey(path, config)
+  const key = `${encode(Object.keys(config.components).join("-"))}:${path}`
 
   const parser = useCallback((maybeData: string | null) => {
     const cached = cachedSnapshot.current
@@ -42,12 +42,20 @@ export const useLocalData = (path: string, config: Config) => {
   return useLocalStorage(key, { parser })
 }
 
-function localDataKey(path: string, config: Config) {
-  return `${encode(Object.keys(config.components).join("-"))}:${path}`
-}
+const STORAGE_PREFIX = "oberon:"
 
-export function clearLocalData(path: string, config: Config) {
-  localStorage.removeItem(`oberon:${localDataKey(path, config)}`)
+export function clearLocalData(path: string) {
+  const suffix = `:${path}`
+  for (let i = localStorage.length - 1; i >= 0; i--) {
+    const key = localStorage.key(i)
+    if (
+      key?.startsWith(STORAGE_PREFIX) &&
+      key.endsWith(suffix) &&
+      key.indexOf(":", STORAGE_PREFIX.length) === key.length - suffix.length
+    ) {
+      localStorage.removeItem(key)
+    }
+  }
 }
 
 const subscribe = () => () => {}

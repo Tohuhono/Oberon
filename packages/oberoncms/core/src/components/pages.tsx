@@ -1,7 +1,6 @@
 "use client"
 
 import { zodResolver } from "@hookform/resolvers/zod"
-import type { Config } from "@puckeditor/core"
 import { Button, buttonVariants } from "@tohuhono/ui/button"
 import { LocalDate } from "@tohuhono/ui/date"
 import { Form, FormControl, FormField, FormItem, FormMessage } from "@tohuhono/ui/form"
@@ -29,7 +28,7 @@ function copyKey(optimisticPages: OberonComponentMeta[], key: OberonComponentMet
   return newKey
 }
 
-const useOberonPages = (pages: OberonComponentMeta[], config: Config) => {
+const useOberonPages = (pages: OberonComponentMeta[]) => {
   const { deleteComponent, addComponent, getComponent } = useOberonActions()
   const [optimisticPages, optimisticPageUpdate] = useOptimistic<OberonComponentMeta[]>(pages)
   const [isPending, startTransition] = useTransition()
@@ -63,7 +62,7 @@ const useOberonPages = (pages: OberonComponentMeta[], config: Config) => {
           optimisticPages.map((page) => (page.key === key ? { ...page, pending: true } : page)),
         )
         await deleteComponent({ key })
-        clearLocalData(key, config)
+        clearLocalData(key)
       })
     },
   }
@@ -77,14 +76,8 @@ const parsePath = (key: string) => {
   return (key.charAt(0) === "/" ? key : "/" + key).replace(" ", "_")
 }
 
-export function Pages({
-  pages: serverPages,
-  config,
-}: {
-  pages: OberonComponentMeta[]
-  config: Config
-}) {
-  const { pages, isPending, deletePage, addPage, copyPage } = useOberonPages(serverPages, config)
+export function Pages({ pages: serverPages }: { pages: OberonComponentMeta[] }) {
+  const { pages, isPending, deletePage, addPage, copyPage } = useOberonPages(serverPages)
 
   const form = useForm<z.infer<typeof AddPageKeySchema>>({
     resolver: zodResolver(AddPageKeySchema),
