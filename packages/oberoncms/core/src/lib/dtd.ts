@@ -493,21 +493,20 @@ export type OberonServerActions = {
 
 type DescriminatedContext =
   | {
-      action: "edit" | "preview"
-      data: Data | null
+      action: "edit"
+      data: OberonComponentRecord
+      sharedComponents: SharedComponentLibrary
+      returnTo: string | null
+    }
+  | {
+      action: "preview"
+      data: OberonComponentRecord
       sharedComponents: SharedComponentLibrary
     }
   | { action: "users"; data: OberonUser[] }
   | { action: "images"; data: OberonImage[] }
   | { action: "pages"; data: OberonComponentMeta[] }
-  | {
-      action: "library"
-      data: {
-        sharedComponents: OberonSharedComponentRecord[]
-        sharedComponentKey: string | null
-        returnTo: string | null
-      }
-    }
+  | { action: "library"; data: OberonSharedComponentRecord[] }
   | { action: "site"; data: OberonSiteConfig }
   | {
       action: "login"

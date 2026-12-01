@@ -5,34 +5,51 @@ import { useMemo, useState } from "react"
 
 import { useBrowserDraftsReady, useLocalData } from "../hooks/use-local-data"
 import { useOberonActions } from "../hooks/use-oberon"
-import { INITIAL_DATA, type SharedComponentLibrary } from "../lib/dtd"
+import type { OberonComponentRecord, SharedComponentLibrary } from "../lib/dtd"
 import { withSharedComponentMetadata } from "../lib/shared-components"
 import { Header } from "./editor/header"
 import { ResolvedPreview } from "./editor/resolved-preview"
 import { EditorWorkspace } from "./editor/workspace"
 import { withSharedComponents } from "./shared-component-render"
+import { SharedExposurePanel } from "./shared-exposure-panel"
 import { SharedInstancePanel } from "./shared-instance-panel"
 
-export function Editor(props: {
-  path: string
-  data: Data | null
-  config: Config
-  sharedComponents: SharedComponentLibrary
-}) {
-  return useBrowserDraftsReady() ? <PageEditor key={props.path} {...props} /> : null
+const sharedRootConfig: Config["root"] = {
+  label: "Shared Component Settings",
+  fields: {
+    title: { type: "text", label: "Title" },
+  },
 }
 
-function PageEditor({ path, data, config, sharedComponents }: Parameters<typeof Editor>[0]) {
+export function Editor(props: {
+  component: OberonComponentRecord
+  config: Config
+  sharedComponents: SharedComponentLibrary
+  returnTo: string | null
+}) {
+  return useBrowserDraftsReady() ? <ComponentEditor key={props.component.key} {...props} /> : null
+}
+
+function ComponentEditor({
+  component,
+  config,
+  sharedComponents,
+  returnTo,
+}: Parameters<typeof Editor>[0]) {
   const { publishComponent } = useOberonActions()
-  const [localData, setLocalData] = useLocalData(path, config)
-  const [editorData] = useState(() => localData ?? data ?? INITIAL_DATA)
+  const baseConfig = useMemo(
+    () => (component.type === "shared" ? { ...config, root: sharedRootConfig } : config),
+    [component.type, config],
+  )
+  const [localData, setLocalData] = useLocalData(component.key, baseConfig)
+  const [editorData] = useState(() => localData ?? component.data)
   const editorConfig = useMemo(
-    () => withSharedComponents(config, sharedComponents, ResolvedPreview, { data: editorData }),
-    [config, sharedComponents, editorData],
+    () => withSharedComponents(baseConfig, sharedComponents, ResolvedPreview, { data: editorData }),
+    [baseConfig, sharedComponents, editorData],
   )
 
-  const onPublish = async (pageData: Data) => {
-    await publishComponent({ key: path, type: "page", data: pageData })
+  const onPublish = async (nextData: Data) => {
+    await publishComponent({ key: component.key, type: component.type, data: nextData })
     setLocalData(null)
   }
 
@@ -40,11 +57,27 @@ function PageEditor({ path, data, config, sharedComponents }: Parameters<typeof 
     <EditorWorkspace
       config={editorConfig}
       data={editorData}
-      metadata={withSharedComponentMetadata(undefined, { sharedComponents })}
+      metadata={withSharedComponentMetadata(undefined, {
+        sharedComponents,
+        sharedComponentStack: component.type === "shared" ? [component.key] : [],
+      })}
       onChange={setLocalData}
       onPublish={onPublish}
-      header={<Header path={path} onPublish={onPublish} />}
-      fieldsFooter={<SharedInstancePanel path={path} library={sharedComponents} />}
+      header={
+        <Header
+          componentKey={component.key}
+          type={component.type}
+          returnTo={returnTo}
+          onPublish={onPublish}
+        />
+      }
+      fieldsFooter={
+        component.type === "shared" ? (
+          <SharedExposurePanel />
+        ) : (
+          <SharedInstancePanel path={component.key} library={sharedComponents} />
+        )
+      }
     />
   )
 }

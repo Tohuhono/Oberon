@@ -36,7 +36,9 @@ export function SharedComponentCard({
 }) {
   const labels = getSharedComponentExposures(sharedComponent.data).map(({ label }) => label)
   const componentTypes = [...new Set(sharedComponent.data.content.map(({ type }) => type))]
-  const editorUrl = sharedComponentEditorUrl(sharedComponent.key, null)
+  const componentUrl = canWrite
+    ? sharedComponentEditorUrl(sharedComponent.key)
+    : `/cms/preview${sharedComponent.key}`
 
   return (
     <article className="rounded-lg border bg-card p-4 text-card-foreground">
@@ -49,7 +51,7 @@ export function SharedComponentCard({
         </span>
       </div>
       <h2 className="mt-3 text-lg font-semibold">
-        <Link className="hover:underline" href={editorUrl}>
+        <Link className="hover:underline" href={componentUrl}>
           {getSharedComponentTitle(sharedComponent.data, sharedComponent.key)}
         </Link>
       </h2>
@@ -75,8 +77,8 @@ export function SharedComponentCard({
       )}
       <div className="mt-4 flex justify-end gap-2">
         {canWrite && <DeleteSharedComponent componentKey={sharedComponent.key} />}
-        <Link className={buttonVariants({ size: "sm" })} href={editorUrl}>
-          {canWrite ? "Edit source" : "View source"}
+        <Link className={buttonVariants({ size: "sm" })} href={componentUrl}>
+          {canWrite ? "Edit source" : "Preview source"}
         </Link>
       </div>
     </article>

@@ -16,11 +16,14 @@ function refreshComponent({ key, type }: { key: string; type: ComponentType }) {
   updateTag(componentTag(key))
   updateTag(componentListTag(type))
   updateTag(componentListTag())
+  revalidatePath(`/cms/edit${key}`)
+  revalidatePath(`/cms/preview${key}`)
 
   if (type === "page") {
     revalidatePath(key)
-    revalidatePath(`/cms/edit${key}`)
-    revalidatePath(`/cms/preview${key}`)
+    revalidatePath("/cms/pages")
+  } else {
+    revalidatePath("/cms/library")
   }
 }
 

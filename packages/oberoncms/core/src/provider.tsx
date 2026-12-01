@@ -26,7 +26,7 @@ function pageEditorReturnPath(value: unknown) {
 }
 
 async function getContext(
-  { getComponent, getAllImages, listComponents, getAllUsers, getConfig }: OberonAdapter,
+  { getComponent, getAllImages, listComponents, getAllUsers, getConfig, notFound }: OberonAdapter,
   action: ClientAction,
   slug: string,
   searchParams: OberonQueryParams,
@@ -45,12 +45,24 @@ async function getContext(
     case "edit":
     case "preview": {
       const component = await getComponent({ key: slug })
-      return {
-        action,
-        slug,
-        data: component?.type === "page" ? component.data : null,
-        sharedComponents: await getSharedComponentLibrary({ listComponents, getComponent }),
+      if (!component) {
+        return notFound()
       }
+      const sharedComponents = await getSharedComponentLibrary({ listComponents, getComponent })
+      return action === "edit"
+        ? {
+            action,
+            slug,
+            data: component,
+            sharedComponents,
+            returnTo: pageEditorReturnPath(searchParams.returnTo),
+          }
+        : {
+            action,
+            slug,
+            data: component,
+            sharedComponents,
+          }
     }
     case "users":
       return {
@@ -80,11 +92,7 @@ async function getContext(
       return {
         action,
         slug,
-        data: {
-          sharedComponents: await getSharedComponentRecords({ listComponents, getComponent }),
-          sharedComponentKey: typeof searchParams.source === "string" ? searchParams.source : null,
-          returnTo: pageEditorReturnPath(searchParams.returnTo),
-        },
+        data: await getSharedComponentRecords({ listComponents, getComponent }),
       }
   }
 }
@@ -142,7 +150,13 @@ export async function getOberonClientContext({
     return adapter.redirect({ href: `/cms/login?callbackUrl=/cms/${path.join("/")}` })
   }
 
-  if (action !== "login" && !(await adapter.can({ action: getActionGroup(action) }))) {
+  if (
+    action !== "login" &&
+    !(await adapter.can({
+      action: getActionGroup(action),
+      permission: action === "edit" ? "write" : "read",
+    }))
+  ) {
     throw new ResponseError("You do not have permission to perform this action")
   }
 

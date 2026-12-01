@@ -38,30 +38,31 @@ export function OberonClient({ config }: { config: OberonClientConfig }) {
 
   if (action === "edit") {
     return (
-      <Editor path={slug} data={data} config={config} sharedComponents={context.sharedComponents} />
+      <Editor
+        component={data}
+        config={config}
+        sharedComponents={context.sharedComponents}
+        returnTo={context.returnTo}
+      />
     )
   }
 
   if (action === "preview") {
     return (
       <Preview
-        path={slug}
-        data={data}
-        config={{ ...previewConfig, ...config }}
+        component={data}
+        config={
+          data.type === "shared"
+            ? { ...config, root: previewConfig.root }
+            : { ...previewConfig, ...config }
+        }
         sharedComponents={context.sharedComponents}
       />
     )
   }
 
   if (action === "library") {
-    return (
-      <SharedComponents
-        sharedComponents={data.sharedComponents}
-        sharedComponentKey={data.sharedComponentKey}
-        returnTo={data.returnTo}
-        clientConfig={config}
-      />
-    )
+    return <SharedComponents sharedComponents={data} clientConfig={config} />
   }
 
   if (["users", "images", "pages", "site"].includes(action)) {

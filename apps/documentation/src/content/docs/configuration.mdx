@@ -70,7 +70,8 @@ export const adapter = initAdapter(config)
 Create HTTP entrypoints with the [framework's route handler](/docs/plugins/custom/handler-hooks).
 The framework plugin supplies request headers, redirects, and auth cookie handling. The Next.js
 Plugin caches User and Image reads. Page writes revalidate the Page's public, editor, and preview
-paths. A Shared component write revalidates all Pages.
+paths, plus the Pages list. Shared component writes invalidate Shared component cache tags and
+revalidate the Shared component editor, preview, and library paths.
 
 Pass the published library to the existing public renderer using
 `sharedComponents={await getSharedComponentLibrary(adapter)}`, with `getSharedComponentLibrary` from

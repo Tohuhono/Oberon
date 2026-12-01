@@ -143,8 +143,8 @@ export function findSharedReferences(
   return [...references]
 }
 
-export function sharedComponentEditorUrl(key: string, returnTo: string | null) {
-  const search = new URLSearchParams({ source: key })
-  if (returnTo) search.set("returnTo", returnTo)
-  return `/cms/library?${search}`
+export function sharedComponentEditorUrl(key: string, returnTo?: string | null) {
+  if (!returnTo) return `/cms/edit${key}`
+  const search = new URLSearchParams({ returnTo })
+  return `/cms/edit${key}?${search}`
 }

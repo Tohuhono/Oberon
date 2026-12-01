@@ -1,8 +1,6 @@
 "use client"
 
 import type { Config } from "@puckeditor/core"
-
-import "@puckeditor/core/puck.css"
 import { LayersIcon } from "@radix-ui/react-icons"
 import { Button } from "@tohuhono/ui/button"
 import {
@@ -28,17 +26,12 @@ import {
 } from "../lib/shared-components"
 import { Menu } from "./menu"
 import { SharedComponentCard } from "./shared-component-card"
-import { SharedComponentEditor } from "./shared-component-editor"
 
 export function SharedComponents({
   sharedComponents,
-  sharedComponentKey,
-  returnTo,
   clientConfig,
 }: {
   sharedComponents: OberonSharedComponentRecord[]
-  sharedComponentKey: string | null
-  returnTo: string | null
   clientConfig: Config
 }) {
   const { can } = useOberonActions()
@@ -50,49 +43,6 @@ export function SharedComponents({
     () => Object.fromEntries(sharedComponents.map(({ key, data }) => [key, data])),
     [sharedComponents],
   )
-  const sharedComponent = sharedComponentKey
-    ? sharedComponents.find(({ key }) => key === sharedComponentKey)
-    : undefined
-
-  if (sharedComponent) {
-    return (
-      <SharedComponentEditor
-        sharedComponent={sharedComponent}
-        library={library}
-        clientConfig={clientConfig}
-        returnTo={returnTo}
-        canWrite={canWrite}
-      />
-    )
-  }
-
-  return (
-    <SharedComponentList
-      sharedComponents={sharedComponents}
-      library={library}
-      returnTo={returnTo}
-      canWrite={canWrite}
-      sharedComponentUnavailable={sharedComponentKey !== null}
-      clientConfig={clientConfig}
-    />
-  )
-}
-
-function SharedComponentList({
-  sharedComponents,
-  library,
-  returnTo,
-  canWrite,
-  sharedComponentUnavailable,
-  clientConfig,
-}: {
-  sharedComponents: OberonSharedComponentRecord[]
-  library: SharedComponentLibrary
-  returnTo: string | null
-  canWrite: boolean
-  sharedComponentUnavailable: boolean
-  clientConfig: Config
-}) {
   const [search, setSearch] = useState("")
   const query = search.trim().toLocaleLowerCase()
   const filteredComponents = sharedComponents.filter(({ key, data }) =>
@@ -120,16 +70,8 @@ function SharedComponentList({
             <h1 className="text-3xl font-semibold md:text-4xl">Shared components</h1>
             <p className="mt-2 text-sm text-muted-foreground">One source. Every instance.</p>
           </div>
-          {canWrite && <CreateSharedComponent returnTo={returnTo} />}
+          {canWrite && <CreateSharedComponent />}
         </header>
-        {sharedComponentUnavailable && (
-          <p
-            role="alert"
-            className="rounded border border-destructive/20 bg-destructive/10 p-3 text-sm"
-          >
-            This Shared component source is no longer available.
-          </p>
-        )}
         <div className="flex flex-wrap items-center gap-3">
           <Input
             aria-label="Search Shared components"
@@ -194,7 +136,7 @@ function SharedComponentList({
   )
 }
 
-function useCreateSharedComponent(returnTo: string | null) {
+function useCreateSharedComponent() {
   const { addComponent } = useOberonActions()
   const { navigate } = useOberonNavigation()
   const [name, setName] = useState("")
@@ -213,7 +155,7 @@ function useCreateSharedComponent(returnTo: string | null) {
           type: "shared",
           data: { content: [], root: { props: { title: name.trim(), exposures: [] } } },
         })
-        navigate(sharedComponentEditorUrl(key, returnTo))
+        navigate(sharedComponentEditorUrl(key))
       } catch (cause) {
         setError(cause instanceof Error ? cause.message : "Could not create Shared component.")
       }
@@ -223,9 +165,9 @@ function useCreateSharedComponent(returnTo: string | null) {
   return { name, setName, error, clearError, isCreating, createSharedComponent }
 }
 
-function CreateSharedComponent({ returnTo }: { returnTo: string | null }) {
+function CreateSharedComponent() {
   const { name, setName, error, clearError, isCreating, createSharedComponent } =
-    useCreateSharedComponent(returnTo)
+    useCreateSharedComponent()
 
   return (
     <Dialog onOpenChange={clearError}>

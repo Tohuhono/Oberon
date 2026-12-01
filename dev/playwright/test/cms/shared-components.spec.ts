@@ -11,12 +11,13 @@ async function createSharedComponent(cms: Page, name: string) {
   await expect(create).toBeDisabled()
   await dialog.getByRole("textbox", { name: "Shared component name", exact: true }).fill(name)
   await create.click()
-  await expect(cms.getByRole("button", { name: "Publish source", exact: true })).toBeVisible()
-  await expect(cms.getByLabel("Shared component name", { exact: true })).toHaveValue(name)
+  await expect(cms).toHaveURL(/\/cms\/edit\/_shared\//u)
+  await expect(cms.getByRole("button", { name: "Publish", exact: true })).toBeVisible()
+  await expect(cms.getByLabel("Title", { exact: true })).toHaveValue(name)
 }
 
 async function publishSharedComponent(cms: Page) {
-  await cms.getByRole("button", { name: "Publish source", exact: true }).click()
+  await cms.getByRole("button", { name: "Publish", exact: true }).click()
   await expect(cms.getByText(/^Successfully published /u)).toBeVisible()
 }
 
@@ -217,7 +218,8 @@ test.describe("CMS Shared components", { tag: "@cms" }, () => {
 
       await canvas.getByText(heading, { exact: true }).first().click()
       await cms.getByRole("link", { name: "Edit Shared source", exact: true }).click()
-      await expect(cms.getByRole("button", { name: "Publish source", exact: true })).toBeVisible()
+      await expect(cms).toHaveURL(/\/cms\/edit\/_shared\//u)
+      await expect(cms.getByRole("button", { name: "Back to Page", exact: true })).toBeVisible()
       await expect(canvas.getByText(heading, { exact: true })).toHaveCount(1)
       await canvas.getByText(heading, { exact: true }).click()
       await cms.getByRole("tab", { name: "Page Settings", exact: true }).click()
