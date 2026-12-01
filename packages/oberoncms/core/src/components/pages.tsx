@@ -11,6 +11,7 @@ import { Fragment, useOptimistic, useTransition } from "react"
 import { useForm } from "react-hook-form"
 import { z } from "zod"
 
+import { clearLocalData } from "../hooks/use-local-data"
 import { useOberonActions } from "../hooks/use-oberon"
 import { PageSchema, type OberonComponentMeta } from "../lib/dtd"
 
@@ -61,6 +62,7 @@ const useOberonPages = (pages: OberonComponentMeta[]) => {
           optimisticPages.map((page) => (page.key === key ? { ...page, pending: true } : page)),
         )
         await deleteComponent({ key })
+        clearLocalData(key)
       })
     },
   }
