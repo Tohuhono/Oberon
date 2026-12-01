@@ -61,7 +61,8 @@ uses its public path as the key.
 
 `getComponent({ key })` returns the record for a unique key or `null` if it is missing.
 `deleteComponent({ key })` uses the same key. `listComponents(type)` returns metadata for records of
-that type without loading their Puck data.
+that type without loading its Puck data. Plugins can wrap the existing write methods and react after
+`next` succeeds. A Plugin handles its own failures when it refreshes derived data or cached output.
 
 ## Bootstrap
 

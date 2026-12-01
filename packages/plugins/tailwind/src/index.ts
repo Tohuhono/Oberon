@@ -2,12 +2,12 @@ import "server-cli-only"
 import { createHash } from "crypto"
 
 import {
-  ComponentTypeSchema,
   type OberonPlugin,
   type OberonPluginAdapter,
+  type PageData,
   ResponseError,
 } from "@oberoncms/core"
-import { walkAsyncStep } from "walkjs"
+import { walkStep } from "walkjs"
 import { z } from "zod"
 
 import { name, version } from "../package.json" with { type: "json" }
@@ -20,10 +20,8 @@ const tailwindStateSchema = z.object({
 
 const classDelimiter = /\s+/u
 
-export async function extractTailwindClasses(data: unknown) {
-  const classes = new Set<string>()
-
-  for await (const node of walkAsyncStep(data)) {
+function collectTailwindClasses(data: PageData, classes = new Set<string>()) {
+  for (const node of walkStep(data)) {
     if (node.key !== "className" || typeof node.val !== "string") {
       continue
     }
@@ -33,7 +31,11 @@ export async function extractTailwindClasses(data: unknown) {
     }
   }
 
-  return Array.from(classes).sort()
+  return classes
+}
+
+export function extractTailwindClasses(data: PageData) {
+  return [...collectTailwindClasses(data)].sort()
 }
 
 async function getState(adapter: Pick<OberonPluginAdapter, "getKV">) {
@@ -61,16 +63,20 @@ async function getAllPublishedClasses(
   adapter: Pick<OberonPluginAdapter, "listComponents" | "getComponent">,
 ) {
   const classes = new Set<string>()
-  for (const type of ComponentTypeSchema.options) {
-    for (const { key } of await adapter.listComponents(type)) {
-      const component = await adapter.getComponent({ key })
-      if (!component) continue
-      for (const className of await extractTailwindClasses(component.data)) {
-        classes.add(className)
-      }
-    }
+  for (const { key } of await adapter.listComponents()) {
+    const component = await adapter.getComponent({ key })
+    if (!component) continue
+    collectTailwindClasses(component.data, classes)
   }
+
   return [...classes].sort()
+}
+
+async function writeStyles(adapter: Pick<OberonPluginAdapter, "putKV">, classes: string[]) {
+  const css = await buildCss(classes)
+  const hash = createHash("sha256").update(css).digest("hex")
+  await adapter.putKV({ namespace: name, key: `asset:${hash}`, value: css })
+  await adapter.putKV({ namespace: name, key: "state", value: { activeHash: hash, classes } })
 }
 
 async function syncStyles(
@@ -88,18 +94,59 @@ async function syncStyles(
     return
   }
 
-  if (
-    classes.join("\n") === state.classes.join("\n") &&
-    (await getAsset(adapter, state.activeHash))
-  ) {
+  const unchanged =
+    classes.length === state.classes.length &&
+    classes.every((className, index) => className === state.classes[index])
+
+  if (unchanged && (await getAsset(adapter, state.activeHash))) {
     return
   }
 
-  const css = await buildCss(classes)
-  const hash = createHash("sha256").update(css).digest("hex")
-  await adapter.putKV({ namespace: name, key: `asset:${hash}`, value: css })
+  await writeStyles(adapter, classes)
+}
 
-  await adapter.putKV({ namespace: name, key: "state", value: { activeHash: hash, classes } })
+async function mergeComponentStyles(
+  adapter: Pick<OberonPluginAdapter, "getKV" | "putKV">,
+  data: PageData,
+) {
+  const componentClasses = collectTailwindClasses(data)
+  const state = await getState(adapter)
+
+  if (!componentClasses.size && !state.classes.length) {
+    return
+  }
+
+  const existing = new Set(state.classes)
+  const merged = new Set([...existing, ...componentClasses])
+
+  if (merged.size === existing.size && state.activeHash !== null) {
+    return
+  }
+
+  await writeStyles(adapter, [...merged].sort())
+}
+
+function toResponseError(error: unknown, fallbackMessage: string) {
+  if (error instanceof ResponseError) {
+    return error
+  }
+
+  return new ResponseError(
+    error instanceof Error && error.message
+      ? `${fallbackMessage}: ${error.message}`
+      : fallbackMessage,
+  )
+}
+
+async function refreshStyles(
+  getAdapter: () => Pick<OberonPluginAdapter, "getKV" | "putKV">,
+  data: PageData,
+) {
+  try {
+    await mergeComponentStyles(getAdapter(), data)
+  } catch (error) {
+    throw toResponseError(error, "Failed to update Tailwind styles")
+  }
 }
 
 export const plugin: OberonPlugin = ({ getAdapter: getBootstrapAdapter }) => ({
@@ -147,35 +194,21 @@ export const plugin: OberonPlugin = ({ getAdapter: getBootstrapAdapter }) => ({
     try {
       await syncStyles(getBootstrapAdapter())
     } catch (error) {
-      if (error instanceof ResponseError) {
-        throw error
-      }
-
-      throw new ResponseError(
-        error instanceof Error && error.message
-          ? `Failed to prepare Tailwind styles: ${error.message}`
-          : "Failed to prepare Tailwind styles",
-      )
+      throw toResponseError(error, "Failed to prepare Tailwind styles")
     }
   },
   adapter: {
+    addComponent:
+      ({ getAdapter, next }) =>
+      async (component) => {
+        await next(component)
+        await refreshStyles(getAdapter, component.data)
+      },
     updateComponent:
       ({ getAdapter, next }) =>
-      async (page) => {
-        try {
-          await next(page)
-          await syncStyles(getAdapter())
-        } catch (error) {
-          if (error instanceof ResponseError) {
-            throw error
-          }
-
-          throw new ResponseError(
-            error instanceof Error && error.message
-              ? `Failed to update Tailwind styles: ${error.message}`
-              : "Failed to update Tailwind styles",
-          )
-        }
+      async (component) => {
+        await next(component)
+        await refreshStyles(getAdapter, component.data)
       },
   },
 })
