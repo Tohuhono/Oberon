@@ -265,8 +265,8 @@ tailwindTest.describe("tailwind plugin", { tags: ["ai", "issue-314", "issue-407"
   tailwindTest(
     "includes classes from published Shared components, Exposed className props, and keeps Consumer classes when the Shared component changes",
     async ({ expect, adapter, plugin, add, publish }) => {
-      const key = "instance_style"
-      const body = "instance_body"
+      const key = "className__11111111_2222_3333_4444_555555555555"
+      const body = "content__66666666_7777_8888_9999_aaaaaaaaaaaa"
       const updatedAt = new Date()
       const source = {
         key: "banner",
@@ -322,6 +322,9 @@ tailwindTest.describe("tailwind plugin", { tags: ["ai", "issue-314", "issue-407"
       for (const utility of [".block", ".font-bold", ".italic", ".underline"]) {
         expect(initialCss).toContain(utility)
       }
+      await expect(
+        adapter.getKV({ namespace: pluginName, key: "state" }),
+      ).resolves.not.toHaveProperty("exposedClassKeys")
 
       await publish({
         ...source,

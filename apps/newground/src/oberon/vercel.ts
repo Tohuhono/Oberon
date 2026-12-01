@@ -7,7 +7,7 @@ const sharedTag = "oberon-components-shared"
 
 async function refreshComponent(key: string, shared: boolean) {
   try {
-    await invalidateByTag(await componentTag(key))
+    await invalidateByTag(componentTag(key))
     if (shared) await invalidateByTag(sharedTag)
   } catch (error) {
     console.error("Failed to invalidate Component cache", error)
@@ -38,7 +38,7 @@ export const plugin: OberonPlugin = ({ phase }) => ({
             ({ next }) =>
             async ({ key }) => {
               const component = await next({ key })
-              if (component?.type !== "shared") await addCacheTag(await componentTag(key))
+              if (component?.type !== "shared") await addCacheTag(componentTag(key))
               return component
             },
           listComponents:

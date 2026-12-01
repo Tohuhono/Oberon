@@ -16,34 +16,15 @@ import { buildCss } from "./compiler"
 const tailwindStateSchema = z.object({
   activeHash: z.string().nullable(),
   classes: z.array(z.string()),
-  exposedClassKeys: z.array(z.string()).default([]),
 })
 
 const classDelimiter = /\s+/u
 
-function collectExposedClassKeys(component: OberonComponentRecord, keys = new Set<string>()) {
-  if (component.type !== "shared") {
-    return keys
-  }
-
-  for (const exposure of component.data.exposures) {
-    if (exposure.prop === "className") {
-      keys.add(exposure.key)
-    }
-  }
-
-  return keys
-}
-
-function collectTailwindClasses(
-  data: OberonComponentRecord["data"],
-  exposedClassKeys = new Set<string>(),
-  classes = new Set<string>(),
-) {
+function collectTailwindClasses(data: OberonComponentRecord["data"], classes = new Set<string>()) {
   for (const node of walkStep(data)) {
     if (
       typeof node.val !== "string" ||
-      (node.key !== "className" && !exposedClassKeys.has(String(node.key)))
+      (node.key !== "className" && !String(node.key).startsWith("className__"))
     ) {
       continue
     }
@@ -56,11 +37,8 @@ function collectTailwindClasses(
   return classes
 }
 
-export function extractTailwindClasses(
-  data: OberonComponentRecord["data"],
-  exposedClassKeys = new Set<string>(),
-) {
-  return [...collectTailwindClasses(data, exposedClassKeys)].sort()
+export function extractTailwindClasses(data: OberonComponentRecord["data"]) {
+  return [...collectTailwindClasses(data)].sort()
 }
 
 async function getState(adapter: Pick<OberonPluginAdapter, "getKV">) {
@@ -68,7 +46,7 @@ async function getState(adapter: Pick<OberonPluginAdapter, "getKV">) {
     await adapter.getKV({ namespace: name, key: "state" }),
   )
 
-  return parsed.success ? parsed.data : { activeHash: null, classes: [], exposedClassKeys: [] }
+  return parsed.success ? parsed.data : { activeHash: null, classes: [] }
 }
 
 async function getAsset(
@@ -87,26 +65,13 @@ async function getAsset(
 async function getAllPublishedClasses(
   adapter: Pick<OberonPluginAdapter, "listComponents" | "getComponent">,
 ) {
-  const components: OberonComponentRecord[] = []
+  const classes = new Set<string>()
   for (const { key } of await adapter.listComponents()) {
     const component = await adapter.getComponent({ key })
-    if (component) components.push(component)
+    if (component) collectTailwindClasses(component.data, classes)
   }
 
-  const exposedClassKeys = new Set<string>()
-  for (const component of components) {
-    collectExposedClassKeys(component, exposedClassKeys)
-  }
-
-  const classes = new Set<string>()
-  for (const { data } of components) {
-    collectTailwindClasses(data, exposedClassKeys, classes)
-  }
-
-  return {
-    classes: [...classes].sort(),
-    exposedClassKeys: [...exposedClassKeys].sort(),
-  }
+  return [...classes].sort()
 }
 
 function arraysEqual(left: string[], right: string[]) {
@@ -124,15 +89,11 @@ async function writeState(
   })
 }
 
-async function writeStyles(
-  adapter: Pick<OberonPluginAdapter, "putKV">,
-  classes: string[],
-  exposedClassKeys: string[],
-) {
+async function writeStyles(adapter: Pick<OberonPluginAdapter, "putKV">, classes: string[]) {
   const css = await buildCss(classes)
   const hash = createHash("sha256").update(css).digest("hex")
   await adapter.putKV({ namespace: name, key: `asset:${hash}`, value: css })
-  await writeState(adapter, { activeHash: hash, classes, exposedClassKeys })
+  await writeState(adapter, { activeHash: hash, classes })
 }
 
 async function updateStyleState(
@@ -140,49 +101,39 @@ async function updateStyleState(
   state: z.infer<typeof tailwindStateSchema>,
   next: {
     classes: string[]
-    exposedClassKeys: string[]
     hasActiveAsset: boolean
   },
 ) {
-  const exposedUnchanged = arraysEqual(next.exposedClassKeys, state.exposedClassKeys)
   const classesUnchanged = arraysEqual(next.classes, state.classes)
 
   if (!next.classes.length) {
-    if (state.activeHash !== null || state.classes.length > 0 || !exposedUnchanged) {
+    if (state.activeHash !== null || state.classes.length > 0) {
       await writeState(adapter, {
         activeHash: null,
         classes: [],
-        exposedClassKeys: next.exposedClassKeys,
       })
     }
     return
   }
 
   if (classesUnchanged && next.hasActiveAsset) {
-    if (!exposedUnchanged) {
-      await writeState(adapter, {
-        activeHash: state.activeHash,
-        classes: next.classes,
-        exposedClassKeys: next.exposedClassKeys,
-      })
-    }
     return
   }
 
-  await writeStyles(adapter, next.classes, next.exposedClassKeys)
+  await writeStyles(adapter, next.classes)
 }
 
 async function syncStyles(
   adapter: Pick<OberonPluginAdapter, "listComponents" | "getKV" | "getComponent" | "putKV">,
 ) {
-  const { classes, exposedClassKeys } = await getAllPublishedClasses(adapter)
+  const classes = await getAllPublishedClasses(adapter)
   const state = await getState(adapter)
   const hasActiveAsset =
     classes.length > 0 &&
     arraysEqual(classes, state.classes) &&
     Boolean(await getAsset(adapter, state.activeHash))
 
-  await updateStyleState(adapter, state, { classes, exposedClassKeys, hasActiveAsset })
+  await updateStyleState(adapter, state, { classes, hasActiveAsset })
 }
 
 async function mergeComponentStyles(
@@ -190,16 +141,11 @@ async function mergeComponentStyles(
   component: OberonComponentRecord,
 ) {
   const state = await getState(adapter)
-  const mergedExposed = collectExposedClassKeys(component, new Set(state.exposedClassKeys))
-  const componentClasses = collectTailwindClasses(component.data, mergedExposed)
+  const componentClasses = collectTailwindClasses(component.data)
   const mergedClasses = new Set([...state.classes, ...componentClasses])
 
   await updateStyleState(adapter, state, {
     classes: mergedClasses.size > state.classes.length ? [...mergedClasses].sort() : state.classes,
-    exposedClassKeys:
-      mergedExposed.size > state.exposedClassKeys.length
-        ? [...mergedExposed].sort()
-        : state.exposedClassKeys,
     hasActiveAsset: state.activeHash !== null,
   })
 }

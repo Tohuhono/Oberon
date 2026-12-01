@@ -26,8 +26,8 @@ export function isSharedEditorComponent(type: string) {
   return type === SHARED_COMPONENT_TYPE || type.startsWith(sharedPalettePrefix)
 }
 
-export function createSharedExposureKey() {
-  return `instance_${crypto.randomUUID().replaceAll("-", "_")}`
+export function createSharedExposureKey(prop: string) {
+  return `${prop}__${crypto.randomUUID().replaceAll("-", "_")}`
 }
 
 export async function getSharedComponentRecords(

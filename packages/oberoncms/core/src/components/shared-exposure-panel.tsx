@@ -76,7 +76,7 @@ export function SharedExposurePanel() {
                           exposures: [
                             ...exposures,
                             {
-                              key: createSharedExposureKey(),
+                              key: createSharedExposureKey(prop),
                               nodeId: selectedId,
                               prop,
                               label,

@@ -12,8 +12,8 @@ export { createRestHandler } from "./handler"
 const componentListTag = (type?: ComponentType) =>
   type ? `oberon-components-${type}` : "oberon-components"
 
-async function refreshComponent({ key, type }: { key: string; type: ComponentType }) {
-  updateTag(await componentTag(key))
+function refreshComponent({ key, type }: { key: string; type: ComponentType }) {
+  updateTag(componentTag(key))
   updateTag(componentListTag(type))
   updateTag(componentListTag())
 
@@ -47,20 +47,20 @@ export const plugin: OberonPlugin = ({ phase }) => {
               ({ next }) =>
               async (component) => {
                 await next(component)
-                await refreshComponent(component)
+                refreshComponent(component)
               },
             addComponent:
               ({ next }) =>
               async (component) => {
                 await next(component)
-                await refreshComponent(component)
+                refreshComponent(component)
               },
             deleteComponent:
               ({ getAdapter, next }) =>
               async ({ key }) => {
                 const component = await getAdapter().getComponent({ key })
                 await next({ key })
-                if (component) await refreshComponent(component)
+                if (component) refreshComponent(component)
               },
             updateSite:
               ({ next }) =>
@@ -101,8 +101,8 @@ export const plugin: OberonPlugin = ({ phase }) => {
               },
             getComponent:
               ({ next }) =>
-              async ({ key }) =>
-                cache(next, ["oberon-get-component"], { tags: [await componentTag(key)] })({
+              ({ key }) =>
+                cache(next, ["oberon-get-component"], { tags: [componentTag(key)] })({
                   key,
                 }),
             listComponents:

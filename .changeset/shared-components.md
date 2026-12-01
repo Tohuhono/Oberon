@@ -1,5 +1,6 @@
 ---
 "@oberoncms/core": minor
+"@oberoncms/plugin-nextjs": patch
 "@oberoncms/plugin-tailwind": minor
 ---
 
