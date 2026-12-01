@@ -2,5 +2,6 @@
 "@oberoncms/plugin-tailwind": patch
 ---
 
-Refresh Tailwind styles after Component additions, updates, and deletions, and log refresh failures
-without failing Component publication or removing the previous stylesheet.
+Collect Tailwind classes incrementally from Component additions and updates without reading every
+published Component, reconcile the full class list during bootstrap, and keep the previous
+stylesheet available while surfacing a client-readable error if refresh fails.
