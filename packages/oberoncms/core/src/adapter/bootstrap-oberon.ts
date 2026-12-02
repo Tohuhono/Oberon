@@ -1,7 +1,6 @@
 import { type OberonConfig } from "../lib/dtd"
-import { composeAdapter } from "./compose-adapter"
 import { getInitialData } from "./get-initial-data"
-import { getComponentTransformVersions } from "./transforms"
+import { composeAdapter, getComponentTransformVersions } from "./runtime"
 
 export async function bootstrapOberon(config: OberonConfig) {
   console.info("Bootstrap Oberon")

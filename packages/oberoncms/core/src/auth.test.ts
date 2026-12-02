@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, fromPartial, it } from "@dev/vitest"
 import { vi } from "vitest"
 
-import { stubbedAdapter } from "./adapter/stubbed-adapter"
 import { authPlugin } from "./auth"
 import { type OberonAdapter, type OberonUser } from "./lib/dtd"
 
@@ -9,7 +8,6 @@ function createAuthPlugin(users: OberonUser[] = []) {
   const addUser = vi.fn(async ({ email, role }) => ({ id: "created-user", email, role }))
   const getAllUsers = vi.fn(async () => users)
   const adapter = fromPartial<OberonAdapter>({
-    ...stubbedAdapter,
     addUser,
     getAllUsers,
   })

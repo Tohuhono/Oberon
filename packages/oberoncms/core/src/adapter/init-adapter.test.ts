@@ -1,7 +1,7 @@
 import { describe, expect, fromPartial, it, vi } from "@dev/vitest"
 
+import { initAdapter } from "../adapter"
 import type { OberonClientConfig, OberonPlugin, OberonUser } from "../lib/dtd"
-import { initAdapter } from "./init-adapter"
 
 describe("initAdapter permissions", { tags: ["ai", "feature-better-auth-migration"] }, () => {
   it("uses the current session user when anonymous access is denied", async () => {

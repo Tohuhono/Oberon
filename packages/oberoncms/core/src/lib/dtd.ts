@@ -390,7 +390,10 @@ export type OberonHandler = {
   [key in OberonMethod]?: (req: Request) => Promise<Response> | Response
 }
 
-export type OberonAdapter = Omit<OberonPluginAdapter, "updateComponent"> & {
+export type OberonAdapter = Omit<OberonPluginAdapter, "addComponent" | "updateComponent"> & {
+  addComponent: (
+    component: z.infer<typeof PublishComponentSchema> & Pick<OberonComponentRecord, "updatedBy">,
+  ) => Promise<void>
   updateComponent: (
     data: z.infer<typeof PublishComponentSchema> & Pick<OberonComponentRecord, "updatedBy">,
   ) => Promise<void>
