@@ -1,6 +1,6 @@
 "use client"
 
-import { migrate, walkTree, type Config } from "@puckeditor/core"
+import { type Config } from "@puckeditor/core"
 import { LayersIcon } from "@radix-ui/react-icons"
 import { Button } from "@tohuhono/ui/button"
 import {
@@ -20,8 +20,9 @@ import useSWR from "swr"
 import { useOberonActions, useOberonNavigation } from "../hooks/use-oberon"
 import { type OberonSharedComponentRecord } from "../lib/dtd"
 import {
+  countSharedComponentReferences,
+  createSharedComponent,
   getSharedComponentTitle,
-  isSharedComponentKey,
   sharedComponentEditorUrl,
 } from "../lib/shared-components"
 import { Menu } from "./menu"
@@ -44,20 +45,7 @@ export function SharedComponents({
   const filteredComponents = sharedComponents.filter(({ key, data }) =>
     getSharedComponentTitle(data, key).toLocaleLowerCase().includes(query),
   )
-  const nestedInCounts = new Map<string, number>()
-  for (const item of sharedComponents) {
-    const references = new Set<string>()
-    walkTree(migrate(item.data, config), config, (content) => {
-      for (const node of content) {
-        if (isSharedComponentKey(node.type) && node.type !== item.key) {
-          references.add(node.type)
-        }
-      }
-    })
-    for (const referencedKey of references) {
-      nestedInCounts.set(referencedKey, (nestedInCounts.get(referencedKey) ?? 0) + 1)
-    }
-  }
+  const nestedInCounts = countSharedComponentReferences(sharedComponents, config)
 
   return (
     <div className="min-h-dvh bg-background">
@@ -147,29 +135,24 @@ function useCreateSharedComponent() {
 
   const clearError = () => setError(null)
 
-  const createSharedComponent = () => {
+  const handleCreate = () => {
     setError(null)
     startTransition(async () => {
       try {
-        const key = `/_shared/${crypto.randomUUID()}`
-        await addComponent({
-          key,
-          type: "shared",
-          data: { content: [], root: { props: { title: name.trim(), exposures: [] } } },
-        })
-        navigate(sharedComponentEditorUrl(key))
+        const component = createSharedComponent(name)
+        await addComponent(component)
+        navigate(sharedComponentEditorUrl(component.key))
       } catch (cause) {
         setError(cause instanceof Error ? cause.message : "Could not create Shared component.")
       }
     })
   }
 
-  return { name, setName, error, clearError, isCreating, createSharedComponent }
+  return { name, setName, error, clearError, isCreating, handleCreate }
 }
 
 function CreateSharedComponent() {
-  const { name, setName, error, clearError, isCreating, createSharedComponent } =
-    useCreateSharedComponent()
+  const { name, setName, error, clearError, isCreating, handleCreate } = useCreateSharedComponent()
 
   return (
     <Dialog onOpenChange={clearError}>
@@ -192,7 +175,7 @@ function CreateSharedComponent() {
         )}
         <DialogFooter>
           <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
-          <Button onClick={createSharedComponent} disabled={!name.trim() || isCreating}>
+          <Button onClick={handleCreate} disabled={!name.trim() || isCreating}>
             Create Shared component
           </Button>
         </DialogFooter>

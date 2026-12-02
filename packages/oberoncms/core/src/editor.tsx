@@ -42,11 +42,10 @@ export function OberonClient({ config }: { config: OberonClientConfig }) {
     return (
       <Editor
         component={data}
-        config={withSharedComponents(
-          data.type === "shared" ? { ...config, root: undefined } : config,
-          context.sharedComponents,
-          PuckRender,
-        )}
+        config={withSharedComponents(config, context.sharedComponents, PuckRender, {
+          mode: "edit",
+          componentType: data.type,
+        })}
         sharedComponents={context.sharedComponents}
         returnTo={context.returnTo}
       />
@@ -57,25 +56,17 @@ export function OberonClient({ config }: { config: OberonClientConfig }) {
     return (
       <Preview
         component={data}
-        config={withSharedComponents(
-          data.type === "shared"
-            ? { ...config, root: previewConfig.root }
-            : { ...previewConfig, ...config },
-          context.sharedComponents,
-          PuckRender,
-        )}
+        config={withSharedComponents(config, context.sharedComponents, PuckRender, {
+          mode: "preview",
+          componentType: data.type,
+          previewRoot: previewConfig.root,
+        })}
       />
     )
   }
 
   if (action === "library") {
-    const library = Object.fromEntries(data.map((item) => [item.key, item.data]))
-    return (
-      <SharedComponents
-        sharedComponents={data}
-        config={withSharedComponents(config, library, PuckRender)}
-      />
-    )
+    return <SharedComponents sharedComponents={data} config={config} />
   }
 
   if (["users", "images", "pages", "site"].includes(action)) {
