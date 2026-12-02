@@ -1,9 +1,9 @@
 import { describe, expect, fromPartial, it } from "@dev/vitest"
 
+import { initAdapter, mockPlugin, notImplemented as adapterNotImplemented } from "../adapter"
 import { authPlugin } from "../auth"
+import { notImplemented } from "../index"
 import { NotImplementedError, type OberonClientConfig, type OberonPlugin } from "../lib/dtd"
-import { initAdapter } from "./init-adapter"
-import { mockPlugin } from "./mock-plugin"
 
 function initTestPlugins(plugins: OberonPlugin[] = []) {
   return initAdapter({
@@ -145,5 +145,9 @@ describe("initPlugins adapter hooks", { tags: ["ai", "issue-362"] }, () => {
     })
 
     expect(() => initTestPlugins([eagerPlugin])).not.toThrow()
+  })
+
+  it("re-exports the same notImplemented helper from core and adapter entrypoints", () => {
+    expect(adapterNotImplemented).toBe(notImplemented)
   })
 })

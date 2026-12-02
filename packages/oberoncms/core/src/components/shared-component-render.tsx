@@ -1,11 +1,4 @@
-import {
-  migrate,
-  walkTree,
-  type Config,
-  type Data,
-  type Render,
-  type SlotComponent,
-} from "@puckeditor/core"
+import { migrate, walkTree, type Config, type Render, type SlotComponent } from "@puckeditor/core"
 import {
   createElement,
   Fragment,
@@ -14,38 +7,17 @@ import {
   type ReactElement,
 } from "react"
 
-import type { SharedComponentLibrary } from "../lib/dtd"
+import type { ComponentType as OberonComponentType, SharedComponentLibrary } from "../lib/dtd"
 import {
   getExposureField,
   getSharedComponentExposures,
   getSharedComponentTitle,
-  indexSharedTree,
+  getSharedInstanceProps,
 } from "../lib/shared-components"
 import { SharedSlot, SharedSlotOwner } from "./editor/shared-slot"
 
 function isRenderedSlot(value: unknown): value is SlotComponent {
   return typeof value === "function"
-}
-
-function getSharedInstanceProps(sharedComponent: Data, config: Config) {
-  const fields: NonNullable<Config["components"][string]["fields"]> = {}
-  const defaultProps: Record<string, unknown> = {}
-  const exposures = getSharedComponentExposures(sharedComponent)
-  const nodes = indexSharedTree(migrate(sharedComponent, config), config)
-
-  for (const exposure of exposures) {
-    const node = nodes.get(exposure.nodeId)
-    const field = node && getExposureField(node, exposure.prop, config)
-    if (!node || !field) continue
-    const value = Object.hasOwn(node.props, exposure.prop)
-      ? node.props[exposure.prop]
-      : config.components[node.type]?.defaultProps?.[exposure.prop]
-
-    fields[exposure.key] = { ...field, label: exposure.label || exposure.prop }
-    defaultProps[exposure.key] = field.type === "slot" ? [] : value === undefined ? "" : value
-  }
-
-  return { fields, defaultProps }
 }
 
 function renderSharedComponent(
@@ -131,7 +103,22 @@ export function withSharedComponents(
   config: Config,
   library: SharedComponentLibrary,
   renderTree: ComponentType<ComponentProps<typeof Render>>,
+  options?: {
+    mode?: "edit" | "preview" | "render"
+    componentType?: OberonComponentType
+    previewRoot?: Config["root"]
+  },
 ): Config {
+  const mode = options?.mode ?? "render"
+  const root =
+    mode === "edit" && options?.componentType === "shared"
+      ? undefined
+      : mode === "preview"
+        ? options?.componentType === "shared"
+          ? options.previewRoot
+          : (config.root ?? options?.previewRoot)
+        : config.root
+
   const components: Config["components"] = { ...config.components }
   const categories: NonNullable<Config["categories"]> = {
     ...config.categories,
@@ -139,6 +126,7 @@ export function withSharedComponents(
   }
   const sharedConfig: Config = {
     ...config,
+    root,
     components,
     categories,
   }
