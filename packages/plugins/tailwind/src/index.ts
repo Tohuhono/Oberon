@@ -2,6 +2,7 @@ import "server-cli-only"
 import { createHash } from "crypto"
 
 import {
+  isExposedPropKey,
   type OberonComponentRecord,
   type OberonPlugin,
   type OberonPluginAdapter,
@@ -24,7 +25,7 @@ function collectTailwindClasses(data: OberonComponentRecord["data"], classes = n
   for (const node of walkStep(data)) {
     if (
       typeof node.val !== "string" ||
-      (node.key !== "className" && !String(node.key).startsWith("className__"))
+      (node.key !== "className" && !isExposedPropKey(node.key, "className"))
     ) {
       continue
     }

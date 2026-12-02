@@ -7,10 +7,13 @@ import { Switch } from "@tohuhono/ui/switch"
 
 import type { PageData, SharedExposure } from "../lib/dtd"
 import {
+  getExposableFields,
   getExposureField,
   getSharedComponentExposures,
   indexSharedTree,
-  isSharedComponentKey,
+  removeSharedExposure,
+  renameSharedExposure,
+  toggleSharedExposure,
 } from "../lib/shared-components"
 
 const usePuck = createUsePuck()
@@ -23,11 +26,7 @@ export function SharedExposurePanel() {
   const exposures = getSharedComponentExposures(currentData)
   const nodes = indexSharedTree(currentData, config)
   const selectedId = selectedItem?.props.id
-  const component = selectedItem ? config.components[selectedItem.type] : undefined
-  const fields =
-    selectedItem && isSharedComponentKey(selectedItem.type)
-      ? []
-      : Object.entries(component?.fields ?? {}).filter(([prop]) => prop !== "id" && prop !== "puck")
+  const fields = selectedItem ? getExposableFields(selectedItem, config) : []
   const selectedExposures = new Map(
     exposures.filter(({ nodeId }) => nodeId === selectedId).map((item) => [item.prop, item]),
   )
@@ -45,10 +44,6 @@ export function SharedExposurePanel() {
       root,
       recordHistory: true,
     })
-  }
-
-  const removeExposure = (key: string) => {
-    updateExposures(exposures.filter((item) => item.key !== key))
   }
 
   return (
@@ -75,19 +70,14 @@ export function SharedExposurePanel() {
                     aria-label={`Expose ${label}`}
                     checked={Boolean(exposure)}
                     onCheckedChange={(checked) => {
-                      if (checked && selectedId) {
-                        updateExposures([
-                          ...exposures,
-                          {
-                            key: `${prop}__${crypto.randomUUID().replaceAll("-", "_")}`,
-                            nodeId: selectedId,
-                            prop,
-                            label,
-                          },
-                        ])
-                      } else if (exposure) {
-                        removeExposure(exposure.key)
-                      }
+                      if (!selectedId) return
+                      updateExposures(
+                        toggleSharedExposure(
+                          exposures,
+                          { nodeId: selectedId, prop, label },
+                          checked,
+                        ),
+                      )
                     }}
                   />
                 </label>
@@ -108,11 +98,7 @@ export function SharedExposurePanel() {
                       value={exposure.label}
                       onChange={(event) =>
                         updateExposures(
-                          exposures.map((item) =>
-                            item.key === exposure.key
-                              ? { ...item, label: event.currentTarget.value }
-                              : item,
-                          ),
+                          renameSharedExposure(exposures, exposure.key, event.currentTarget.value),
                         )
                       }
                     />
@@ -144,7 +130,11 @@ export function SharedExposurePanel() {
                   {field ? `(${field.type})` : "(target unavailable)"}
                 </span>
               </span>
-              <Button size="sm" variant="ghost" onClick={() => removeExposure(exposure.key)}>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => updateExposures(removeSharedExposure(exposures, exposure.key))}
+              >
                 Remove
               </Button>
             </div>
