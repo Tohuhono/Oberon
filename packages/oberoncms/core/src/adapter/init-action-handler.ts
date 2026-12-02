@@ -53,7 +53,6 @@ export function createActionHandler(adapter: OberonAdapter): OberonServerActions
         await adapter.addComponent({
           ...component,
           data: component.data ?? INITIAL_DATA,
-          updatedAt: new Date(),
           updatedBy: user.email,
         })
       }),
