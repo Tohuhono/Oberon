@@ -5,10 +5,9 @@ import { PGlite } from "@electric-sql/pglite"
 import { PGLiteSocketServer } from "@electric-sql/pglite-socket"
 import { createAdapterTests } from "@oberoncms/testing"
 import { drizzle } from "drizzle-orm/node-postgres"
-import { migrate } from "drizzle-orm/node-postgres/migrator"
 import { Pool } from "pg"
 
-import { getDatabaseAdapter } from "./db/database-adapter"
+import { getDatabaseAdapter, migrate } from "./adapter"
 
 const migrationsFolder = resolve(import.meta.dirname, "./db/migrations")
 

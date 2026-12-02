@@ -1,7 +1,11 @@
 import { fromPartial, type test as vitest } from "@dev/vitest"
 import type { OberonPluginAdapter } from "@oberoncms/core"
 
+import { testComponents } from "./adapter/components"
+import { testImages } from "./adapter/images"
 import { testKV } from "./adapter/key-value"
+import { testSite } from "./adapter/site"
+import { testUsers } from "./adapter/users"
 
 export function createAdapterTest(baseTest: typeof vitest) {
   return baseTest.extend("adapter", { scope: "worker" }, async (): Promise<OberonPluginAdapter> => {
@@ -39,5 +43,9 @@ export function describeAdapterTests({
 }) {
   test.describe(description, () => {
     testKV(test)
+    testComponents(test)
+    testImages(test)
+    testUsers(test)
+    testSite(test)
   })
 }
