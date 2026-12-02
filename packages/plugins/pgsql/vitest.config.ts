@@ -1,3 +1,11 @@
 import { initTestConfig } from "@dev/vitest/config"
 
-export default initTestConfig()
+const baseConfig = initTestConfig()
+
+export default {
+  ...baseConfig,
+  test: {
+    ...baseConfig.test,
+    globalSetup: ["./src/test/global-setup.ts"],
+  },
+}

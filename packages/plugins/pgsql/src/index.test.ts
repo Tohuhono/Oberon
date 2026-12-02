@@ -1,43 +1,30 @@
-import { resolve } from "path"
-
-import { fromPartial, test } from "@dev/vitest"
-import { PGlite } from "@electric-sql/pglite"
-import { PGLiteSocketServer } from "@electric-sql/pglite-socket"
+import { fromPartial, inject, test } from "@dev/vitest"
 import { createAdapterTests } from "@oberoncms/testing"
 import { drizzle } from "drizzle-orm/node-postgres"
 import { Pool } from "pg"
 
-import { getDatabaseAdapter, migrate } from "./adapter"
+import { getDatabaseAdapter } from "./adapter"
 
-const migrationsFolder = resolve(import.meta.dirname, "./db/migrations")
+declare module "vitest" {
+  export interface ProvidedContext {
+    pgsqlConnectionString: string
+  }
+}
 
 createAdapterTests({
   description: "pgsql plugin",
   test,
   getAdapter: async (onCleanup) => {
-    const client = new PGlite()
-    const server = new PGLiteSocketServer({ db: client, port: 0 })
-    let pool: Pool | undefined
+    const pool = new Pool({
+      connectionString: inject("pgsqlConnectionString"),
+      max: 1,
+    })
 
-    const cleanup = async () => {
-      await pool?.end()
-      await server.stop()
-      await client.close()
-    }
+    onCleanup(async () => {
+      await pool.end()
+    })
 
-    try {
-      await server.start()
-      pool = new Pool({
-        connectionString: `postgresql://postgres@${server.getServerConn()}/postgres`,
-      })
-      const db = drizzle({ client: pool })
-      await migrate(db, { migrationsFolder })
-
-      onCleanup(cleanup)
-      return fromPartial(getDatabaseAdapter(() => db))
-    } catch (error) {
-      await cleanup()
-      throw error
-    }
+    const db = drizzle({ client: pool })
+    return fromPartial(getDatabaseAdapter(() => db))
   },
 })
