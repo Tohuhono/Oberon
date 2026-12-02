@@ -18,6 +18,7 @@ export async function getMetaData(
 
   const component = await getComponent({ key: slug })
 
-  const data = component?.type === "page" ? component.data : undefined
-  return { title: data?.root.props?.title || data?.root.title || "Oberon CMS" }
+  return {
+    title: component?.data.root.props?.title || component?.data.root.title || "Oberon CMS",
+  }
 }

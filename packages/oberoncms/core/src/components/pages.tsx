@@ -13,7 +13,7 @@ import { z } from "zod"
 
 import { clearLocalData } from "../hooks/use-local-data"
 import { useOberonActions } from "../hooks/use-oberon"
-import { INITIAL_DATA, PageSchema, type OberonComponentMeta } from "../lib/dtd"
+import { PageSchema, type OberonComponentMeta } from "../lib/dtd"
 
 const AddPageKeySchema = PageSchema.pick({ key: true })
 
@@ -42,7 +42,7 @@ const useOberonPages = (pages: OberonComponentMeta[]) => {
           ...optimisticPages,
           { ...page, type: "page", updatedAt: new Date(), updatedBy: "", pending: true },
         ])
-        await addComponent({ ...page, type: "page", data: INITIAL_DATA })
+        await addComponent({ ...page, type: "page" })
       })
     },
     copyPage: (key: OberonComponentMeta["key"]) => {
@@ -53,11 +53,7 @@ const useOberonPages = (pages: OberonComponentMeta[]) => {
           { key: newKey, type: "page", updatedAt: new Date(), updatedBy: "", pending: true },
         ])
         const component = await getComponent({ key })
-        await addComponent({
-          key: newKey,
-          type: "page",
-          data: component?.type === "page" ? component.data : INITIAL_DATA,
-        })
+        await addComponent({ key: newKey, type: "page", data: component?.data })
       })
     },
     deletePage: (key: OberonComponentMeta["key"]) => {

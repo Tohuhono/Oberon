@@ -7,7 +7,6 @@ import { Switch } from "@tohuhono/ui/switch"
 
 import type { PageData, SharedExposure } from "../lib/dtd"
 import {
-  createSharedExposureKey,
   getExposureField,
   getSharedComponentExposures,
   indexSharedTree,
@@ -80,7 +79,7 @@ export function SharedExposurePanel() {
                         updateExposures([
                           ...exposures,
                           {
-                            key: createSharedExposureKey(prop),
+                            key: `${prop}__${crypto.randomUUID().replaceAll("-", "_")}`,
                             nodeId: selectedId,
                             prop,
                             label,

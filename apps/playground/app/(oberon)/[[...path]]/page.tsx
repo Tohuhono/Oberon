@@ -1,9 +1,7 @@
-import { getMetaData, getSharedComponentLibrary } from "@oberoncms/core"
-import { Render } from "@oberoncms/core/render"
+import { getMetaData } from "@oberoncms/core"
 
 import { actions } from "@/oberon/actions"
-import { adapter } from "@/oberon/adapter"
-import { clientConfig } from "@/oberon/client.config"
+import { adapter, Render } from "@/oberon/adapter"
 
 function getActiveHash(value: unknown) {
   return typeof value === "object" &&
@@ -45,7 +43,6 @@ export default async function OberonRender({ params }: { params: Promise<{ path?
   const { path = [] } = await params
 
   const page = await actions.resolvePath({ key: `/${path.join("/")}` })
-  const sharedComponents = await getSharedComponentLibrary(adapter)
   const stylesheets = await getDynamicStylesheets()
 
   return (
@@ -53,7 +50,7 @@ export default async function OberonRender({ params }: { params: Promise<{ path?
       {stylesheets.map((href) => (
         <link key={href} rel="stylesheet" href={href} precedence="oberon-dynamic" />
       ))}
-      <Render data={page.data} config={clientConfig} sharedComponents={sharedComponents} />
+      <Render data={page.data} />
     </>
   )
 }

@@ -16,10 +16,13 @@ server cannot protect private content on a cache hit.
 
 ## Invalidation
 
-The custom Plugin tags Page reads by Component key, including missing Pages. Reading Shared
-components adds one tag for the Shared component library. Page writes invalidate the Page tag.
-Shared component writes and Component deletions also invalidate that tag. Vercel can serve stale
-content while it regenerates a response. The Plugin logs invalidation errors after the write.
+The custom Plugin uses `componentTag` from `@oberoncms/core` to create a stable cache tag for each
+Component key. It tags every Component read by Component key, including missing Components and
+Shared components read during Page rendering.
+
+Component writes and deletions invalidate that Component tag. Vercel marks matching cached responses
+as stale and can serve stale content while it generates a new response. The Plugin logs invalidation
+errors after the write.
 
 The [Tailwind Plugin](/docs/plugins/tailwind) keeps previous stylesheet URLs available, so cached
 Pages can continue to use them.

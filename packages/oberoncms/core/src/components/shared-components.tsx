@@ -1,6 +1,6 @@
 "use client"
 
-import type { Config } from "@puckeditor/core"
+import { migrate, walkTree, type Config } from "@puckeditor/core"
 import { LayersIcon } from "@radix-ui/react-icons"
 import { Button } from "@tohuhono/ui/button"
 import {
@@ -14,14 +14,14 @@ import {
   DialogTrigger,
 } from "@tohuhono/ui/dialog"
 import { Input } from "@tohuhono/ui/input"
-import { useMemo, useState, useTransition } from "react"
+import { useState, useTransition } from "react"
 import useSWR from "swr"
 
 import { useOberonActions, useOberonNavigation } from "../hooks/use-oberon"
-import { type OberonSharedComponentRecord, type SharedComponentLibrary } from "../lib/dtd"
+import { type OberonSharedComponentRecord } from "../lib/dtd"
 import {
-  findSharedReferences,
   getSharedComponentTitle,
+  isSharedComponentKey,
   sharedComponentEditorUrl,
 } from "../lib/shared-components"
 import { Menu } from "./menu"
@@ -29,20 +29,16 @@ import { SharedComponentCard } from "./shared-component-card"
 
 export function SharedComponents({
   sharedComponents,
-  clientConfig,
+  config,
 }: {
   sharedComponents: OberonSharedComponentRecord[]
-  clientConfig: Config
+  config: Config
 }) {
   const { can } = useOberonActions()
   const { data: canWrite = false } = useSWR("/can/pages/write", () =>
     can({ action: "pages", permission: "write" }),
   )
 
-  const library = useMemo<SharedComponentLibrary>(
-    () => Object.fromEntries(sharedComponents.map(({ key, data }) => [key, data])),
-    [sharedComponents],
-  )
   const [search, setSearch] = useState("")
   const query = search.trim().toLocaleLowerCase()
   const filteredComponents = sharedComponents.filter(({ key, data }) =>
@@ -50,10 +46,16 @@ export function SharedComponents({
   )
   const nestedInCounts = new Map<string, number>()
   for (const item of sharedComponents) {
-    for (const referencedKey of findSharedReferences(item.data, clientConfig, library)) {
-      if (referencedKey !== item.key) {
-        nestedInCounts.set(referencedKey, (nestedInCounts.get(referencedKey) ?? 0) + 1)
+    const references = new Set<string>()
+    walkTree(migrate(item.data, config), config, (content) => {
+      for (const node of content) {
+        if (isSharedComponentKey(node.type) && node.type !== item.key) {
+          references.add(node.type)
+        }
       }
+    })
+    for (const referencedKey of references) {
+      nestedInCounts.set(referencedKey, (nestedInCounts.get(referencedKey) ?? 0) + 1)
     }
   }
 

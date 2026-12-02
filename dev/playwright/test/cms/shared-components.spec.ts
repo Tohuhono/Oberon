@@ -13,7 +13,7 @@ async function createSharedComponent(cms: Page, name: string) {
   await create.click()
   await expect(cms).toHaveURL(/\/cms\/edit\/_shared\//u)
   await expect(cms.getByRole("button", { name: "Publish", exact: true })).toBeVisible()
-  await expect(cms.getByLabel("Title", { exact: true })).toHaveValue(name)
+  await expect(cms.getByLabel("title", { exact: true })).toHaveValue(name)
 }
 
 async function publishSharedComponent(cms: Page) {
@@ -110,10 +110,11 @@ test.describe("CMS Shared components", { tag: "@cms" }, () => {
         expect(reloaded?.status()).toBe(200)
         expect(await page.getByText(text, { exact: true }).count()).toBe(0)
         expect(await page.getByText("Shared component unavailable").count()).toBe(0)
+        expect(await page.getByText(/^No configuration for \/_shared\//u).count()).toBe(0)
       }).toPass({ timeout: 10_000 })
 
       await cms.goto(`/cms/edit${pageKey}`)
-      await expect(canvas.getByText("Shared component unavailable", { exact: true })).toBeVisible()
+      await expect(canvas.getByText(/^No configuration for \/_shared\//u)).toBeVisible()
       await cms.getByRole("button", { name: "Publish", exact: true }).click()
       await expect(
         cms.getByText(`Successfully published ${pageKey}`, { exact: true }),

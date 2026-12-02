@@ -1,3 +1,4 @@
+import { Render as PuckRender } from "@puckeditor/core"
 import { DynamicTailwind } from "@tohuhono/ui/theme"
 import type { PropsWithChildren } from "react"
 
@@ -7,6 +8,7 @@ import { Login } from "./components/login"
 import { Menu } from "./components/menu"
 import { Pages } from "./components/pages"
 import { Preview } from "./components/preview"
+import { withSharedComponents } from "./components/shared-component-render"
 import { SharedComponents } from "./components/shared-components"
 import { Site } from "./components/site"
 import { Users } from "./components/users"
@@ -40,7 +42,11 @@ export function OberonClient({ config }: { config: OberonClientConfig }) {
     return (
       <Editor
         component={data}
-        config={config}
+        config={withSharedComponents(
+          data.type === "shared" ? { ...config, root: undefined } : config,
+          context.sharedComponents,
+          PuckRender,
+        )}
         sharedComponents={context.sharedComponents}
         returnTo={context.returnTo}
       />
@@ -51,18 +57,25 @@ export function OberonClient({ config }: { config: OberonClientConfig }) {
     return (
       <Preview
         component={data}
-        config={
+        config={withSharedComponents(
           data.type === "shared"
             ? { ...config, root: previewConfig.root }
-            : { ...previewConfig, ...config }
-        }
-        sharedComponents={context.sharedComponents}
+            : { ...previewConfig, ...config },
+          context.sharedComponents,
+          PuckRender,
+        )}
       />
     )
   }
 
   if (action === "library") {
-    return <SharedComponents sharedComponents={data} clientConfig={config} />
+    const library = Object.fromEntries(data.map((item) => [item.key, item.data]))
+    return (
+      <SharedComponents
+        sharedComponents={data}
+        config={withSharedComponents(config, library, PuckRender)}
+      />
+    )
   }
 
   if (["users", "images", "pages", "site"].includes(action)) {

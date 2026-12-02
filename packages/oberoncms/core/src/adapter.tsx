@@ -14,4 +14,4 @@ export { mockPlugin } from "./adapter/mock-plugin"
 
 export { bootstrapOberon } from "./adapter/bootstrap-oberon"
 export { createActionHandler } from "./adapter/init-action-handler"
-export { initAdapter } from "./adapter/init-adapter"
+export { initAdapter, initOberon } from "./adapter/init-adapter"

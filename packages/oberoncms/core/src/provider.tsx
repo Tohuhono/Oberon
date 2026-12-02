@@ -11,7 +11,7 @@ import type {
   OberonServerActions,
 } from "./lib/dtd"
 import { ResponseError } from "./lib/dtd"
-import { getSharedComponentRecords, getSharedComponentLibrary } from "./lib/shared-components"
+import { getSharedComponentLibrary } from "./lib/shared-components"
 import { parseClientAction, resolveSlug } from "./lib/utils"
 
 function pageEditorReturnPath(value: unknown) {
@@ -88,12 +88,15 @@ async function getContext(
         slug,
         data: await listComponents("page"),
       }
-    case "library":
+    case "library": {
+      const components = await listComponents("shared")
+      const records = await Promise.all(components.map(({ key }) => getComponent({ key })))
       return {
         action,
         slug,
-        data: await getSharedComponentRecords({ listComponents, getComponent }),
+        data: records.filter((component) => component?.type === "shared"),
       }
+    }
   }
 }
 

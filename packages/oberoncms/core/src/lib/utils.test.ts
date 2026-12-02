@@ -10,8 +10,8 @@ describe("componentTag", { tags: ["ai", "issue-381"] }, () => {
       "/café,news",
       "oberon-component-3ea98e632d46730e502a4890242d641273b7b1cbf958d7df10add4ff950eaaf7",
     ],
-  ])("returns a stable cache tag for %s", (key, expected) => {
-    expect(componentTag(key)).toBe(expected)
-    expect(componentTag(key)).toBe(expected)
+  ])("returns a stable cache tag for %s", async (key, expected) => {
+    await expect(componentTag(key)).resolves.toBe(expected)
+    await expect(componentTag(key)).resolves.toBe(expected)
   })
 })

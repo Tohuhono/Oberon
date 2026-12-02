@@ -142,7 +142,11 @@ describe("defineOberonComponent", { tags: ["ai", "feature-component-typing"] }, 
 describe("Component input schemas", { tags: ["ai", "feature-shared-components"] }, () => {
   const data = { content: [], root: { props: { title: "Article", exposures: [] } } }
 
-  it("enforces key namespaces and requires data for Page and Shared components", () => {
+  it("enforces key namespaces and requires data for Shared components", () => {
+    expect(AddComponentSchema.parse({ key: "/articles/first-article", type: "page" })).toEqual({
+      key: "/articles/first-article",
+      type: "page",
+    })
     expect(
       AddComponentSchema.parse({ key: "/articles/first-article", type: "page", data }),
     ).toEqual({
@@ -150,9 +154,6 @@ describe("Component input schemas", { tags: ["ai", "feature-shared-components"] 
       type: "page",
       data,
     })
-    expect(
-      AddComponentSchema.safeParse({ key: "/articles/first-article", type: "page" }).success,
-    ).toBe(false)
     expect(AddComponentSchema.safeParse({ key: "Article", type: "page", data }).success).toBe(false)
     expect(AddComponentSchema.safeParse({ key: "/_shared", type: "page", data }).success).toBe(
       false,

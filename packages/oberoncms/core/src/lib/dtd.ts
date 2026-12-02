@@ -214,7 +214,7 @@ export const ComponentRecordSchema = z.discriminatedUnion("type", [
 ])
 
 export const AddComponentSchema = z.discriminatedUnion("type", [
-  PageComponentSchema,
+  PageComponentSchema.extend({ data: PuckDataSchema.optional() }),
   SharedComponentSchema,
 ])
 
@@ -222,7 +222,10 @@ export const GetComponentSchema = z.object({ key: ComponentKeySchema })
 
 export const DeleteComponentSchema = GetComponentSchema
 
-export const PublishComponentSchema = AddComponentSchema
+export const PublishComponentSchema = z.discriminatedUnion("type", [
+  PageComponentSchema,
+  SharedComponentSchema,
+])
 
 export const ComponentMetaSchema = z.object({
   key: ComponentKeySchema,

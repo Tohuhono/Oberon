@@ -19,15 +19,33 @@ import {
   getExposureField,
   getSharedComponentExposures,
   getSharedComponentTitle,
-  getSharedInstanceProps,
-  isSharedComponentKey,
-  readSharedComponentMetadata,
-  withSharedComponentMetadata,
+  indexSharedTree,
 } from "../lib/shared-components"
 import { SharedSlot, SharedSlotOwner } from "./editor/shared-slot"
 
 function isRenderedSlot(value: unknown): value is SlotComponent {
   return typeof value === "function"
+}
+
+function getSharedInstanceProps(sharedComponent: Data, config: Config) {
+  const fields: NonNullable<Config["components"][string]["fields"]> = {}
+  const defaultProps: Record<string, unknown> = {}
+  const exposures = getSharedComponentExposures(sharedComponent)
+  const nodes = indexSharedTree(migrate(sharedComponent, config), config)
+
+  for (const exposure of exposures) {
+    const node = nodes.get(exposure.nodeId)
+    const field = node && getExposureField(node, exposure.prop, config)
+    if (!node || !field) continue
+    const value = Object.hasOwn(node.props, exposure.prop)
+      ? node.props[exposure.prop]
+      : config.components[node.type]?.defaultProps?.[exposure.prop]
+
+    fields[exposure.key] = { ...field, label: exposure.label || exposure.prop }
+    defaultProps[exposure.key] = field.type === "slot" ? [] : value === undefined ? "" : value
+  }
+
+  return { fields, defaultProps }
 }
 
 function renderSharedComponent(
@@ -38,23 +56,19 @@ function renderSharedComponent(
     ...values
   }: Parameters<Config["components"][string]["render"]>[0],
   config: Config,
-  fallbackLibrary: SharedComponentLibrary,
+  library: SharedComponentLibrary,
   RenderTree: ComponentType<ComponentProps<typeof Render>>,
 ) {
-  const {
-    sharedComponents: library,
-    sharedComponentStack: stack,
-    showUnavailableSharedContent,
-  } = readSharedComponentMetadata(metadata, fallbackLibrary)
-  const showUnavailable = isEditing || showUnavailableSharedContent
+  const stack = Array.isArray(metadata?.sharedComponentStack)
+    ? metadata.sharedComponentStack.filter((item): item is string => typeof item === "string")
+    : []
   const sharedComponent = Object.hasOwn(library, key) ? library[key] : undefined
-  if (!sharedComponent || stack.includes(key)) {
-    if (!showUnavailable) return createElement(Fragment)
+  if (!sharedComponent) return createElement(Fragment)
+  if (stack.includes(key)) {
+    if (!isEditing) return createElement(Fragment)
     return (
       <p className="rounded border border-dashed p-2 text-sm">
-        {sharedComponent
-          ? `Circular Shared component reference: ${getSharedComponentTitle(sharedComponent, key)}`
-          : "Shared component unavailable"}
+        {`Circular Shared component reference: ${getSharedComponentTitle(sharedComponent, key)}`}
       </p>
     )
   }
@@ -68,7 +82,11 @@ function renderSharedComponent(
   const tree = migrate(sharedComponent, config)
   const data = walkTree(tree, config, (content) =>
     content.map((node) => {
-      const props: typeof node.props = { ...node.props, id: `${id}__${node.props.id}` }
+      const props: typeof node.props = {
+        ...config.components[node.type]?.defaultProps,
+        ...node.props,
+        id: `${id}__${node.props.id}`,
+      }
       for (const exposure of exposuresByNode.get(node.props.id) ?? []) {
         if (!Object.hasOwn(values, exposure.key)) continue
         const value = values[exposure.key]
@@ -103,10 +121,7 @@ function renderSharedComponent(
     <RenderTree
       config={{ ...config, components, root: undefined }}
       data={data}
-      metadata={withSharedComponentMetadata(metadata, {
-        showUnavailableSharedContent: showUnavailable,
-        sharedComponentStack: [...stack, key],
-      })}
+      metadata={{ ...metadata, sharedComponentStack: [...stack, key] }}
     />
   )
   return isEditing && slots.size > 0 ? <SharedSlotOwner>{rendered}</SharedSlotOwner> : rendered
@@ -116,7 +131,6 @@ export function withSharedComponents(
   config: Config,
   library: SharedComponentLibrary,
   renderTree: ComponentType<ComponentProps<typeof Render>>,
-  options?: { data?: Data | null },
 ): Config {
   const components: Config["components"] = { ...config.components }
   const categories: NonNullable<Config["categories"]> = {
@@ -145,37 +159,6 @@ export function withSharedComponents(
       resolveData: (data) => ({ props: { ...scalarDefaults, ...data.props } }),
       render: (props): ReactElement =>
         renderSharedComponent(key, props, sharedConfig, library, renderTree),
-    }
-  }
-
-  if (options?.data) {
-    const missing = new Set<string>()
-    const collectMissing = (tree: Data) => {
-      walkTree(migrate(tree, sharedConfig), sharedConfig, (content) => {
-        for (const node of content) {
-          if (isSharedComponentKey(node.type) && !Object.hasOwn(library, node.type)) {
-            missing.add(node.type)
-          }
-        }
-      })
-    }
-    collectMissing(options.data)
-    for (const sharedData of Object.values(library)) {
-      collectMissing(sharedData)
-    }
-    if (missing.size > 0) {
-      for (const key of missing) {
-        components[key] = {
-          label: "Unavailable Shared component",
-          render: () => (
-            <p className="rounded border border-dashed p-2 text-sm">Shared component unavailable</p>
-          ),
-        }
-      }
-      categories["Unavailable Shared components"] = {
-        visible: false,
-        components: [...missing],
-      }
     }
   }
 

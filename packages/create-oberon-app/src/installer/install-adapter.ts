@@ -106,12 +106,11 @@ export const config = defineConfig({
 const createAdapter = () => {
   return `
 import "server-cli-only"
-
-import { initAdapter } from "@oberoncms/core/adapter"
+import { initOberon } from "@oberoncms/core/adapter"
 
 import { config } from "./config"
 
-export const adapter = initAdapter(config)
+export const { adapter, Render } = initOberon(config)
 `
 }
 

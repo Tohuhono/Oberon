@@ -3,12 +3,9 @@ import { createMiddleware } from "@tanstack/react-start"
 import { appendResponseHeader, setResponseHeader } from "@tanstack/react-start/server"
 import { addCacheTag, invalidateByTag } from "@vercel/functions"
 
-const sharedTag = "oberon-components-shared"
-
-async function refreshComponent(key: string, shared: boolean) {
+async function refreshComponent(key: string) {
   try {
-    await invalidateByTag(componentTag(key))
-    if (shared) await invalidateByTag(sharedTag)
+    await invalidateByTag(await componentTag(key))
   } catch (error) {
     console.error("Failed to invalidate Component cache", error)
   }
@@ -37,33 +34,26 @@ export const plugin: OberonPlugin = ({ phase }) => ({
           getComponent:
             ({ next }) =>
             async ({ key }) => {
-              const component = await next({ key })
-              if (component?.type !== "shared") await addCacheTag(componentTag(key))
-              return component
-            },
-          listComponents:
-            ({ next }) =>
-            async (type) => {
-              if (type === "shared") await addCacheTag(sharedTag)
-              return next(type)
+              await addCacheTag(await componentTag(key))
+              return next({ key })
             },
           addComponent:
             ({ next }) =>
             async (component) => {
               await next(component)
-              await refreshComponent(component.key, component.type === "shared")
+              await refreshComponent(component.key)
             },
           updateComponent:
             ({ next }) =>
             async (component) => {
               await next(component)
-              await refreshComponent(component.key, component.type === "shared")
+              await refreshComponent(component.key)
             },
           deleteComponent:
             ({ next }) =>
             async ({ key }) => {
               await next({ key })
-              await refreshComponent(key, true)
+              await refreshComponent(key)
             },
         }
       : {},

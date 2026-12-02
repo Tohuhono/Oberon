@@ -4,7 +4,6 @@ import type { ComponentProps } from "react"
 
 import { withSharedComponents } from "./components/shared-component-render"
 import type { OberonClientConfig, PageData, SharedComponentLibrary } from "./lib/dtd"
-import { withSharedComponentMetadata } from "./lib/shared-components"
 
 export async function Render({
   data,
@@ -20,7 +19,6 @@ export async function Render({
   return ResolvedPuckTree({
     data,
     config: sharedConfig,
-    metadata: withSharedComponentMetadata(undefined, { sharedComponents }),
   })
 }
 

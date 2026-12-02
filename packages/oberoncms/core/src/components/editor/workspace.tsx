@@ -4,7 +4,6 @@ import "@puckeditor/core/puck.css"
 import { Puck, type Config, type Data, type Metadata } from "@puckeditor/core"
 import { createContext, useContext, useState, type PropsWithChildren, type ReactNode } from "react"
 
-import { withSharedComponentMetadata } from "../../lib/shared-components"
 import { Preview, PreviewHeading, useViewPort } from "./preview"
 import { PreviewIframe, type PreviewMode } from "./preview-iframe"
 import { Drawer, DrawerItem, Sidebar, SidebarHeading, SidebarTabs, useSidebarTab } from "./sidebar"
@@ -41,7 +40,7 @@ export function EditorWorkspace({
 }: {
   config: Config
   data: Data
-  metadata: Metadata
+  metadata?: Metadata
   onChange: (data: Data) => void
   onPublish: (data: Data) => Promise<void>
   header: ReactNode
@@ -55,7 +54,7 @@ export function EditorWorkspace({
       <Puck
         config={config}
         data={data}
-        metadata={withSharedComponentMetadata(metadata, { showUnavailableSharedContent: true })}
+        metadata={metadata}
         onChange={onChange}
         onAction={(action) => {
           if (action.type === "insert") {
