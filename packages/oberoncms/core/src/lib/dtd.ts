@@ -25,7 +25,13 @@ export class NotImplementedError extends ResponseError {}
 // oxlint-disable-next-line @typescript/no-explicit-any
 type Transforms = Array<(props: any) => any>
 
-export type PageData = Data
+export type PageData = Data<
+  DefaultComponents,
+  {
+    title?: string
+    exposures?: SharedExposure[]
+  }
+>
 
 export type OberonClientConfig<Components extends DefaultComponents = DefaultComponents> = Config<{
   components: Components
@@ -110,6 +116,7 @@ export const clientActions = [
   "users",
   "images",
   "pages",
+  "library",
   "site",
   "login",
 ] as const
@@ -148,15 +155,34 @@ export type JsonValue = z.infer<typeof JsonValueSchema>
 /*
  * Components
  */
-const PuckDataSchema: z.ZodType<Data> = z.looseObject({
+export const PuckDataSchema: z.ZodType<PageData> = z.looseObject({
   content: z.array(z.custom<Data["content"][number]>()),
   root: z.looseObject({}),
 })
+
+export const SharedExposureSchema = z.object({
+  key: z.string().min(1),
+  nodeId: z.string().min(1),
+  prop: z.string().min(1),
+  label: z.string().trim().min(1),
+})
+
+export type SharedExposure = z.infer<typeof SharedExposureSchema>
+
+export type SharedComponentLibrary = Record<string, PageData>
+
+const SharedKeySchema = z
+  .string()
+  .regex(/^\/_shared\/[0-9a-zA-Z_-]+$/u, "Shared component key must start with /_shared/")
 
 const PageKeySchema = z
   .string()
   .regex(/^[0-9a-zA-Z_./-]+$/u, "Valid characters: 0-9 a-z A-Z -_./")
   .regex(/^(\/|\/[^/]+(\/[^/]+)*)$/u, "Route segments cannot be empty")
+  .refine(
+    (key) => key !== "/_shared" && !key.startsWith("/_shared/"),
+    "Page path cannot start with /_shared",
+  )
 
 export const PageSchema = z.object({
   key: PageKeySchema,
@@ -165,35 +191,51 @@ export const PageSchema = z.object({
   updatedBy: z.string(),
 })
 
-export const ComponentTypeSchema = z.enum(["page"])
+export const ComponentTypeSchema = z.enum(["page", "shared"])
 export type ComponentType = z.infer<typeof ComponentTypeSchema>
 
 const ComponentKeySchema = z.string().min(1, "Component key cannot be empty")
-export const ComponentRecordSchema = PageSchema.extend({
-  key: ComponentKeySchema,
-  type: ComponentTypeSchema,
-})
 
-export const AddComponentSchema = z.object({
+const PageComponentSchema = z.object({
   key: PageKeySchema,
-  type: ComponentTypeSchema,
-  data: PuckDataSchema.optional(),
+  type: z.literal("page"),
+  data: PuckDataSchema,
 })
+const SharedComponentSchema = z.object({
+  key: SharedKeySchema,
+  type: z.literal("shared"),
+  data: PuckDataSchema,
+})
+const PublicationSchema = PageSchema.pick({ updatedAt: true, updatedBy: true })
+
+export const ComponentRecordSchema = z.discriminatedUnion("type", [
+  PageComponentSchema.extend({ key: ComponentKeySchema }).extend(PublicationSchema.shape),
+  SharedComponentSchema.extend({ key: ComponentKeySchema }).extend(PublicationSchema.shape),
+])
+
+export const AddComponentSchema = z.discriminatedUnion("type", [
+  PageComponentSchema.extend({ data: PuckDataSchema.optional() }),
+  SharedComponentSchema,
+])
 
 export const GetComponentSchema = z.object({ key: ComponentKeySchema })
 
 export const DeleteComponentSchema = GetComponentSchema
 
-export const PublishComponentSchema = AddComponentSchema.required({ data: true })
+export const PublishComponentSchema = z.discriminatedUnion("type", [
+  PageComponentSchema,
+  SharedComponentSchema,
+])
 
 export const ComponentMetaSchema = z.object({
   key: ComponentKeySchema,
   type: ComponentTypeSchema,
-  updatedAt: z.date(),
-  updatedBy: z.string(),
+  ...PublicationSchema.shape,
 })
 
 export type OberonComponentRecord = z.infer<typeof ComponentRecordSchema>
+
+export type OberonSharedComponentRecord = Extract<OberonComponentRecord, { type: "shared" }>
 
 export type OberonComponentMeta = MaybeOptimistic<z.infer<typeof ComponentMetaSchema>>
 
@@ -349,7 +391,9 @@ export type OberonHandler = {
 }
 
 export type OberonAdapter = Omit<OberonPluginAdapter, "updateComponent"> & {
-  updateComponent: (data: Omit<OberonComponentRecord, "updatedAt">) => Promise<void>
+  updateComponent: (
+    data: z.infer<typeof PublishComponentSchema> & Pick<OberonComponentRecord, "updatedBy">,
+  ) => Promise<void>
   can: (data: z.infer<typeof CanSchema>) => Promise<boolean>
   handleRequest: (
     request: Request,
@@ -452,12 +496,20 @@ export type OberonServerActions = {
 
 type DescriminatedContext =
   | {
-      action: "edit" | "preview"
-      data: Data | null
+      action: "edit"
+      data: OberonComponentRecord
+      sharedComponents: SharedComponentLibrary
+      returnTo: string | null
+    }
+  | {
+      action: "preview"
+      data: OberonComponentRecord
+      sharedComponents: SharedComponentLibrary
     }
   | { action: "users"; data: OberonUser[] }
   | { action: "images"; data: OberonImage[] }
   | { action: "pages"; data: OberonComponentMeta[] }
+  | { action: "library"; data: OberonSharedComponentRecord[] }
   | { action: "site"; data: OberonSiteConfig }
   | {
       action: "login"

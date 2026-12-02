@@ -3,6 +3,8 @@ import { encode } from "@tohuhono/utils"
 import { useLocalStorage } from "@tohuhono/utils/use-local-storage"
 import { useCallback, useRef, useSyncExternalStore } from "react"
 
+import { isSharedComponentKey } from "../lib/shared-components"
+
 function isData(value: unknown): value is Data {
   return (
     typeof value === "object" &&
@@ -19,7 +21,8 @@ export const useLocalData = (path: string, config: Config) => {
     data: Data | null
   } | null>(null)
 
-  const key = `${encode(Object.keys(config.components).join("-"))}:${path}`
+  const componentKeys = Object.keys(config.components).filter((name) => !isSharedComponentKey(name))
+  const key = `${encode(componentKeys.join("-"))}:${path}`
 
   const parser = useCallback((maybeData: string | null) => {
     const cached = cachedSnapshot.current

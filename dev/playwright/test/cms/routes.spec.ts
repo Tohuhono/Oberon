@@ -28,7 +28,7 @@ test.describe("CMS Routes", { tag: "@cms" }, () => {
 
   test("loads /cms/edit", async ({ cms }) => {
     await cms.goto("/cms/edit")
-    await expect(cms.getByRole("link", { name: "/" })).toBeVisible()
+    await expect(cms.getByRole("link", { name: "OberonCMS - Welcome" })).toBeVisible()
   })
 
   test("shows 404 for unknown cms route", async ({ cms }) => {

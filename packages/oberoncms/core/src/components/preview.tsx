@@ -1,22 +1,17 @@
-import { Render, type Config, type Data } from "@puckeditor/core"
+import { Render, type Config } from "@puckeditor/core"
 
 import { useLocalData } from "../hooks/use-local-data"
+import type { OberonComponentRecord } from "../lib/dtd"
 
 export function Preview({
-  path,
-  data,
+  component,
   config,
 }: {
-  path: string
+  component: OberonComponentRecord
   config: Config
-  data: Data | null
 }) {
-  const [localData] = useLocalData(path, config)
-  const preview = localData ?? data
-
-  if (!preview) {
-    return null
-  }
+  const [draft] = useLocalData(component.key, config)
+  const preview = draft ?? component.data
 
   return <Render data={preview} config={config} />
 }

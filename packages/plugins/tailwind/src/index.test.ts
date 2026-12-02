@@ -263,6 +263,106 @@ tailwindTest.describe("tailwind plugin", { tags: ["ai", "issue-314", "issue-407"
   )
 
   tailwindTest(
+    "includes classes from published Shared components, Exposed className props, and keeps Consumer classes when the Shared component changes",
+    async ({ expect, adapter, plugin, add, publish }) => {
+      const key = "className__11111111_2222_3333_4444_555555555555"
+      const body = "content__66666666_7777_8888_9999_aaaaaaaaaaaa"
+      const updatedAt = new Date()
+      const source = {
+        key: "/_shared/banner",
+        type: "shared" as const,
+        updatedAt,
+        updatedBy: "test",
+        data: {
+          root: {
+            props: {
+              title: "Banner",
+              exposures: [
+                { key, label: "Style", nodeId: "banner-text", prop: "className" },
+                { key: body, label: "Body", nodeId: "banner-body", prop: "content" },
+              ],
+            },
+          },
+          content: [
+            { type: "Text", props: { id: "banner-text", className: "block italic" } },
+            { type: "Container", props: { id: "banner-body", content: [] } },
+          ],
+        },
+      }
+      const page = {
+        key: "/",
+        type: "page" as const,
+        updatedAt,
+        updatedBy: "test",
+        data: {
+          root: {},
+          content: [
+            {
+              type: "/_shared/banner",
+              props: {
+                id: "instance",
+                [key]: "underline",
+                [body]: [{ type: "Text", props: { id: "owned-text", className: "font-bold" } }],
+              },
+            },
+          ],
+        },
+      }
+      await add(source)
+      await add(page)
+
+      const initialResponse = await requestStylesheet(
+        plugin,
+        adapter,
+        await getStylesheetPath(adapter),
+      )
+      expect(initialResponse.status).toBe(200)
+      const initialCss = await initialResponse.text()
+      for (const utility of [".block", ".font-bold", ".italic", ".underline"]) {
+        expect(initialCss).toContain(utility)
+      }
+      await expect(
+        adapter.getKV({ namespace: pluginName, key: "state" }),
+      ).resolves.not.toHaveProperty("exposedClassKeys")
+
+      await publish({
+        ...source,
+        data: {
+          ...source.data,
+          content: [
+            { type: "Text", props: { id: "banner-text", className: "block uppercase" } },
+            { type: "Container", props: { id: "banner-body", content: [] } },
+          ],
+        },
+      })
+
+      const updatedResponse = await requestStylesheet(
+        plugin,
+        adapter,
+        await getStylesheetPath(adapter),
+      )
+      expect(updatedResponse.status).toBe(200)
+      const updatedCss = await updatedResponse.text()
+      for (const utility of [".block", ".font-bold", ".italic", ".underline", ".uppercase"]) {
+        expect(updatedCss).toContain(utility)
+      }
+
+      await plugin.bootstrap?.()
+      const reconciledResponse = await requestStylesheet(
+        plugin,
+        adapter,
+        await getStylesheetPath(adapter),
+      )
+      expect(reconciledResponse.status).toBe(200)
+      const reconciledCss = await reconciledResponse.text()
+      for (const utility of [".block", ".font-bold", ".underline", ".uppercase"]) {
+        expect(reconciledCss).toContain(utility)
+      }
+      expect(reconciledCss).not.toContain(".italic")
+    },
+  )
+
+  tailwindTest(
     "reconciles missing assets during bootstrap",
     async ({ expect, adapter, plugin, publish }) => {
       await publish(createPage("underline"))

@@ -56,21 +56,26 @@ plugin.
 
 ## Runtime
 
-`initAdapter` returns the composed Adapter. It does not return a route handler.
+`initOberon` returns the composed `adapter` and a bound `Render` server component. It does not
+return a route handler.
 
 ```tsx filename="oberon/adapter.ts"
 import "server-cli-only"
+import { initOberon } from "@oberoncms/core/adapter"
 
-import { initAdapter } from "@oberoncms/core/adapter"
 import { config } from "./config"
 
-export const adapter = initAdapter(config)
+export const { adapter, Render } = initOberon(config)
 ```
 
 Create HTTP entrypoints with the [framework's route handler](/docs/plugins/custom/handler-hooks).
 The framework plugin supplies request headers, redirects, and auth cookie handling. The Next.js
-Plugin also caches reads. After Page creation, publication, or deletion, it revalidates that Page's
-public, editor, and preview paths and refreshes the Page list without expiring unrelated Page reads.
+Plugin caches User and Image reads. Page writes revalidate the Page's public, editor, and preview
+paths, plus the Pages list. Shared component writes invalidate Shared component cache tags and
+revalidate the Shared component editor, preview, and library paths.
+
+Render public Pages with `<Render data={page.data} />`. `Render` loads published Shared components
+automatically through `adapter`.
 
 ## Bootstrap
 

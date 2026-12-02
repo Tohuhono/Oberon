@@ -44,7 +44,7 @@ export function EditorWorkspace({
   onChange: (data: Data) => void
   onPublish: (data: Data) => Promise<void>
   header: ReactNode
-  fieldsFooter?: ReactNode
+  fieldsFooter: ReactNode
 }) {
   const { activeTab, setActiveTab } = useSidebarTab()
   const { currentViewport, setCurrentViewport } = useViewPort()

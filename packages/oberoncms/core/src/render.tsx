@@ -1,13 +1,32 @@
+import { resolveAllData, type Render as PuckClientRender } from "@puckeditor/core"
 import { Render as PuckRender } from "@puckeditor/core/rsc"
+import type { ComponentProps } from "react"
 
-import type { OberonClientConfig, PageData } from "./lib/dtd"
+import { withSharedComponents } from "./components/shared-component-render"
+import type { OberonClientConfig, PageData, SharedComponentLibrary } from "./lib/dtd"
 
-export function Render({
+export async function Render({
   data,
-  config: { components },
+  config,
+  sharedComponents = {},
 }: {
   data: PageData
   config: OberonClientConfig
+  sharedComponents?: SharedComponentLibrary
 }) {
-  return <PuckRender data={data} config={{ components }} />
+  const sharedConfig = withSharedComponents(config, sharedComponents, ResolvedPuckTree)
+
+  return ResolvedPuckTree({
+    data,
+    config: sharedConfig,
+  })
+}
+
+async function ResolvedPuckTree({
+  config,
+  data,
+  metadata,
+}: ComponentProps<typeof PuckClientRender>) {
+  const resolvedData = await resolveAllData(data, config, metadata)
+  return <PuckRender data={resolvedData} config={config} metadata={metadata} />
 }

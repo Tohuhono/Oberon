@@ -11,10 +11,22 @@ import type {
   OberonServerActions,
 } from "./lib/dtd"
 import { ResponseError } from "./lib/dtd"
+import { getSharedComponentLibrary } from "./lib/shared-components"
 import { parseClientAction, resolveSlug } from "./lib/utils"
 
+function pageEditorReturnPath(value: unknown) {
+  if (
+    typeof value !== "string" ||
+    !/^\/cms\/edit\/(?:[0-9a-zA-Z_.-]+(?:\/[0-9a-zA-Z_.-]+)*)?$/u.test(value)
+  ) {
+    return null
+  }
+
+  return value.split("/").some((segment) => segment === "." || segment === "..") ? null : value
+}
+
 async function getContext(
-  { getComponent, getAllImages, listComponents, getAllUsers, getConfig }: OberonAdapter,
+  { getComponent, getAllImages, listComponents, getAllUsers, getConfig, notFound }: OberonAdapter,
   action: ClientAction,
   slug: string,
   searchParams: OberonQueryParams,
@@ -33,11 +45,24 @@ async function getContext(
     case "edit":
     case "preview": {
       const component = await getComponent({ key: slug })
-      return {
-        action,
-        slug,
-        data: component?.data ?? null,
+      if (!component) {
+        return notFound()
       }
+      const sharedComponents = await getSharedComponentLibrary({ listComponents, getComponent })
+      return action === "edit"
+        ? {
+            action,
+            slug,
+            data: component,
+            sharedComponents,
+            returnTo: pageEditorReturnPath(searchParams.returnTo),
+          }
+        : {
+            action,
+            slug,
+            data: component,
+            sharedComponents,
+          }
     }
     case "users":
       return {
@@ -63,11 +88,20 @@ async function getContext(
         slug,
         data: await listComponents("page"),
       }
+    case "library": {
+      const components = await listComponents("shared")
+      const records = await Promise.all(components.map(({ key }) => getComponent({ key })))
+      return {
+        action,
+        slug,
+        data: records.filter((component) => component?.type === "shared"),
+      }
+    }
   }
 }
 
 function getActionGroup(action: Exclude<ClientAction, "login">): AdapterActionGroup {
-  if (action === "edit" || action === "preview") {
+  if (action === "edit" || action === "preview" || action === "library") {
     return "pages"
   }
   return action
@@ -119,7 +153,13 @@ export async function getOberonClientContext({
     return adapter.redirect({ href: `/cms/login?callbackUrl=/cms/${path.join("/")}` })
   }
 
-  if (action !== "login" && !(await adapter.can({ action: getActionGroup(action) }))) {
+  if (
+    action !== "login" &&
+    !(await adapter.can({
+      action: getActionGroup(action),
+      permission: action === "edit" ? "write" : "read",
+    }))
+  ) {
     throw new ResponseError("You do not have permission to perform this action")
   }
 

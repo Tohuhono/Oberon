@@ -5,21 +5,33 @@ import { useState } from "react"
 
 import { useBrowserDraftsReady, useLocalData } from "../hooks/use-local-data"
 import { useOberonActions } from "../hooks/use-oberon"
-import { INITIAL_DATA } from "../lib/dtd"
+import type { OberonComponentRecord, SharedComponentLibrary } from "../lib/dtd"
 import { Header } from "./editor/header"
 import { EditorWorkspace } from "./editor/workspace"
+import { SharedExposurePanel } from "./shared-exposure-panel"
+import { SharedInstancePanel } from "./shared-instance-panel"
 
-export function Editor(props: { path: string; data: Data | null; config: Config }) {
-  return useBrowserDraftsReady() ? <PageEditor key={props.path} {...props} /> : null
+export function Editor(props: {
+  component: OberonComponentRecord
+  config: Config
+  sharedComponents: SharedComponentLibrary
+  returnTo: string | null
+}) {
+  return useBrowserDraftsReady() ? <ComponentEditor key={props.component.key} {...props} /> : null
 }
 
-function PageEditor({ path, data, config }: Parameters<typeof Editor>[0]) {
+function ComponentEditor({
+  component,
+  config,
+  sharedComponents,
+  returnTo,
+}: Parameters<typeof Editor>[0]) {
   const { publishComponent } = useOberonActions()
-  const [localData, setLocalData] = useLocalData(path, config)
-  const [editorData] = useState(() => localData ?? data ?? INITIAL_DATA)
+  const [localData, setLocalData] = useLocalData(component.key, config)
+  const [editorData] = useState(() => localData ?? component.data)
 
-  const onPublish = async (pageData: Data) => {
-    await publishComponent({ key: path, type: "page", data: pageData })
+  const onPublish = async (nextData: Data) => {
+    await publishComponent({ key: component.key, type: component.type, data: nextData })
     setLocalData(null)
   }
 
@@ -27,9 +39,24 @@ function PageEditor({ path, data, config }: Parameters<typeof Editor>[0]) {
     <EditorWorkspace
       config={config}
       data={editorData}
+      metadata={component.type === "shared" ? { sharedComponentStack: [component.key] } : undefined}
       onChange={setLocalData}
       onPublish={onPublish}
-      header={<Header path={path} onPublish={onPublish} />}
+      header={
+        <Header
+          componentKey={component.key}
+          type={component.type}
+          returnTo={returnTo}
+          onPublish={onPublish}
+        />
+      }
+      fieldsFooter={
+        component.type === "shared" ? (
+          <SharedExposurePanel />
+        ) : (
+          <SharedInstancePanel path={component.key} library={sharedComponents} />
+        )
+      }
     />
   )
 }

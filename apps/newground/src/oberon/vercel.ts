@@ -3,6 +3,14 @@ import { createMiddleware } from "@tanstack/react-start"
 import { appendResponseHeader, setResponseHeader } from "@tanstack/react-start/server"
 import { addCacheTag, invalidateByTag } from "@vercel/functions"
 
+async function refreshComponent(key: string) {
+  try {
+    await invalidateByTag(await componentTag(key))
+  } catch (error) {
+    console.error("Failed to invalidate Component cache", error)
+  }
+}
+
 export const applyCDNHeaders = createMiddleware().server(async ({ request, next }) => {
   const cacheable =
     request.method === "GET" &&
@@ -25,27 +33,27 @@ export const plugin: OberonPlugin = ({ phase }) => ({
       ? {
           getComponent:
             ({ next }) =>
-            async (page) => {
-              await addCacheTag(await componentTag(page.key))
-              return next(page)
+            async ({ key }) => {
+              await addCacheTag(await componentTag(key))
+              return next({ key })
             },
           addComponent:
             ({ next }) =>
-            async (page) => {
-              await next(page)
-              await invalidateByTag(await componentTag(page.key))
+            async (component) => {
+              await next(component)
+              await refreshComponent(component.key)
             },
           updateComponent:
             ({ next }) =>
-            async (page) => {
-              await next(page)
-              await invalidateByTag(await componentTag(page.key))
+            async (component) => {
+              await next(component)
+              await refreshComponent(component.key)
             },
           deleteComponent:
             ({ next }) =>
-            async (page) => {
-              await next(page)
-              await invalidateByTag(await componentTag(page.key))
+            async ({ key }) => {
+              await next({ key })
+              await refreshComponent(key)
             },
         }
       : {},

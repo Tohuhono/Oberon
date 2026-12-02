@@ -1,9 +1,7 @@
 import { getMetaData } from "@oberoncms/core"
-import { Render } from "@oberoncms/core/render"
 
 import { actions } from "@/oberon/actions"
-import { adapter } from "@/oberon/adapter"
-import { clientConfig } from "@/oberon/client.config"
+import { adapter, Render } from "@/oberon/adapter"
 
 function getActiveHash(value: unknown) {
   return typeof value === "object" &&
@@ -52,7 +50,7 @@ export default async function OberonRender({ params }: { params: Promise<{ path?
       {stylesheets.map((href) => (
         <link key={href} rel="stylesheet" href={href} precedence="oberon-dynamic" />
       ))}
-      <Render data={page.data} config={clientConfig} />
+      <Render data={page.data} />
     </>
   )
 }
