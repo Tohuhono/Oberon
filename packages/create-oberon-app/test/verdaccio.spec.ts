@@ -124,7 +124,7 @@ async function readInstalledPackages(container: ContainerName) {
   return installedPackages
 }
 
-test.describe("COA package provenance", { tag: "@verdaccio" }, () => {
+test.describe("COA package provenance", { tag: "@verdaccio-nextjs" }, () => {
   test("installs @oberoncms packages via verdaccio without npmjs fallback", async () => {
     const installedPackages = await readInstalledPackages(NEXTJS_CONTAINER_NAME)
     const provenancePackages = Object.entries(installedPackages).filter(([packageName]) =>
