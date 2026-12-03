@@ -22,7 +22,7 @@ test.describe("CMS Login Behavior", { tag: "@login" }, () => {
     await page.goto(initialUrl)
 
     const emailInput = page.getByRole("textbox").first()
-    const tokenInput = page.locator('input[data-input-otp="true"]')
+    const tokenInput = page.getByLabel("OTP Token")
     const completeButton = page.getByRole("button", { name: "Complete Sign in" })
 
     await expect(emailInput).toHaveValue("first@example.com")

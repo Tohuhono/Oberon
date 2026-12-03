@@ -17,8 +17,14 @@ import { getInitialData } from "./get-initial-data"
 
 describe("adapter handlers", { tags: ["ai", "feature-runtime-composition"] }, () => {
   it("lazily initialises plugin handlers once with the final adapter", async () => {
-    const get = vi.fn(() => new Response("ok"))
-    const initHandler = vi.fn(() => ({ GET: get }))
+    const get = vi.fn()
+    const initHandler = vi.fn((finalAdapter) => ({
+      GET: async () => {
+        get()
+        const value = await finalAdapter.getKV({ namespace: "test", key: "key" })
+        return new Response(String(value))
+      },
+    }))
 
     const plugin: OberonPlugin = () => ({
       name: "test-plugin",
@@ -36,21 +42,25 @@ describe("adapter handlers", { tags: ["ai", "feature-runtime-composition"] }, ()
     })
     expect(initHandler).not.toHaveBeenCalled()
 
-    await adapter.handleRequest(new Request("http://localhost/cms/api/test"), {
-      method: "GET",
-      path: ["test"],
-    })
-    await adapter.handleRequest(new Request("http://localhost/cms/api/test"), {
-      method: "GET",
-      path: ["test"],
-    })
+    const firstResponse = await adapter.handleRequest(
+      new Request("http://localhost/cms/api/test"),
+      {
+        method: "GET",
+        path: ["test"],
+      },
+    )
+    const secondResponse = await adapter.handleRequest(
+      new Request("http://localhost/cms/api/test"),
+      {
+        method: "GET",
+        path: ["test"],
+      },
+    )
 
     expect(initHandler).toHaveBeenCalledOnce()
     expect(initHandler).toHaveBeenCalledWith(adapter)
-    await expect(adapter.getKV({ namespace: "test", key: "key" })).resolves.toBe(
-      "composed capability",
-    )
-    expect(adapter.can).toEqual(expect.any(Function))
+    await expect(firstResponse.text()).resolves.toBe("composed capability")
+    await expect(secondResponse.text()).resolves.toBe("composed capability")
     expect(get).toHaveBeenCalledTimes(2)
   })
 
@@ -259,8 +269,8 @@ describe("phase-aware plugin composition", { tags: ["ai", "feature-runtime-compo
       adapter: {
         listComponents: () => async () => [],
         getSite: () => async () => undefined,
-        updateComponent: () => async () => {
-          events.push("welcome")
+        updateComponent: () => async (component) => {
+          events.push(component.key)
         },
         updateSite: () => async () => {
           events.push("site")
@@ -283,7 +293,7 @@ describe("phase-aware plugin composition", { tags: ["ai", "feature-runtime-compo
       plugins: [firstPlugin, secondPlugin],
     })
 
-    expect(events).toEqual(["function", "first", "second", "welcome", "site"])
+    expect(events).toEqual(["function", "first", "second", "/", "/example", "site"])
   })
 
   it("initialises Site state with component transform versions on bootstrap", async () => {

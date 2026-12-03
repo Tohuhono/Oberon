@@ -250,4 +250,43 @@ test.describe("CMS Shared components", { tag: "@cms" }, () => {
       await expect(page.getByText(navigation, { exact: true })).toHaveCount(1)
     },
   )
+
+  test(
+    "applies Tailwind styles from Shared components and Exposed className props on published Pages",
+    { tag: "@playground" },
+    async ({ cms, page, sharedName, cmsSeededPageKey: pageKey }, testInfo) => {
+      testInfo.setTimeout(60_000)
+      const sharedText = `Shared styled ${sharedName}`
+      const exposedText = `Exposed styled ${sharedName}`
+      const text = cms.getByRole("textbox", { name: "text", exact: true })
+      const className = cms.getByRole("textbox", { name: "className", exact: true })
+
+      await createSharedComponent(cms, sharedName)
+      await insertTextComponent(cms)
+      await text.fill(sharedText)
+      await className.fill("p-1")
+
+      await insertTextComponent(cms)
+      await text.fill(exposedText)
+      await cms.getByRole("switch", { name: "Expose className", exact: true }).click()
+      await cms.getByLabel("Prop label", { exact: true }).fill("Wrapper style")
+      await publishSharedComponent(cms)
+
+      await cms.goto(`/cms/edit${pageKey}`)
+      await insertComponent(cms, sharedName)
+      const canvas = cms.frameLocator("iframe#preview-frame")
+      await canvas.getByText(sharedText, { exact: true }).click()
+      await cms.getByRole("textbox", { name: "Wrapper style", exact: true }).fill("p-2")
+
+      await cms.getByRole("button", { name: "Publish", exact: true }).click()
+      await expect(
+        cms.getByText(`Successfully published ${pageKey}`, { exact: true }),
+      ).toBeVisible()
+
+      const response = await page.goto(pageKey)
+      expect(response?.status()).toBe(200)
+      await expect(page.getByText(sharedText, { exact: true })).toHaveCSS("padding", "4px")
+      await expect(page.getByText(exposedText, { exact: true })).toHaveCSS("padding", "8px")
+    },
+  )
 })

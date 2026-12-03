@@ -14,10 +14,17 @@ commands from the repository root. Do not reconstruct package-level task graphs.
 
 ## Test scope
 
-- Test framework-neutral logic and adapter contracts through public interfaces.
-- Use browser tests for components, auth flows, framework routing, and CMS workflows.
+Choose the boundary that matches the guarantee:
+
+- **Pure unit tests**: framework-neutral logic, pure transforms, schema/type inference, and static
+  dependency boundaries.
+- **Public contract tests**: documented Plugin and Adapter contracts (precedence, middleware order,
+  lazy Handler init, KV/Site persistence, bootstrap reconciliation, error handling) exercised
+  through public interfaces and `@oberoncms/testing` fixtures.
+- **Built-app E2E tests**: user-visible behavior across both built Playgrounds (Next.js and
+  TanStack), including routing, auth flows, permissions, CMS workflows, and published rendering.
 - Do not export private helpers only for testing.
-- Do not mock framework behavior to make it a unit test.
+- Do not mock framework behavior or private call sequences to make an E2E workflow a unit test.
 - Do not test library declarations, trivial re-exports, or type-only code.
 
 Use `@oberoncms/testing` fixtures for adapter and plugin tests:
@@ -44,6 +51,11 @@ Put Playground rendering regressions in the shared CMS suite with `@cms` and `@p
 Test user-visible results across both Playgrounds. Publishing and Page lifecycle regressions belong
 in the existing shared CMS projects. Assert content and HTTP status, not framework cache headers,
 cache hit states, or storage keys.
+
+Preserve the Turbo-managed build and database lifecycle: built-app tests use the database prepared
+by `prebuild`. Do not reset the database, provision a competing database, or rerun Bootstrap inside
+browser fixtures. Use unique test record names and separate browser contexts where needed, and clean
+up only records and contexts owned by the test.
 
 - `@auth`: login setup.
 - `@cms`: authenticated CMS behavior.

@@ -111,7 +111,7 @@ test.describe("CMS Pages Actions", { tag: "@cms" }, () => {
       const htmlHeaders = { Accept: "text/html" }
       await cms.goto(`/cms/edit${cmsSeededPageKey}`)
       await insertTextComponent(cms)
-      await cms.locator('textarea[name="text"]').fill(text)
+      await cms.getByRole("textbox", { name: "text", exact: true }).fill(text)
       await cms.getByRole("button", { name: "Publish", exact: true }).click()
       await expect(
         cms.getByText(`Successfully published ${cmsSeededPageKey}`, { exact: true }),

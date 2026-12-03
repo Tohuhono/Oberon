@@ -26,7 +26,11 @@ function getTestKey(testInfo: TestInfo) {
   return `${fileKey}_${titleKey}_${testInfo.parallelIndex}_${testInfo.repeatEachIndex}_${testInfo.retry}_${testInfo.workerIndex}`
 }
 
-export async function expectCmsPagePersisted(page: Page, key: string) {
+export async function expectCmsPagePersisted(
+  page: Page,
+  key: string,
+  updatedBy = "test@tohuhono.com",
+) {
   const deleteButtons = page.getByRole("button", { name: `Delete ${key}`, exact: true })
 
   await expect
@@ -49,7 +53,7 @@ export async function expectCmsPagePersisted(page: Page, key: string) {
         .getByLabel(`${key} updated by`, { exact: true })
         .allTextContents()
 
-      return updatedByCells.includes("test@tohuhono.com")
+      return updatedByCells.includes(updatedBy)
     })
     .toBe(true)
 }

@@ -1,7 +1,6 @@
 import { describe, expect, fromPartial, it } from "@dev/vitest"
 
 import { initAdapter, mockPlugin, notImplemented as adapterNotImplemented } from "../adapter"
-import { authPlugin } from "../auth"
 import { notImplemented } from "../index"
 import { NotImplementedError, type OberonClientConfig, type OberonPlugin } from "../lib/dtd"
 
@@ -53,26 +52,30 @@ describe("initPlugins key value store", { tags: ["ai", "issue-318"] }, () => {
     )
   })
 
-  it("uses deterministic plugin order when plugins provide auth storage", async () => {
-    const validAuthCapabilityPlugin: OberonPlugin = () => ({
-      name: "valid-better-auth-plugin",
+  it("uses deterministic plugin precedence when competing plugins provide the same capability", async () => {
+    const firstPlugin: OberonPlugin = () => ({
+      name: "first-kv-plugin",
       adapter: {
-        sendVerificationRequest: () => async () => {},
+        getKV: () => async () => "from-first",
       },
     })
 
-    const missingAuthCapabilityPlugin: OberonPlugin = () => ({
-      name: "missing-better-auth-plugin",
-      adapter: {},
+    const secondPlugin: OberonPlugin = () => ({
+      name: "second-kv-plugin",
+      adapter: {
+        getKV: () => async () => "from-second",
+      },
     })
 
-    expect(() =>
-      initTestPlugins([missingAuthCapabilityPlugin, validAuthCapabilityPlugin, authPlugin]),
-    ).not.toThrow()
+    const firstThenSecond = initTestPlugins([firstPlugin, secondPlugin])
+    const secondThenFirst = initTestPlugins([secondPlugin, firstPlugin])
 
-    expect(() =>
-      initTestPlugins([validAuthCapabilityPlugin, missingAuthCapabilityPlugin, authPlugin]),
-    ).not.toThrow()
+    await expect(firstThenSecond.getKV({ namespace: "test", key: "precedence" })).resolves.toBe(
+      "from-second",
+    )
+    await expect(secondThenFirst.getKV({ namespace: "test", key: "precedence" })).resolves.toBe(
+      "from-first",
+    )
   })
 })
 

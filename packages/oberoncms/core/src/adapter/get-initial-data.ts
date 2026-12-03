@@ -16,3 +16,25 @@ export function getInitialData(): Extract<OberonComponentRecord, { type: "page" 
     updatedBy: "system",
   }
 }
+
+export function getExampleData(): Extract<OberonComponentRecord, { type: "page" }> {
+  return {
+    key: "/example",
+    type: "page",
+    data: {
+      content: [
+        {
+          type: "Text",
+          props: {
+            id: "Example-Text-1",
+            text: "This is an example page you can edit or delete.",
+          },
+        },
+      ],
+      root: { props: { title: "OberonCMS - Example" } },
+      zones: {},
+    },
+    updatedAt: new Date(),
+    updatedBy: "system",
+  }
+}
