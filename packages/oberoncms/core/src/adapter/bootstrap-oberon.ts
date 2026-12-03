@@ -1,5 +1,5 @@
 import { type OberonConfig } from "../lib/dtd"
-import { getInitialData } from "./get-initial-data"
+import { getExampleData, getInitialData } from "./get-initial-data"
 import { composeAdapter, getComponentTransformVersions } from "./runtime"
 
 export async function bootstrapOberon(config: OberonConfig) {
@@ -15,6 +15,7 @@ export async function bootstrapOberon(config: OberonConfig) {
   if (!allPages.length) {
     console.log("Initialising welcome page")
     await adapter.updateComponent(getInitialData())
+    await adapter.updateComponent(getExampleData())
   }
 
   const site = await adapter.getSite()

@@ -112,6 +112,7 @@ export function Login({
             name="token"
             render={({ field }) => (
               <FormItem className={cn(sent ? "visible animate-fade-in" : "hidden")}>
+                <FormLabel>{form.formState.errors.token?.message ?? "OTP Token"}</FormLabel>
                 <FormControl>
                   <InputOTP maxLength={6} {...field}>
                     <InputOTPGroup>

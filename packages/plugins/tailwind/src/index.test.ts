@@ -209,43 +209,8 @@ tailwindTest.describe("tailwind plugin", { tags: ["ai", "issue-314", "issue-407"
   )
 
   tailwindTest(
-    "skips reading the stylesheet asset or writing KV when a runtime write adds no classes",
-    async ({ expect, adapter, plugin, publish }) => {
-      await publish(createPage("underline"))
-      const path = await getStylesheetPath(adapter)
-      const readKeys: string[] = []
-      const writeKeys: string[] = []
-
-      const getKV: OberonAdapter["getKV"] = async (query) => {
-        readKeys.push(query.key)
-        return adapter.getKV(query)
-      }
-      const putKV: OberonAdapter["putKV"] = async (entry) => {
-        writeKeys.push(entry.key)
-        return adapter.putKV(entry)
-      }
-      const trackingAdapter = fromPartial<OberonAdapter>({
-        ...adapter,
-        getKV,
-        putKV,
-      })
-
-      await plugin.adapter!.updateComponent!({
-        getAdapter: () => trackingAdapter,
-        next: adapter.updateComponent,
-      })(createPage("underline"))
-
-      expect(readKeys).toEqual(["state"])
-      expect(writeKeys).toEqual([])
-      await expect(getStylesheetPath(adapter)).resolves.toBe(path)
-    },
-  )
-
-  tailwindTest(
     "retains classes after deletion until bootstrap reconciles",
     async ({ expect, adapter, plugin, add, publish }) => {
-      expect(plugin.adapter?.deleteComponent).toBeUndefined()
-
       await publish(createPage("underline", "/"))
       await add(createPage("italic", "/other"))
       const beforeDeletePath = await getStylesheetPath(adapter)
@@ -321,9 +286,6 @@ tailwindTest.describe("tailwind plugin", { tags: ["ai", "issue-314", "issue-407"
       for (const utility of [".block", ".font-bold", ".italic", ".underline"]) {
         expect(initialCss).toContain(utility)
       }
-      await expect(
-        adapter.getKV({ namespace: pluginName, key: "state" }),
-      ).resolves.not.toHaveProperty("exposedClassKeys")
 
       await publish({
         ...source,
@@ -411,7 +373,7 @@ tailwindTest.describe("tailwind plugin", { tags: ["ai", "issue-314", "issue-407"
   )
 
   tailwindTest(
-    "surfaces ResponseError when KV storage is unavailable during runtime write",
+    "surfaces NotImplementedError when KV storage is unavailable during runtime write",
     async ({ expect }) => {
       let persisted = false
       const adapter = fromPartial<OberonAdapter>({

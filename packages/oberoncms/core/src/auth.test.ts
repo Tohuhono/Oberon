@@ -25,7 +25,7 @@ describe("authPlugin bootstrap", { tags: ["ai", "feature-better-auth-migration"]
     vi.unstubAllEnvs()
   })
 
-  it("creates a normalized MASTER_EMAIL admin after earlier bootstrap work", async () => {
+  it("creates a normalized MASTER_EMAIL admin during bootstrap", async () => {
     vi.stubEnv("MASTER_EMAIL", " Rescue@Example.com ")
     const events: string[] = []
     const { addUser, getAllUsers, bootstrap } = createAuthPlugin()

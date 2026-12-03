@@ -12,19 +12,8 @@ async function waitForEditorPreview(cms: Page) {
 async function openMenuWithItem(button: Locator, item: Locator) {
   await expect(button).toBeVisible()
   await expect(button).toBeEnabled()
-
-  for (let attempt = 0; attempt < 3; attempt++) {
-    await button.click()
-
-    try {
-      await expect(item).toBeVisible({ timeout: 2_000 })
-      return
-    } catch (error) {
-      if (attempt === 2) {
-        throw error
-      }
-    }
-  }
+  await button.click()
+  await expect(item).toBeVisible()
 }
 
 async function selectMenuItem(button: Locator, item: Locator) {
@@ -81,7 +70,7 @@ test.describe("CMS Edit Actions", { tag: "@cms" }, () => {
       await insertTextComponent(cms)
       await cms.clock.runFor(250)
       const text = "Page editor history"
-      const content = cms.locator('textarea[name="text"]')
+      const content = cms.getByRole("textbox", { name: "text", exact: true })
       const previewText = cms.frameLocator("iframe#preview-frame").getByText(text, { exact: true })
       await content.fill(text)
       await expect(previewText).toBeVisible()
@@ -123,28 +112,32 @@ test.describe("CMS Edit Actions", { tag: "@cms" }, () => {
   })
 
   test(
-    "publishes changes to the existing homepage without a rebuild",
+    "publishes changes to the prebuilt example page without a rebuild",
     { tag: "@playground" },
     async ({ cms, page, request, testKey, errorCapture }) => {
-      const text = `Published homepage ${testKey}`
+      const text = `Published example ${testKey}`
       const htmlHeaders = { Accept: "text/html" }
-      await page.goto("/")
-      await expect(page.getByRole("heading", { name: "Welcome to OberonCMS" })).toBeVisible()
+      await page.goto("/example")
+      await expect(
+        page.getByText("This is an example page you can edit or delete.", { exact: true }),
+      ).toBeVisible()
       await page.reload()
       await expect(page.getByText(text, { exact: true })).toBeHidden()
 
-      await cms.goto("/cms/edit/")
+      await cms.goto("/cms/edit/example")
       await waitForEditorPreview(cms)
       await insertTextComponent(cms)
-      await cms.locator('textarea[name="text"]').fill(text)
+      await cms.getByRole("textbox", { name: "text", exact: true }).fill(text)
       const preview = cms.frameLocator("iframe#preview-frame")
       await expect(preview.getByText(text, { exact: true })).toBeVisible()
 
       try {
         await cms.getByRole("button", { name: "Publish", exact: true }).click()
-        await expect(cms.getByText("Successfully published /", { exact: true })).toBeVisible()
+        await expect(
+          cms.getByText("Successfully published /example", { exact: true }),
+        ).toBeVisible()
 
-        const published = await request.get("/", { headers: htmlHeaders })
+        const published = await request.get("/example", { headers: htmlHeaders })
         expect(published.status()).toBe(200)
         expect(await published.text()).toContain(text)
         await page.reload()
@@ -152,18 +145,20 @@ test.describe("CMS Edit Actions", { tag: "@cms" }, () => {
 
         await cms.goto("/cms/pages")
         errorCapture.clear()
-        await cms.getByRole("link", { name: "/", exact: true }).click()
+        await cms.getByRole("link", { name: "/example", exact: true }).click()
         await expect(cms.getByText(text, { exact: true })).toBeVisible()
         expect(errorCapture.browserErrors).toEqual([])
       } finally {
-        await cms.goto("/cms/edit/")
+        await cms.goto("/cms/edit/example")
         await expect(preview.getByText(text, { exact: true })).toBeVisible()
         await preview.getByText(text, { exact: true }).click()
         await preview.getByRole("button", { name: "Delete", exact: true }).click()
         await expect(preview.getByText(text, { exact: true })).toBeHidden()
         await cms.getByRole("button", { name: "Publish", exact: true }).click()
-        await expect(cms.getByText("Successfully published /", { exact: true })).toBeVisible()
-        const restored = await request.get("/", { headers: htmlHeaders })
+        await expect(
+          cms.getByText("Successfully published /example", { exact: true }),
+        ).toBeVisible()
+        const restored = await request.get("/example", { headers: htmlHeaders })
         expect(await restored.text()).not.toContain(text)
       }
     },
@@ -181,8 +176,8 @@ test.describe("CMS Edit Actions", { tag: "@cms" }, () => {
       await expect(preview.getByText(firstText, { exact: true })).toHaveCount(0)
       await expect(preview.getByText(secondText, { exact: true })).toHaveCount(0)
       await insertTextComponent(cms)
-      await cms.locator('textarea[name="text"]').fill(firstText)
-      await cms.locator('input[name="className"]').fill("p-1")
+      await cms.getByRole("textbox", { name: "text", exact: true }).fill(firstText)
+      await cms.getByRole("textbox", { name: "className", exact: true }).fill("p-1")
       await cms.getByRole("button", { name: "Publish", exact: true }).click()
       await expect(
         cms.getByText(`Successfully published ${cmsSeededPageKey}`, { exact: true }),
@@ -199,6 +194,7 @@ test.describe("CMS Edit Actions", { tag: "@cms" }, () => {
         if (!href) throw new Error("Published Page has a stylesheet without a URL")
         const response = await request.get(href)
         expect(response.status()).toBe(200)
+        expect(response.headers()["content-type"]).toContain("text/css")
         assets.push({ href, css: await response.text() })
       }
 
@@ -207,7 +203,7 @@ test.describe("CMS Edit Actions", { tag: "@cms" }, () => {
       await expect(preview.getByText(firstText, { exact: true })).toHaveCount(1)
       await expect(preview.getByText(secondText, { exact: true })).toHaveCount(0)
       await preview.getByText(firstText, { exact: true }).click()
-      await cms.locator('textarea[name="text"]').fill(secondText)
+      await cms.getByRole("textbox", { name: "text", exact: true }).fill(secondText)
       await cms.getByRole("button", { name: "Publish", exact: true }).click()
       await expect(
         cms.getByText(`Successfully published ${cmsSeededPageKey}`, { exact: true }),
@@ -237,11 +233,11 @@ test.describe("CMS Edit Actions", { tag: "@cms" }, () => {
       await expect(pageSettingsTab).toHaveAttribute("aria-selected", "true")
 
       const inspectorPanel = cms.getByRole("tabpanel")
-      const textInput = inspectorPanel.locator('textarea[name="text"]')
+      const textInput = inspectorPanel.getByRole("textbox", { name: "text", exact: true })
       await expect(textInput).toBeVisible()
       await textInput.fill("Welcome to OberonCMS")
 
-      const classNameInput = inspectorPanel.locator('input[name="className"]')
+      const classNameInput = inspectorPanel.getByRole("textbox", { name: "className", exact: true })
       await expect(classNameInput).toBeVisible()
       await classNameInput.fill("p-1")
 
@@ -260,7 +256,7 @@ test.describe("CMS Edit Actions", { tag: "@cms" }, () => {
       errorCapture.clear()
       await cms.goto(cmsSeededPageKey)
       await expect(cms).toHaveURL(cmsSeededPageKey)
-      const publishedText = cms.locator(".p-1", { hasText: "Welcome to OberonCMS" }).first()
+      const publishedText = cms.getByText("Welcome to OberonCMS", { exact: true })
       await expect(publishedText).toBeVisible()
       await expect(publishedText).toHaveCSS("padding", "4px")
       expect(errorCapture.browserErrors).toEqual([])
@@ -362,14 +358,28 @@ test.describe("CMS Edit Theme Modes", { tag: "@tdd" }, () => {
     const previewModeMenu = cms.getByRole("menu").filter({
       has: cms.getByRole("menuitem", { name: "Follow", exact: true }),
     })
-    const previewLightItem = previewModeMenu.getByRole("menuitem", {
-      name: "Light",
-      exact: true,
-    })
     const previewDarkItem = previewModeMenu.getByRole("menuitem", {
       name: "Dark",
       exact: true,
     })
+    const editorThemeToggle = cms.getByRole("button", {
+      name: "Toggle theme",
+      exact: true,
+    })
+    const editorThemeMenu = cms.getByRole("menu").filter({
+      has: cms.getByRole("menuitem", { name: "System", exact: true }),
+    })
+    const editorLightItem = editorThemeMenu.getByRole("menuitem", {
+      name: "Light",
+      exact: true,
+    })
+    const editorDarkItem = editorThemeMenu.getByRole("menuitem", {
+      name: "Dark",
+      exact: true,
+    })
+
+    await selectMenuItem(editorThemeToggle, editorLightItem)
+    await expect(frameHtml).not.toHaveClass(/dark/u)
 
     await selectMenuItem(previewModeButton, previewDarkItem)
     await expect(frameHtml).toHaveClass(/dark/u)
@@ -378,8 +388,9 @@ test.describe("CMS Edit Theme Modes", { tag: "@tdd" }, () => {
     await cms.goto(`/cms/edit${cmsSeededPageKey}`)
     await waitForEditorPreview(cms)
 
-    await selectMenuItem(previewModeButton, previewLightItem)
-
     await expect(frameHtml).not.toHaveClass(/dark/u)
+
+    await selectMenuItem(editorThemeToggle, editorDarkItem)
+    await expect(frameHtml).toHaveClass(/dark/u)
   })
 })
