@@ -4,36 +4,61 @@ import type { Config, Data } from "@puckeditor/core"
 import { useState } from "react"
 
 import { useBrowserDraftsReady, useLocalData } from "../hooks/use-local-data"
-import { useOberonActions } from "../hooks/use-oberon"
-import type { OberonComponentRecord, SharedComponentLibrary } from "../lib/dtd"
+import { useOberonActions, useOberonNavigation } from "../hooks/use-oberon"
+import type { OberonEditorComponent, OberonRevisionMeta, SharedComponentLibrary } from "../lib/dtd"
 import { Header } from "./editor/header"
 import { EditorWorkspace } from "./editor/workspace"
 import { SharedExposurePanel } from "./shared-exposure-panel"
 import { SharedInstancePanel } from "./shared-instance-panel"
 
 export function Editor(props: {
-  component: OberonComponentRecord
+  component: OberonEditorComponent
+  revisions: OberonRevisionMeta[]
   config: Config
   sharedComponents: SharedComponentLibrary
   returnTo: string | null
 }) {
-  return useBrowserDraftsReady() ? <ComponentEditor key={props.component.key} {...props} /> : null
+  return useBrowserDraftsReady() ? (
+    <ComponentEditor key={`${props.component.key}:${props.component.revisionId}`} {...props} />
+  ) : null
 }
 
 function ComponentEditor({
   component,
+  revisions,
   config,
   sharedComponents,
   returnTo,
 }: Parameters<typeof Editor>[0]) {
-  const { publishComponent } = useOberonActions()
+  const { publishComponent, saveRevision, unpublishComponent, restoreRevision } = useOberonActions()
+  const { refresh } = useOberonNavigation()
   const [localData, setLocalData] = useLocalData(component.key, config)
   const [editorData] = useState(() => localData ?? component.data)
 
-  const onPublish = async (nextData: Data) => {
-    await publishComponent({ key: component.key, type: component.type, data: nextData })
+  const onSave = async (nextData: Data) => {
+    await saveRevision({ componentKey: component.key, data: nextData })
     setLocalData(null)
+    refresh()
   }
+
+  const onPublish = async (nextData: Data) => {
+    await publishComponent({ key: component.key, data: nextData })
+    setLocalData(null)
+    refresh()
+  }
+
+  const onUnpublish = async () => {
+    await unpublishComponent({ key: component.key })
+    refresh()
+  }
+
+  const onRestore = async (revisionId: string) => {
+    await restoreRevision({ componentKey: component.key, revisionId })
+    setLocalData(null)
+    refresh()
+  }
+
+  const routePath = component.path ?? component.key
 
   return (
     <EditorWorkspace
@@ -45,16 +70,23 @@ function ComponentEditor({
       header={
         <Header
           componentKey={component.key}
+          routePath={routePath}
           type={component.type}
+          latestRevisionId={component.latestRevisionId}
+          publishedRevisionId={component.publishedRevisionId}
+          revisions={revisions}
           returnTo={returnTo}
+          onSave={onSave}
           onPublish={onPublish}
+          onUnpublish={onUnpublish}
+          onRestore={onRestore}
         />
       }
       fieldsFooter={
         component.type === "shared" ? (
           <SharedExposurePanel />
         ) : (
-          <SharedInstancePanel path={component.key} library={sharedComponents} />
+          <SharedInstancePanel path={routePath} library={sharedComponents} />
         )
       }
     />

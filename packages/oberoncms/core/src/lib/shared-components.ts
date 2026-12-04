@@ -44,18 +44,43 @@ export function isExposedPropKey(key: unknown, prop: string) {
 }
 
 export async function listSharedComponents(
-  adapter: Pick<OberonAdapter, "listComponents" | "getComponent">,
+  adapter: Pick<OberonAdapter, "listComponents" | "getComponent" | "getRevision">,
 ): Promise<OberonSharedComponentRecord[]> {
   const components = await adapter.listComponents("shared")
-  const records = await Promise.all(components.map(({ key }) => adapter.getComponent({ key })))
-  return records.filter((component) => component?.type === "shared")
+  const records = await Promise.all(
+    components.map(async ({ key }) => {
+      const component = await adapter.getComponent({ key })
+      if (component?.type !== "shared") return null
+      const data =
+        component.publishedRevisionId === component.latestRevisionId && component.publishedData
+          ? component.publishedData
+          : (
+              await adapter.getRevision({
+                componentKey: component.key,
+                revisionId: component.latestRevisionId,
+              })
+            )?.data
+      if (!data) return null
+      return { ...component, type: "shared" as const, data }
+    }),
+  )
+  return records.filter((component): component is OberonSharedComponentRecord => component !== null)
 }
 
 export async function getSharedComponentLibrary(
-  adapter: Pick<OberonAdapter, "listComponents" | "getComponent">,
+  adapter: Pick<OberonAdapter, "listComponents" | "getPublishedComponent">,
 ): Promise<SharedComponentLibrary> {
-  const records = await listSharedComponents(adapter)
-  return Object.fromEntries(records.map(({ key, data }) => [key, data]))
+  const components = await adapter.listComponents("shared")
+  const published = await Promise.all(
+    components
+      .filter(({ publishedRevisionId }) => publishedRevisionId !== null)
+      .map(({ key }) => adapter.getPublishedComponent({ key })),
+  )
+  return Object.fromEntries(
+    published
+      .filter((component) => component !== null)
+      .map(({ key, publishedData }) => [key, publishedData]),
+  )
 }
 
 export function getExposureField(node: ComponentData, prop: string, config: Config) {

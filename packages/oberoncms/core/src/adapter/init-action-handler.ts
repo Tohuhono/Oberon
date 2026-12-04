@@ -5,6 +5,7 @@ import {
   type OberonResponse,
   type OberonServerActions,
 } from "../lib/dtd"
+import { createRevisionId } from "../lib/utils"
 
 export async function transport<T>(
   action: () => Promise<T>,
@@ -41,19 +42,39 @@ export function createActionHandler(adapter: OberonAdapter): OberonServerActions
   return {
     resolvePath: async ({ key }) => {
       await adapter.will({ action: "pages", permission: "read" })
-      const component = await adapter.getComponent({ key })
+      const page = await adapter.getPageByPath({ path: key })
+      if (!page) return adapter.notFound()
 
+      const component = await adapter.getPublishedComponent({ key: page.componentKey })
       if (component?.type !== "page") return adapter.notFound()
 
-      return { key, data: component.data }
+      return { key: page.path, data: component.publishedData }
     },
     addComponent: (component) =>
       transport(async () => {
         const user = await adapter.whoWill({ action: "pages", permission: "write" })
-        await adapter.addComponent({
-          ...component,
-          data: component.data ?? INITIAL_DATA,
-          updatedBy: user.email,
+        const now = new Date()
+        const revisionId = createRevisionId()
+        if (component.type === "page") {
+          return adapter.createComponent({
+            key: component.key ?? crypto.randomUUID(),
+            type: "page",
+            path: component.path,
+            revisionId,
+            data: component.data ?? INITIAL_DATA,
+            publish: false,
+            createdAt: now,
+            createdBy: user.email,
+          })
+        }
+        return adapter.createComponent({
+          key: component.key,
+          type: "shared",
+          revisionId,
+          data: component.data,
+          publish: false,
+          createdAt: now,
+          createdBy: user.email,
         })
       }),
     addImage: (data) =>
@@ -124,22 +145,175 @@ export function createActionHandler(adapter: OberonAdapter): OberonServerActions
         await adapter.will({ action: "pages", permission: "read" })
         return adapter.getComponent(data)
       }),
+    getRevision: (data) =>
+      transport(async () => {
+        await adapter.will({ action: "pages", permission: "write" })
+        return adapter.getRevision(data)
+      }),
+    listRevisions: (data) =>
+      transport(async () => {
+        await adapter.will({ action: "pages", permission: "write" })
+        return adapter.listRevisions(data)
+      }),
+    saveRevision: (data) =>
+      transport(
+        async () => {
+          const user = await adapter.whoWill({ action: "pages", permission: "write" })
+          return adapter.saveRevision({
+            componentKey: data.componentKey,
+            revisionId: createRevisionId(),
+            data: data.data,
+            createdAt: new Date(),
+            createdBy: user.email,
+          })
+        },
+        { successMessage: "Saved revision" },
+      ),
+    restoreRevision: ({ componentKey, revisionId }) =>
+      transport(
+        async () => {
+          const user = await adapter.whoWill({ action: "pages", permission: "write" })
+          const historical = await adapter.getRevision({ componentKey, revisionId })
+          if (!historical) {
+            throw new ResponseError(`Revision not found: ${revisionId}`)
+          }
+          return adapter.saveRevision({
+            componentKey,
+            revisionId: createRevisionId(),
+            data: historical.data,
+            createdAt: new Date(),
+            createdBy: user.email,
+          })
+        },
+        { successMessage: "Restored revision as new draft" },
+      ),
+    renamePage: (data) =>
+      transport(
+        async () => {
+          await adapter.will({ action: "pages", permission: "write" })
+          return adapter.renamePage(data)
+        },
+        { successMessage: ({ path }) => `Renamed page to ${path}` },
+      ),
     migrateData: () =>
       transport(async () => {
         const user = await adapter.whoWill({ action: "site", permission: "write" })
         return adapter.migrateData(user)
       }),
-    publishComponent: (component) =>
+    publishComponent: ({ key, revisionId, data }) =>
       transport(
         async () => {
           const user = await adapter.whoWill({ action: "pages", permission: "write" })
-          await adapter.updateComponent({
-            ...component,
+          const now = new Date()
+          let targetRevisionId = revisionId
+
+          if (data) {
+            const saved = await adapter.saveRevision({
+              componentKey: key,
+              revisionId: createRevisionId(),
+              data,
+              createdAt: now,
+              createdBy: user.email,
+            })
+            targetRevisionId = saved.revisionId
+          } else if (!targetRevisionId) {
+            const existing = await adapter.getComponent({ key })
+            if (!existing) {
+              throw new ResponseError(`Component not found: ${key}`)
+            }
+            targetRevisionId = existing.latestRevisionId
+          }
+
+          await adapter.publishComponent({
+            key,
+            revisionId: targetRevisionId,
+            publishedAt: now,
+            publishedBy: user.email,
+          })
+
+          const pages = await adapter.listPages()
+          const page = pages.find((p) => p.componentKey === key)
+
+          return { key: page?.path ?? key, revisionId: targetRevisionId }
+        },
+        { successMessage: ({ key: publishedKey }) => `Successfully published ${publishedKey}` },
+      ),
+    unpublishComponent: ({ key }) =>
+      transport(
+        async () => {
+          const user = await adapter.whoWill({ action: "pages", permission: "write" })
+          await adapter.unpublishComponent({
+            key,
+            updatedAt: new Date(),
             updatedBy: user.email,
           })
-          return { key: component.key }
         },
-        { successMessage: ({ key }) => `Successfully published ${key}` },
+        { successMessage: "Unpublished component" },
+      ),
+    createRelease: ({ title }) =>
+      transport(
+        async () => {
+          const user = await adapter.whoWill({ action: "pages", permission: "write" })
+          const now = new Date()
+          return adapter.createRelease({
+            id: createRevisionId(),
+            title,
+            status: "open",
+            previewSecret: null,
+            entries: {},
+            createdAt: now,
+            createdBy: user.email,
+            updatedAt: now,
+            updatedBy: user.email,
+            publishedAt: null,
+            publishedBy: null,
+          })
+        },
+        { successMessage: ({ title: releaseTitle }) => `Created release ${releaseTitle}` },
+      ),
+    getRelease: (data) =>
+      transport(async () => {
+        await adapter.will({ action: "pages", permission: "write" })
+        return adapter.getRelease(data)
+      }),
+    listReleases: () =>
+      transport(async () => {
+        await adapter.will({ action: "pages", permission: "write" })
+        return adapter.listReleases()
+      }),
+    updateRelease: ({ id, title, entries }) =>
+      transport(
+        async () => {
+          const user = await adapter.whoWill({ action: "pages", permission: "write" })
+          return adapter.updateRelease({
+            id,
+            title,
+            entries,
+            updatedAt: new Date(),
+            updatedBy: user.email,
+          })
+        },
+        { successMessage: "Updated release" },
+      ),
+    deleteRelease: (data) =>
+      transport(
+        async () => {
+          await adapter.will({ action: "pages", permission: "write" })
+          await adapter.deleteRelease(data)
+        },
+        { successMessage: "Deleted release" },
+      ),
+    publishRelease: ({ id }) =>
+      transport(
+        async () => {
+          const user = await adapter.whoWill({ action: "pages", permission: "write" })
+          return adapter.publishRelease({
+            id,
+            publishedAt: new Date(),
+            publishedBy: user.email,
+          })
+        },
+        { successMessage: ({ release }) => `Successfully published release ${release.title}` },
       ),
     signIn: (data) => transport(() => adapter.signIn(data)),
     signOut: () => transport(() => adapter.signOut()),

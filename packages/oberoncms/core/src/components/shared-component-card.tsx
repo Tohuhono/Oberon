@@ -34,16 +34,31 @@ export function SharedComponentCard({
   canWrite: boolean
   nestedInCount: number
 }) {
+  const { unpublishComponent } = useOberonActions()
+  const { refresh } = useOberonNavigation()
+  const [isUnpublishing, startUnpublish] = useTransition()
   const labels = getSharedComponentExposures(sharedComponent.data).map(({ label }) => label)
   const componentTypes = [...new Set(sharedComponent.data.content.map(({ type }) => type))]
   const componentUrl = canWrite
     ? sharedComponentEditorUrl(sharedComponent.key)
     : `/cms/preview${sharedComponent.key}`
+  const isPublished = sharedComponent.publishedRevisionId !== null
+  const hasUnpublishedChanges =
+    isPublished && sharedComponent.publishedRevisionId !== sharedComponent.latestRevisionId
 
   return (
     <article className="rounded-lg border bg-card p-4 text-card-foreground">
       <div className="flex items-center justify-between gap-2">
-        <LayersIcon aria-hidden="true" className="text-primary" />
+        <div className="flex items-center gap-2">
+          <LayersIcon aria-hidden="true" className="text-primary" />
+          <span className="rounded-full border px-2 py-0.5 text-xs">
+            {isPublished
+              ? hasUnpublishedChanges
+                ? "Published (edited)"
+                : "Published"
+              : "Unpublished"}
+          </span>
+        </div>
         <span className="rounded-full border border-primary/20 bg-primary/5 px-2 py-1 text-xs">
           {labels.length
             ? `${labels.length} Exposed prop${labels.length === 1 ? "" : "s"}`
@@ -76,6 +91,21 @@ export function SharedComponentCard({
         </p>
       )}
       <div className="mt-4 flex justify-end gap-2">
+        {canWrite && isPublished && (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={isUnpublishing}
+            onClick={() => {
+              startUnpublish(async () => {
+                await unpublishComponent({ key: sharedComponent.key })
+                refresh()
+              })
+            }}
+          >
+            Unpublish
+          </Button>
+        )}
         {canWrite && <DeleteSharedComponent componentKey={sharedComponent.key} />}
         <Link className={buttonVariants({ size: "sm" })} href={componentUrl}>
           {canWrite ? "Edit source" : "Preview source"}
