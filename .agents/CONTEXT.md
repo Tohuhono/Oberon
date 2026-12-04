@@ -35,9 +35,11 @@ names, not planned implementation.
 
 | Term                          | Definition                                                                                                       | Aliases to avoid                                          |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
-| **Component**                 | A globally keyed record of authored Puck data and its publication metadata.                                      | fragment, document, entry                                 |
+| **Component**                 | An immutable-keyed record of authored Puck data and its publication state.                                       | fragment, document, entry                                 |
 | **Component type**            | A Component's classification, such as `page` or `shared`.                                                        | collection                                                |
-| **Page**                      | A Component of type `page` whose slash-prefixed key is its public path.                                          | document, route, entry                                    |
+| **Revision**                  | An immutable saved snapshot of a Component's authored Puck data.                                                 | draft, version, snapshot                                  |
+| **Release**                   | A publishable batch of Component changes that can be previewed together and published atomically.                | changeset, bundle, publication                            |
+| **Page**                      | A Component of type `page` mapped from a slash-prefixed public path.                                             | document, route, entry                                    |
 | **Puck component**            | A configured component used within an authored Puck tree.                                                        | block, widget                                             |
 | **Shared component**          | A named Component authored for reuse inside Pages or other Shared components.                                    | Named composition, shell, partial Page, Shared definition |
 | **Shared component instance** | A reference to a Shared component in a component tree, with its own prop values.                                 | Composition instance                                      |
@@ -78,9 +80,9 @@ names, not planned implementation.
 - The Auth Plugin owns authentication behavior. The Framework integration supplies host plumbing.
 - Server routing decisions and Client route effects are different capabilities.
 - Site state is persisted CMS data. It is not part of the Oberon config.
-- A Component key identifies one record across all Component types.
+- A Component key is immutable and identifies one record across all Component types.
 - A Component type classifies the record. The key alone identifies it.
-- A Page key is its public path.
+- A Page's public path maps to its Component key and can change independently of Component history.
 - An unexposed prop belongs to the Shared component. An Exposed prop value belongs to the Shared
   component instance.
 - Instance-owned content belongs to one Shared component instance.
