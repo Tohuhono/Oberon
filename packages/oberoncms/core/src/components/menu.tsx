@@ -23,21 +23,21 @@ export const Menu = ({
   return (
     <div
       className="
-        grid w-full grid-cols-3 items-center bg-sidebar-background p-2
+        flex w-full items-center justify-between gap-2 bg-sidebar-background p-2
         text-sidebar-foreground
       "
     >
-      <div className="flex justify-start gap-1">{children}</div>
-      <div className="flex justify-center">
+      <div className="flex shrink-0 items-center justify-start gap-1">{children}</div>
+      <div className="min-w-0 flex-1 truncate text-center">
         {path ? (
-          <a href={path} target="_blank" rel="noreferrer">
+          <a href={path} target="_blank" rel="noreferrer" className="truncate">
             {title || path}
           </a>
         ) : (
           title
         )}
       </div>
-      <div className="flex justify-end gap-1">
+      <div className="flex shrink-0 items-center justify-end gap-1">
         <Link className={buttonVariants({ variant: "outline", size: "sm" })} href="/cms/site">
           Site
         </Link>
@@ -47,6 +47,11 @@ export const Menu = ({
         {showLibrary && (
           <Link className={buttonVariants({ variant: "outline", size: "sm" })} href="/cms/library">
             Shared
+          </Link>
+        )}
+        {showLibrary && (
+          <Link className={buttonVariants({ variant: "outline", size: "sm" })} href="/cms/releases">
+            Releases
           </Link>
         )}
         {showImages && (

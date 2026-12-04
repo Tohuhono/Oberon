@@ -1,9 +1,10 @@
-import type { OberonComponentRecord } from "../lib/dtd"
+import type { PageData } from "../lib/dtd"
 
-export function getInitialData(): Extract<OberonComponentRecord, { type: "page" }> {
+export function getInitialData() {
   return {
-    key: "/",
-    type: "page",
+    key: "page-home",
+    path: "/",
+    type: "page" as const,
     data: {
       content: [
         { type: "Welcome", props: { id: "Welcome-1" } },
@@ -11,16 +12,17 @@ export function getInitialData(): Extract<OberonComponentRecord, { type: "page" 
       ],
       root: { props: { title: "OberonCMS - Welcome" } },
       zones: {},
-    },
+    } satisfies PageData,
     updatedAt: new Date(),
     updatedBy: "system",
   }
 }
 
-export function getExampleData(): Extract<OberonComponentRecord, { type: "page" }> {
+export function getExampleData() {
   return {
-    key: "/example",
-    type: "page",
+    key: "page-example",
+    path: "/example",
+    type: "page" as const,
     data: {
       content: [
         {
@@ -33,7 +35,7 @@ export function getExampleData(): Extract<OberonComponentRecord, { type: "page" 
       ],
       root: { props: { title: "OberonCMS - Example" } },
       zones: {},
-    },
+    } satisfies PageData,
     updatedAt: new Date(),
     updatedBy: "system",
   }

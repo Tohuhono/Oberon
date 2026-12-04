@@ -8,7 +8,6 @@ import {
   type MigrationResult,
   type OberonAdapter,
   type OberonClientConfig,
-  type OberonComponentRecord,
   type OberonConfig,
   type OberonHandler,
   type OberonPermissions,
@@ -23,7 +22,7 @@ import {
   ResponseError,
 } from "../lib/dtd"
 import { getSharedComponentLibrary } from "../lib/shared-components"
-import { notImplemented } from "../lib/utils"
+import { createRevisionId, notImplemented } from "../lib/utils"
 import { Render as BaseRender } from "../render"
 
 type PropTransform = Parameters<typeof transformProps>[1]
@@ -71,22 +70,36 @@ const baseAdapter: OberonPluginAdapter = {
   notFound: notImplemented("notFound"),
   getRequestHeaders: notImplemented("getRequestHeaders"),
   sendVerificationRequest: notImplemented("sendVerificationRequest"),
+  getPageByPath: notImplemented("getPageByPath"),
+  listPages: notImplemented("listPages"),
+  renamePage: notImplemented("renamePage"),
+  createComponent: notImplemented("createComponent"),
+  getComponent: notImplemented("getComponent"),
+  getPublishedComponent: notImplemented("getPublishedComponent"),
+  listComponents: notImplemented("listComponents"),
+  saveRevision: notImplemented("saveRevision"),
+  publishComponent: notImplemented("publishComponent"),
+  unpublishComponent: notImplemented("unpublishComponent"),
+  deleteComponent: notImplemented("deleteComponent"),
+  getRevision: notImplemented("getRevision"),
+  listRevisions: notImplemented("listRevisions"),
+  createRelease: notImplemented("createRelease"),
+  getRelease: notImplemented("getRelease"),
+  listReleases: notImplemented("listReleases"),
+  updateRelease: notImplemented("updateRelease"),
+  deleteRelease: notImplemented("deleteRelease"),
+  publishRelease: notImplemented("publishRelease"),
   addImage: notImplemented("addImage"),
-  addComponent: notImplemented("addComponent"),
   addUser: notImplemented("addUser"),
   changeRole: notImplemented("changeRole"),
   deleteImage: notImplemented("deleteImage"),
-  deleteComponent: notImplemented("deleteComponent"),
   deleteKV: notImplemented("deleteKV"),
   deleteUser: notImplemented("deleteUser"),
   getAllImages: notImplemented("getAllImages"),
-  listComponents: notImplemented("listComponents"),
   getAllUsers: notImplemented("getAllUsers"),
-  getComponent: notImplemented("getComponent"),
   getKV: notImplemented("getKV"),
   getSite: notImplemented("getSite"),
   putKV: notImplemented("putKV"),
-  updateComponent: notImplemented("updateComponent"),
   updateSite: notImplemented("updateSite"),
 }
 
@@ -165,11 +178,13 @@ function getTransforms(
 async function applyTransform(
   key: string,
   transforms: PropTransform,
-  getComponent: (key: string) => Promise<OberonComponentRecord | null>,
-  updateComponent: OberonAdapter["updateComponent"],
+  adapter: Pick<
+    OberonPluginAdapter,
+    "getComponent" | "getRevision" | "saveRevision" | "publishComponent"
+  >,
 ): Promise<TransformResult> {
   try {
-    const component = await getComponent(key)
+    const component = await adapter.getComponent({ key })
 
     if (!component) {
       return {
@@ -179,11 +194,44 @@ async function applyTransform(
       }
     }
 
-    await updateComponent({
-      ...component,
-      data: transformProps(component.data, transforms),
-      updatedBy: "migration",
-    })
+    const hasSeparateLatest =
+      !component.publishedRevisionId || component.latestRevisionId !== component.publishedRevisionId
+
+    const latestRevision = hasSeparateLatest
+      ? await adapter.getRevision({
+          componentKey: component.key,
+          revisionId: component.latestRevisionId,
+        })
+      : null
+
+    if (component.publishedRevisionId && component.publishedData) {
+      const migratedPublishedData = transformProps(component.publishedData, transforms)
+      const now = new Date()
+      const publishedRevision = await adapter.saveRevision({
+        componentKey: component.key,
+        revisionId: createRevisionId(),
+        data: migratedPublishedData,
+        createdAt: now,
+        createdBy: "migration",
+      })
+      await adapter.publishComponent({
+        key: component.key,
+        revisionId: publishedRevision.revisionId,
+        publishedAt: now,
+        publishedBy: "migration",
+      })
+    }
+
+    if (latestRevision) {
+      const migratedLatestData = transformProps(latestRevision.data, transforms)
+      await adapter.saveRevision({
+        componentKey: component.key,
+        revisionId: createRevisionId(),
+        data: migratedLatestData,
+        createdAt: new Date(),
+        createdBy: "migration",
+      })
+    }
 
     return {
       type: "transform",
@@ -286,10 +334,21 @@ export function composeAdapter(
   }
 
   const getAllPaths = async () => {
-    const result = await pluginAdapter.listComponents("page")
-    return result.map((row) => ({
-      path: row.key.split("/").slice(1),
-    }))
+    const [allPages, pageComponents] = await Promise.all([
+      pluginAdapter.listPages(),
+      pluginAdapter.listComponents("page"),
+    ])
+    const publishedKeys = new Set(
+      pageComponents
+        .filter((component) => component.publishedRevisionId !== null)
+        .map((component) => component.key),
+    )
+    return allPages
+      .filter((page) => publishedKeys.has(page.componentKey))
+      .sort((a, b) => a.path.localeCompare(b.path))
+      .map((row) => ({
+        path: row.path.split("/").slice(1),
+      }))
   }
 
   const getAllUsers = async () => {
@@ -301,12 +360,6 @@ export function composeAdapter(
     const allImages = await pluginAdapter.getAllImages()
     return allImages || []
   }
-
-  const addComponent: OberonAdapter["addComponent"] = (component) =>
-    pluginAdapter.addComponent({ ...component, updatedAt: new Date() })
-
-  const updateComponent: OberonAdapter["updateComponent"] = (component) =>
-    pluginAdapter.updateComponent({ ...component, updatedAt: new Date() })
 
   const getConfig = async () => {
     const site = await pluginAdapter.getSite()
@@ -339,13 +392,7 @@ export function composeAdapter(
       const components = await listComponents()
       const results = mapConcurrent(
         components,
-        ({ key }) =>
-          applyTransform(
-            key,
-            transforms,
-            (componentKey) => pluginAdapter.getComponent({ key: componentKey }),
-            updateComponent,
-          ),
+        ({ key }) => applyTransform(key, transforms, pluginAdapter),
         MAX_MIGRATION_CONCURRENCY,
       )
 
@@ -367,7 +414,6 @@ export function composeAdapter(
 
   const finalAdapter: OberonAdapter = {
     ...pluginAdapter,
-    addComponent,
     can,
     getAllImages,
     listComponents,
@@ -376,7 +422,6 @@ export function composeAdapter(
     getConfig,
     handleRequest,
     migrateData,
-    updateComponent,
     will,
     whoWill,
   }

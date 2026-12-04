@@ -3,9 +3,9 @@ import { createHash } from "crypto"
 
 import {
   isExposedPropKey,
-  type OberonComponentRecord,
   type OberonPlugin,
   type OberonPluginAdapter,
+  type PageData,
   ResponseError,
 } from "@oberoncms/core"
 import { walkStep } from "walkjs"
@@ -21,7 +21,7 @@ const tailwindStateSchema = z.object({
 
 const classDelimiter = /\s+/u
 
-function collectTailwindClasses(data: OberonComponentRecord["data"], classes = new Set<string>()) {
+function collectTailwindClasses(data: PageData, classes = new Set<string>()) {
   for (const node of walkStep(data)) {
     if (
       typeof node.val !== "string" ||
@@ -38,7 +38,7 @@ function collectTailwindClasses(data: OberonComponentRecord["data"], classes = n
   return classes
 }
 
-export function extractTailwindClasses(data: OberonComponentRecord["data"]) {
+export function extractTailwindClasses(data: PageData) {
   return [...collectTailwindClasses(data)].sort()
 }
 
@@ -64,12 +64,13 @@ async function getAsset(
 }
 
 async function getAllPublishedClasses(
-  adapter: Pick<OberonPluginAdapter, "listComponents" | "getComponent">,
+  adapter: Pick<OberonPluginAdapter, "listComponents" | "getPublishedComponent">,
 ) {
   const classes = new Set<string>()
-  for (const { key } of await adapter.listComponents()) {
-    const component = await adapter.getComponent({ key })
-    if (component) collectTailwindClasses(component.data, classes)
+  for (const { key, publishedRevisionId } of await adapter.listComponents()) {
+    if (!publishedRevisionId) continue
+    const component = await adapter.getPublishedComponent({ key })
+    if (component) collectTailwindClasses(component.publishedData, classes)
   }
 
   return [...classes].sort()
@@ -125,7 +126,10 @@ async function updateStyleState(
 }
 
 async function syncStyles(
-  adapter: Pick<OberonPluginAdapter, "listComponents" | "getKV" | "getComponent" | "putKV">,
+  adapter: Pick<
+    OberonPluginAdapter,
+    "listComponents" | "getKV" | "getPublishedComponent" | "putKV"
+  >,
 ) {
   const classes = await getAllPublishedClasses(adapter)
   const state = await getState(adapter)
@@ -139,11 +143,13 @@ async function syncStyles(
 
 async function mergeComponentStyles(
   adapter: Pick<OberonPluginAdapter, "getKV" | "putKV">,
-  component: OberonComponentRecord,
+  dataList: PageData[],
 ) {
   const state = await getState(adapter)
-  const componentClasses = collectTailwindClasses(component.data)
-  const mergedClasses = new Set([...state.classes, ...componentClasses])
+  const mergedClasses = new Set(state.classes)
+  for (const data of dataList) {
+    collectTailwindClasses(data, mergedClasses)
+  }
 
   await updateStyleState(adapter, state, {
     classes: mergedClasses.size > state.classes.length ? [...mergedClasses].sort() : state.classes,
@@ -165,10 +171,11 @@ function toResponseError(error: unknown, fallbackMessage: string) {
 
 async function refreshStyles(
   getAdapter: () => Pick<OberonPluginAdapter, "getKV" | "putKV">,
-  component: OberonComponentRecord,
+  dataList: PageData[],
 ) {
+  if (!dataList.length) return
   try {
-    await mergeComponentStyles(getAdapter(), component)
+    await mergeComponentStyles(getAdapter(), dataList)
   } catch (error) {
     throw toResponseError(error, "Failed to update Tailwind styles")
   }
@@ -223,17 +230,31 @@ export const plugin: OberonPlugin = ({ getAdapter: getBootstrapAdapter }) => ({
     }
   },
   adapter: {
-    addComponent:
+    createComponent:
       ({ getAdapter, next }) =>
-      async (component) => {
-        await next(component)
-        await refreshStyles(getAdapter, component)
+      async (input) => {
+        const created = await next(input)
+        if (created.publishedData) {
+          await refreshStyles(getAdapter, [created.publishedData])
+        }
+        return created
       },
-    updateComponent:
+    publishComponent:
       ({ getAdapter, next }) =>
-      async (component) => {
-        await next(component)
-        await refreshStyles(getAdapter, component)
+      async (input) => {
+        const published = await next(input)
+        await refreshStyles(getAdapter, [published.publishedData])
+        return published
+      },
+    publishRelease:
+      ({ getAdapter, next }) =>
+      async (input) => {
+        const result = await next(input)
+        await refreshStyles(
+          getAdapter,
+          result.publishedComponents.map(({ data }) => data),
+        )
+        return result
       },
   },
 })

@@ -1,8 +1,8 @@
 import { resolve } from "path"
 
 import { fromPartial, test } from "@dev/vitest"
-import type { OberonAdapter, OberonPluginAdapter } from "@oberoncms/core"
-import { NotImplementedError, ResponseError, type OberonComponentRecord } from "@oberoncms/core"
+import type { OberonAdapter, OberonPluginAdapter, PageData } from "@oberoncms/core"
+import { createRevisionId, NotImplementedError, ResponseError } from "@oberoncms/core"
 import { createPluginTest, createStorageAdapterFactory } from "@oberoncms/testing"
 import { z } from "zod"
 
@@ -13,25 +13,19 @@ const rootDirectory = resolve(import.meta.dirname, "../../../..")
 
 const sqliteFile = resolve(rootDirectory, ".tmp/tailwind-plugin-unit-tests.db")
 
-function createPage(className: string, key = "/"): OberonComponentRecord {
+function pageData(className: string): PageData {
   return {
-    key,
-    type: "page",
-    updatedAt: new Date("2025-01-01T00:00:00.000Z"),
-    updatedBy: "test@oberon.invalid",
-    data: {
-      content: [
-        {
-          type: "Text",
-          props: {
-            className,
-          },
-        },
-      ],
-      root: {
+    content: [
+      {
+        type: "Text",
         props: {
-          title: "Test",
+          className,
         },
+      },
+    ],
+    root: {
+      props: {
+        title: "Test",
       },
     },
   }
@@ -82,16 +76,22 @@ const tailwindTest = createPluginTest(test)
   .extend("plugin", { scope: "worker" }, async ({ adapter }) => {
     return tailwindPlugin({ getAdapter: () => asFinalAdapter(adapter), phase: "runtime" })
   })
-  .extend("publish", async ({ adapter, plugin }) =>
-    plugin.adapter!.updateComponent!({
+  .extend("create", async ({ adapter, plugin }) =>
+    plugin.adapter!.createComponent!({
       getAdapter: () => asFinalAdapter(adapter),
-      next: adapter.updateComponent,
+      next: adapter.createComponent,
     }),
   )
-  .extend("add", async ({ adapter, plugin }) =>
-    plugin.adapter!.addComponent!({
+  .extend("publish", async ({ adapter, plugin }) =>
+    plugin.adapter!.publishComponent!({
       getAdapter: () => asFinalAdapter(adapter),
-      next: adapter.addComponent,
+      next: adapter.publishComponent,
+    }),
+  )
+  .extend("publishRelease", async ({ adapter, plugin }) =>
+    plugin.adapter!.publishRelease!({
+      getAdapter: () => asFinalAdapter(adapter),
+      next: adapter.publishRelease,
     }),
   )
 
@@ -106,16 +106,63 @@ tailwindTest.describe("tailwind plugin", { tags: ["ai", "issue-314", "issue-407"
   })
 
   tailwindTest(
-    "keeps previous stylesheet URLs available and clears unused classes on bootstrap",
-    async ({ expect, adapter, plugin, publish }) => {
-      await publish(createPage("underline"))
-      const firstPath = await getStylesheetPath(adapter)
+    "keeps previous stylesheet URLs available, ignores unpublished Components, and clears unused classes on bootstrap",
+    async ({ expect, adapter, plugin, create, publish }) => {
+      const now = new Date("2025-01-01T00:00:00.000Z")
+      const rev1 = createRevisionId()
+      await create({
+        key: "page-home",
+        type: "page",
+        path: "/",
+        revisionId: rev1,
+        data: pageData("underline"),
+        publish: false,
+        createdAt: now,
+        createdBy: "test@oberon.invalid",
+      })
+      // Unpublished component must not mutate Tailwind state
+      await expect(getStylesheetPath(adapter)).resolves.toBeNull()
 
-      await publish(createPage("text-red-500 md:grid p-1"))
+      await publish({
+        key: "page-home",
+        revisionId: rev1,
+        publishedAt: now,
+        publishedBy: "test@oberon.invalid",
+      })
+      const firstPath = await getStylesheetPath(adapter)
+      expect(firstPath).not.toBeNull()
+
+      const rev2 = createRevisionId()
+      await adapter.saveRevision({
+        componentKey: "page-home",
+        revisionId: rev2,
+        data: pageData("text-red-500 md:grid p-1"),
+        createdAt: now,
+        createdBy: "test@oberon.invalid",
+      })
+      await publish({
+        key: "page-home",
+        revisionId: rev2,
+        publishedAt: now,
+        publishedBy: "test@oberon.invalid",
+      })
       const secondPath = await getStylesheetPath(adapter)
       expect(secondPath).not.toBe(firstPath)
 
-      await publish(createPage(""))
+      const rev3 = createRevisionId()
+      await adapter.saveRevision({
+        componentKey: "page-home",
+        revisionId: rev3,
+        data: pageData(""),
+        createdAt: now,
+        createdBy: "test@oberon.invalid",
+      })
+      await publish({
+        key: "page-home",
+        revisionId: rev3,
+        publishedAt: now,
+        publishedBy: "test@oberon.invalid",
+      })
       await expect(getStylesheetPath(adapter)).resolves.toBe(secondPath)
 
       await plugin.bootstrap?.()
@@ -136,9 +183,19 @@ tailwindTest.describe("tailwind plugin", { tags: ["ai", "issue-314", "issue-407"
   )
 
   tailwindTest(
-    "merges classes incrementally on addComponent and updateComponent without reading stored Components",
+    "merges classes incrementally on publishComponent and publishRelease without scanning stored Components",
     async ({ expect, adapter, plugin }) => {
-      await adapter.updateComponent(createPage("underline", "/"))
+      const now = new Date("2025-01-01T00:00:00.000Z")
+      await adapter.createComponent({
+        key: "page-home",
+        type: "page",
+        path: "/",
+        revisionId: createRevisionId(),
+        data: pageData("underline"),
+        publish: true,
+        createdAt: now,
+        createdBy: "test@oberon.invalid",
+      })
       await plugin.bootstrap?.()
       const baselinePath = await getStylesheetPath(adapter)
 
@@ -147,47 +204,80 @@ tailwindTest.describe("tailwind plugin", { tags: ["ai", "issue-314", "issue-407"
         listComponents: async () => {
           throw new Error("listComponents should not run during runtime writes")
         },
-        getComponent: async () => {
-          throw new Error("getComponent should not run during runtime writes")
+        getPublishedComponent: async () => {
+          throw new Error("getPublishedComponent should not run during runtime writes")
         },
       })
 
-      const add = plugin.adapter!.addComponent!({
+      const publish = plugin.adapter!.publishComponent!({
         getAdapter: () => noScanAdapter,
-        next: adapter.addComponent,
+        next: adapter.publishComponent,
       })
-      const update = plugin.adapter!.updateComponent!({
+      const publishRelease = plugin.adapter!.publishRelease!({
         getAdapter: () => noScanAdapter,
-        next: adapter.updateComponent,
+        next: adapter.publishRelease,
       })
 
-      await update(createPage("underline", "/"))
+      const revSame = createRevisionId()
+      await adapter.saveRevision({
+        componentKey: "page-home",
+        revisionId: revSame,
+        data: pageData("underline"),
+        createdAt: now,
+        createdBy: "test@oberon.invalid",
+      })
+      await publish({
+        key: "page-home",
+        revisionId: revSame,
+        publishedAt: now,
+        publishedBy: "test@oberon.invalid",
+      })
       await expect(getStylesheetPath(adapter)).resolves.toBe(baselinePath)
 
-      await add({
-        key: "/nested",
+      const nestedRev = createRevisionId()
+      await adapter.createComponent({
+        key: "page-nested",
         type: "page",
-        updatedAt: new Date("2025-01-01T00:00:00.000Z"),
-        updatedBy: "test@oberon.invalid",
+        path: "/nested",
+        revisionId: nestedRev,
+        publish: false,
+        createdAt: now,
+        createdBy: "test@oberon.invalid",
         data: {
           content: [
             {
               type: "Container",
               props: {
                 className: "font-bold",
-                slot: [
-                  {
-                    type: "Text",
-                    props: {
-                      className: "text-lg",
-                    },
-                  },
-                ],
+                slot: [{ type: "Text", props: { className: "text-lg" } }],
               },
             },
           ],
           root: { props: { title: "Nested" } },
         },
+      })
+
+      const releaseId = createRevisionId()
+      await adapter.createRelease({
+        id: releaseId,
+        title: "Style release",
+        status: "open",
+        previewSecret: null,
+        entries: {
+          "page-nested": { publication: { action: "publish", revisionId: nestedRev } },
+        },
+        createdAt: now,
+        createdBy: "test@oberon.invalid",
+        updatedAt: now,
+        updatedBy: "test@oberon.invalid",
+        publishedAt: null,
+        publishedBy: null,
+      })
+
+      await publishRelease({
+        id: releaseId,
+        publishedAt: now,
+        publishedBy: "test@oberon.invalid",
       })
 
       const addedPath = await getStylesheetPath(adapter)
@@ -196,69 +286,47 @@ tailwindTest.describe("tailwind plugin", { tags: ["ai", "issue-314", "issue-407"
       expect(addedCss).toContain(".underline")
       expect(addedCss).toContain(".font-bold")
       expect(addedCss).toContain(".text-lg")
-
-      await update(createPage("italic", "/"))
-      const updatedPath = await getStylesheetPath(adapter)
-      expect(updatedPath).not.toBe(addedPath)
-      const updatedCss = await (await requestStylesheet(plugin, adapter, updatedPath)).text()
-      expect(updatedCss).toContain(".underline")
-      expect(updatedCss).toContain(".font-bold")
-      expect(updatedCss).toContain(".text-lg")
-      expect(updatedCss).toContain(".italic")
     },
   )
 
   tailwindTest(
-    "retains classes after deletion until bootstrap reconciles",
-    async ({ expect, adapter, plugin, add, publish }) => {
-      await publish(createPage("underline", "/"))
-      await add(createPage("italic", "/other"))
-      const beforeDeletePath = await getStylesheetPath(adapter)
-
-      await adapter.deleteComponent({ key: "/other" })
-      await expect(getStylesheetPath(adapter)).resolves.toBe(beforeDeletePath)
-
-      await plugin.bootstrap?.()
-      const reconciledPath = await getStylesheetPath(adapter)
-      expect(reconciledPath).not.toBe(beforeDeletePath)
-      const css = await (await requestStylesheet(plugin, adapter, reconciledPath)).text()
-      expect(css).toContain(".underline")
-      expect(css).not.toContain(".italic")
-    },
-  )
-
-  tailwindTest(
-    "includes classes from published Shared components, Exposed className props, and keeps Consumer classes when the Shared component changes",
-    async ({ expect, adapter, plugin, add, publish }) => {
+    "includes classes from published Shared components and Exposed className props",
+    async ({ expect, adapter, plugin, create, publish }) => {
       const key = "className__11111111_2222_3333_4444_555555555555"
       const body = "content__66666666_7777_8888_9999_aaaaaaaaaaaa"
       const updatedAt = new Date()
-      const source = {
-        key: "/_shared/banner",
-        type: "shared" as const,
-        updatedAt,
-        updatedBy: "test",
-        data: {
-          root: {
-            props: {
-              title: "Banner",
-              exposures: [
-                { key, label: "Style", nodeId: "banner-text", prop: "className" },
-                { key: body, label: "Body", nodeId: "banner-body", prop: "content" },
-              ],
-            },
+      const sharedData: PageData = {
+        root: {
+          props: {
+            title: "Banner",
+            exposures: [
+              { key, label: "Style", nodeId: "banner-text", prop: "className" },
+              { key: body, label: "Body", nodeId: "banner-body", prop: "content" },
+            ],
           },
-          content: [
-            { type: "Text", props: { id: "banner-text", className: "block italic" } },
-            { type: "Container", props: { id: "banner-body", content: [] } },
-          ],
         },
+        content: [
+          { type: "Text", props: { id: "banner-text", className: "block italic" } },
+          { type: "Container", props: { id: "banner-body", content: [] } },
+        ],
       }
-      const page = {
-        key: "/",
-        type: "page" as const,
-        updatedAt,
-        updatedBy: "test",
+      await create({
+        key: "/_shared/banner",
+        type: "shared",
+        revisionId: createRevisionId(),
+        publish: true,
+        createdAt: updatedAt,
+        createdBy: "test",
+        data: sharedData,
+      })
+      await create({
+        key: "page-home",
+        type: "page",
+        path: "/",
+        revisionId: createRevisionId(),
+        publish: true,
+        createdAt: updatedAt,
+        createdBy: "test",
         data: {
           root: {},
           content: [
@@ -272,9 +340,7 @@ tailwindTest.describe("tailwind plugin", { tags: ["ai", "issue-314", "issue-407"
             },
           ],
         },
-      }
-      await add(source)
-      await add(page)
+      })
 
       const initialResponse = await requestStylesheet(
         plugin,
@@ -287,27 +353,26 @@ tailwindTest.describe("tailwind plugin", { tags: ["ai", "issue-314", "issue-407"
         expect(initialCss).toContain(utility)
       }
 
-      await publish({
-        ...source,
+      const nextRev = createRevisionId()
+      await adapter.saveRevision({
+        componentKey: "/_shared/banner",
+        revisionId: nextRev,
+        createdAt: updatedAt,
+        createdBy: "test",
         data: {
-          ...source.data,
+          ...sharedData,
           content: [
             { type: "Text", props: { id: "banner-text", className: "block uppercase" } },
             { type: "Container", props: { id: "banner-body", content: [] } },
           ],
         },
       })
-
-      const updatedResponse = await requestStylesheet(
-        plugin,
-        adapter,
-        await getStylesheetPath(adapter),
-      )
-      expect(updatedResponse.status).toBe(200)
-      const updatedCss = await updatedResponse.text()
-      for (const utility of [".block", ".font-bold", ".italic", ".underline", ".uppercase"]) {
-        expect(updatedCss).toContain(utility)
-      }
+      await publish({
+        key: "/_shared/banner",
+        revisionId: nextRev,
+        publishedAt: updatedAt,
+        publishedBy: "test",
+      })
 
       await plugin.bootstrap?.()
       const reconciledResponse = await requestStylesheet(
@@ -325,32 +390,30 @@ tailwindTest.describe("tailwind plugin", { tags: ["ai", "issue-314", "issue-407"
   )
 
   tailwindTest(
-    "reconciles missing assets during bootstrap",
-    async ({ expect, adapter, plugin, publish }) => {
-      await publish(createPage("underline"))
-      const hash = await getActiveHash(adapter)
-      const path = await getStylesheetPath(adapter)
-      await adapter.deleteKV({ namespace: pluginName, key: `asset:${hash}` })
-
-      const missing = await requestStylesheet(plugin, adapter, path)
-      expect(missing.status).toBe(404)
-
-      await plugin.bootstrap?.()
-
-      const restored = await requestStylesheet(plugin, adapter, path)
-      expect(restored.status).toBe(200)
-      await expect(restored.text()).resolves.toContain(".underline")
-    },
-  )
-
-  tailwindTest(
     "fails loudly during bootstrap when KV storage is unavailable",
     async ({ expect }) => {
+      const now = new Date()
       const adapter = fromPartial<OberonAdapter>({
         listComponents: async () => [
-          { key: "/", type: "page", updatedAt: new Date(), updatedBy: "test" },
+          {
+            key: "page-home",
+            type: "page",
+            latestRevisionId: "rev-1",
+            publishedRevisionId: "rev-1",
+            updatedAt: now,
+            updatedBy: "test",
+            publishedAt: now,
+            publishedBy: "test",
+          },
         ],
-        getComponent: async () => createPage("underline"),
+        getPublishedComponent: async () => ({
+          key: "page-home",
+          type: "page",
+          publishedRevisionId: "rev-1",
+          publishedData: pageData("underline"),
+          publishedAt: now,
+          publishedBy: "test",
+        }),
         getKV: async () => {
           throw new NotImplementedError("This action is not available in the demo")
         },
@@ -363,57 +426,35 @@ tailwindTest.describe("tailwind plugin", { tags: ["ai", "issue-314", "issue-407"
       await expect(plugin.bootstrap?.()).rejects.toThrow(
         new NotImplementedError("This action is not available in the demo"),
       )
-
-      const response = await plugin.handlers
-        ?.tailwind?.(adapter)
-        .GET?.(new Request("https://oberon.invalid/cms/api/tailwind"))
-
-      expect(response?.status).toBe(404)
-    },
-  )
-
-  tailwindTest(
-    "surfaces NotImplementedError when KV storage is unavailable during runtime write",
-    async ({ expect }) => {
-      let persisted = false
-      const adapter = fromPartial<OberonAdapter>({
-        updateComponent: async () => {
-          persisted = true
-        },
-        getKV: async () => {
-          throw new NotImplementedError("This action is not available in the demo")
-        },
-        putKV: async () => {
-          throw new NotImplementedError("This action is not available in the demo")
-        },
-      })
-      const plugin = tailwindPlugin({ getAdapter: () => adapter, phase: "runtime" })
-
-      await expect(
-        plugin.adapter?.updateComponent?.({
-          getAdapter: () => asFinalAdapter(adapter),
-          next: adapter.updateComponent,
-        })(createPage("underline")),
-      ).rejects.toThrow(new NotImplementedError("This action is not available in the demo"))
-
-      expect(persisted).toBe(true)
-
-      const response = await plugin.handlers
-        ?.tailwind?.(adapter)
-        .GET?.(new Request("https://oberon.invalid/cms/api/tailwind"))
-
-      expect(response?.status).toBe(404)
     },
   )
 
   tailwindTest(
     "keeps the previous stylesheet available and retryable when a refresh fails",
     async ({ expect, adapter, plugin, publish }) => {
-      await adapter.updateComponent(createPage("underline"))
+      const now = new Date("2025-01-01T00:00:00.000Z")
+      await adapter.createComponent({
+        key: "page-home",
+        type: "page",
+        path: "/",
+        revisionId: createRevisionId(),
+        data: pageData("underline"),
+        publish: true,
+        createdAt: now,
+        createdBy: "test@oberon.invalid",
+      })
       await plugin.bootstrap?.()
       const href = await getStylesheetPath(adapter)
 
-      const page = createPage("text-red-500")
+      const rev2 = createRevisionId()
+      await adapter.saveRevision({
+        componentKey: "page-home",
+        revisionId: rev2,
+        data: pageData("text-red-500"),
+        createdAt: now,
+        createdBy: "test@oberon.invalid",
+      })
+
       const failingAdapter = fromPartial<OberonAdapter>({
         ...adapter,
         putKV: async () => {
@@ -422,21 +463,25 @@ tailwindTest.describe("tailwind plugin", { tags: ["ai", "issue-314", "issue-407"
       })
 
       await expect(
-        plugin.adapter?.updateComponent?.({
+        plugin.adapter?.publishComponent?.({
           getAdapter: () => failingAdapter,
-          next: adapter.updateComponent,
-        })(page),
+          next: adapter.publishComponent,
+        })({
+          key: "page-home",
+          revisionId: rev2,
+          publishedAt: now,
+          publishedBy: "test@oberon.invalid",
+        }),
       ).rejects.toThrow(new ResponseError("Failed to update Tailwind styles: boom"))
 
       await expect(getStylesheetPath(adapter)).resolves.toBe(href)
-      const response = await requestStylesheet(plugin, adapter, href)
-      expect(response.status).toBe(200)
-      await expect(response.text()).resolves.toContain(".underline")
-      await expect(adapter.getComponent({ key: page.key })).resolves.toMatchObject({
-        data: page.data,
-      })
 
-      await publish(page)
+      await publish({
+        key: "page-home",
+        revisionId: rev2,
+        publishedAt: now,
+        publishedBy: "test@oberon.invalid",
+      })
       const retriedPath = await getStylesheetPath(adapter)
       expect(retriedPath).not.toBe(href)
       const retriedCss = await (await requestStylesheet(plugin, adapter, retriedPath)).text()

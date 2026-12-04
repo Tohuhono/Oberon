@@ -1,11 +1,50 @@
 import { NotImplementedError, type ClientAction } from "./dtd"
 
+let lastTimestamp = 0
+let sequence = 0
+
+export function createRevisionId() {
+  const now = Date.now()
+  if (now > lastTimestamp) {
+    lastTimestamp = now
+    sequence = 0
+  } else {
+    sequence += 1
+    if (sequence > 0x0fff) {
+      lastTimestamp += 1
+      sequence = 0
+    }
+  }
+
+  const bytes = new Uint8Array(16)
+  crypto.getRandomValues(bytes)
+
+  const timestamp = BigInt(lastTimestamp)
+  bytes[0] = Number((timestamp >> 40n) & 0xffn)
+  bytes[1] = Number((timestamp >> 32n) & 0xffn)
+  bytes[2] = Number((timestamp >> 24n) & 0xffn)
+  bytes[3] = Number((timestamp >> 16n) & 0xffn)
+  bytes[4] = Number((timestamp >> 8n) & 0xffn)
+  bytes[5] = Number(timestamp & 0xffn)
+  bytes[6] = 0x70 | ((sequence >> 8) & 0x0f)
+  bytes[7] = sequence & 0xff
+  bytes[8] = 0x80 | ((bytes[8] ?? 0) & 0x3f)
+
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("")
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
+}
+
+async function sha256Hex(value: string) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value))
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("")
+}
+
 export async function componentTag(key: string) {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key))
-  const hash = Array.from(new Uint8Array(digest), (byte) =>
-    byte.toString(16).padStart(2, "0"),
-  ).join("")
-  return `oberon-component-${hash}`
+  return `oberon-component-${await sha256Hex(key)}`
+}
+
+export async function pathTag(path: string) {
+  return `oberon-path-${await sha256Hex(path)}`
 }
 
 export function getTitle(action: ClientAction, slug?: string) {
@@ -22,6 +61,8 @@ export function getTitle(action: ClientAction, slug?: string) {
       return "Manage Pages"
     case "library":
       return "Shared components"
+    case "releases":
+      return "Releases"
     case "site":
     default:
       return "Oberon CMS"
@@ -36,6 +77,7 @@ export const parseClientAction = (action: unknown): ClientAction | undefined => 
     case "library":
     case "pages":
     case "preview":
+    case "releases":
     case "site":
     case "users":
       return action
