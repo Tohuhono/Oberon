@@ -1,5 +1,43 @@
 # @oberoncms/plugin-pgsql
 
+## 0.13.0
+
+### Minor Changes
+
+- fd254b5: Upgrade Drizzle ORM and Kit to 1.0.0-rc.6. Convert the existing migration histories to
+  the v1 folder format and preserve their SQL and the Page storage schema. Generate migrations from
+  each database Plugin's schema entry point after its workspace dependencies build. Store the
+  migrations with the Plugin that applies them.
+- 61b8438: Store Pages as Component records of type `page`. Migrate existing Pages with their paths,
+  Puck data, and publication metadata.
+
+  Breaking. Replace Page-specific Adapter capabilities, actions, and schemas with Component
+  operations. Update custom Plugins and action transports to use the new operations. `getComponent`
+  reads a record by key, and `listComponents` lists metadata by type. Use `updateComponent` in
+  Plugins and `publishComponent` in action transports. Use `componentTag` for Component cache tags.
+
+### Patch Changes
+
+- a12a991: Allow `listComponents` to omit its Component type filter, parse `getComponent` rows with
+  `ComponentRecordSchema`, and reject `updateComponent` key conflicts with a different Component
+  type.
+- aa5944a: Update published packages to the latest dependency versions.
+- 85582ed: Fix the PostgreSQL adapter `migrate` export to use `drizzle-orm/node-postgres/migrator`
+  instead of `drizzle-orm/libsql/migrator`, and expand Database Adapter contract test coverage.
+- 48e3a22: Apply stricter lint rules, remove variable shadowing, and keep editor, calendar, and
+  chart component identities stable.
+- Updated dependencies [4263162]
+- Updated dependencies [22dcfae]
+- Updated dependencies [6cf3e45]
+- Updated dependencies [9caa019]
+- Updated dependencies [515a5e0]
+- Updated dependencies [a12a991]
+- Updated dependencies [aa5944a]
+- Updated dependencies [61b8438]
+- Updated dependencies [6e8aeaa]
+- Updated dependencies [48e3a22]
+  - @oberoncms/core@0.22.0
+
 ## 0.12.0
 
 ### Minor Changes
