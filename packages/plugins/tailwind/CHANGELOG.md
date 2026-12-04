@@ -1,5 +1,48 @@
 # @oberoncms/plugin-tailwind
 
+## 0.22.0
+
+### Minor Changes
+
+- 61b8438: Store Pages as Component records of type `page`. Migrate existing Pages with their paths,
+  Puck data, and publication metadata.
+
+  Breaking. Replace Page-specific Adapter capabilities, actions, and schemas with Component
+  operations. Update custom Plugins and action transports to use the new operations. `getComponent`
+  reads a record by key, and `listComponents` lists metadata by type. Use `updateComponent` in
+  Plugins and `publishComponent` in action transports. Use `componentTag` for Component cache tags.
+
+- 6e8aeaa: Add a Shared components library so authors can reuse published trees with per-instance
+  props and slots. `initOberon` returns `{ adapter, Render }`, binding a server component that
+  resolves referenced Shared components automatically. Editors and public routes render instances
+  from the current published Shared component. Authors can delete Shared components that are in use.
+  The editor shows unavailable references and exposure targets, and public output omits unavailable
+  content. The Tailwind Plugin collects Exposed `className` values and Instance-owned content.
+  Component data migrations cover Shared components and Pages.
+
+### Patch Changes
+
+- 6cf3e45: Consolidate Shared component Instance rendering and Exposed prop handling inside
+  `@oberoncms/core`, export `isExposedPropKey`, and use it in `@oberoncms/plugin-tailwind` when
+  collecting Exposed prop styles.
+- aa5944a: Update published packages to the latest dependency versions.
+- 78d81c6: Collect Tailwind classes incrementally from Component additions and updates without
+  reading every published Component, reconcile the full class list during bootstrap, and keep the
+  previous stylesheet available while surfacing a client-readable error if refresh fails.
+- 48e3a22: Apply stricter lint rules, remove variable shadowing, and keep editor, calendar, and
+  chart component identities stable.
+- Updated dependencies [4263162]
+- Updated dependencies [22dcfae]
+- Updated dependencies [6cf3e45]
+- Updated dependencies [9caa019]
+- Updated dependencies [515a5e0]
+- Updated dependencies [a12a991]
+- Updated dependencies [aa5944a]
+- Updated dependencies [61b8438]
+- Updated dependencies [6e8aeaa]
+- Updated dependencies [48e3a22]
+  - @oberoncms/core@0.22.0
+
 ## 0.21.0
 
 ### Minor Changes

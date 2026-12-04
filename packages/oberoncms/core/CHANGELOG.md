@@ -1,5 +1,51 @@
 # @oberoncms/core
 
+## 0.22.0
+
+### Minor Changes
+
+- 22dcfae: Consolidate Runtime composition, plugin initialisation, fallback stubs, and component
+  data transforms into `runtime.ts`, and align `OberonAdapter["addComponent"]` to stamp `updatedAt`
+  during Runtime composition.
+- 6cf3e45: Consolidate Shared component Instance rendering and Exposed prop handling inside
+  `@oberoncms/core`, export `isExposedPropKey`, and use it in `@oberoncms/plugin-tailwind` when
+  collecting Exposed prop styles.
+- 9caa019: Add Undo and Redo buttons to the Page editor. Each button is available when there is a
+  change to undo or redo.
+- 61b8438: Store Pages as Component records of type `page`. Migrate existing Pages with their paths,
+  Puck data, and publication metadata.
+
+  Breaking. Replace Page-specific Adapter capabilities, actions, and schemas with Component
+  operations. Update custom Plugins and action transports to use the new operations. `getComponent`
+  reads a record by key, and `listComponents` lists metadata by type. Use `updateComponent` in
+  Plugins and `publishComponent` in action transports. Use `componentTag` for Component cache tags.
+
+- 6e8aeaa: Add a Shared components library so authors can reuse published trees with per-instance
+  props and slots. `initOberon` returns `{ adapter, Render }`, binding a server component that
+  resolves referenced Shared components automatically. Editors and public routes render instances
+  from the current published Shared component. Authors can delete Shared components that are in use.
+  The editor shows unavailable references and exposure targets, and public output omits unavailable
+  content. The Tailwind Plugin collects Exposed `className` values and Instance-owned content.
+  Component data migrations cover Shared components and Pages.
+
+### Patch Changes
+
+- 4263162: Seed an `/example` page during initial bootstrap and add an accessible `OTP Token` label
+  to the login OTP input.
+- 515a5e0: Extract the shared Puck editor workspace layout, defer editor mounting until browser
+  drafts are ready, and clear local Page drafts after publication or Page deletion.
+- a12a991: Allow `listComponents` to omit its Component type filter, parse `getComponent` rows with
+  `ComponentRecordSchema`, and reject `updateComponent` key conflicts with a different Component
+  type.
+- aa5944a: Update published packages to the latest dependency versions.
+- 48e3a22: Apply stricter lint rules, remove variable shadowing, and keep editor, calendar, and
+  chart component identities stable.
+- Updated dependencies [57c8972]
+- Updated dependencies [aa5944a]
+- Updated dependencies [48e3a22]
+  - @tohuhono/utils@0.16.3
+  - @tohuhono/ui@0.18.1
+
 ## 0.21.0
 
 ### Minor Changes

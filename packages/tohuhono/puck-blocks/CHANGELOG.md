@@ -1,5 +1,27 @@
 # @tohuhono/puck-blocks
 
+## 0.15.2
+
+### Patch Changes
+
+- aa5944a: Update published packages to the latest dependency versions.
+- 48e3a22: Apply stricter lint rules, remove variable shadowing, and keep editor, calendar, and
+  chart component identities stable.
+- Updated dependencies [4263162]
+- Updated dependencies [22dcfae]
+- Updated dependencies [57c8972]
+- Updated dependencies [6cf3e45]
+- Updated dependencies [9caa019]
+- Updated dependencies [515a5e0]
+- Updated dependencies [a12a991]
+- Updated dependencies [aa5944a]
+- Updated dependencies [61b8438]
+- Updated dependencies [6e8aeaa]
+- Updated dependencies [48e3a22]
+  - @oberoncms/core@0.22.0
+  - @tohuhono/utils@0.16.3
+  - @tohuhono/ui@0.18.1
+
 ## 0.15.1
 
 ### Patch Changes
