@@ -12,11 +12,9 @@ test.describe("CMS Revisions, Unpublish, Rename, and Releases", { tag: "@cms" },
       const renamedPath = `${cmsSeededPageKey}_renamed_${crypto.randomUUID().slice(0, 8)}`
       const htmlHeaders = { Accept: "text/html" }
 
-      // Newly created Page starts Unpublished (404 publicly)
       const initialResponse = await request.get(cmsSeededPageKey, { headers: htmlHeaders })
       expect(initialResponse.status()).toBe(404)
 
-      // Edit and Publish v1
       await cms.goto(`/cms/edit${cmsSeededPageKey}`)
       await insertTextComponent(cms)
       await cms.getByRole("textbox", { name: "text", exact: true }).fill(v1Text)
@@ -28,7 +26,6 @@ test.describe("CMS Revisions, Unpublish, Rename, and Releases", { tag: "@cms" },
       expect((await page.goto(cmsSeededPageKey))?.status()).toBe(200)
       await expect(page.getByText(v1Text, { exact: true })).toBeVisible()
 
-      // Save v2 without publishing — live output must stay v1
       await cms.frameLocator("iframe#preview-frame").getByText(v1Text, { exact: true }).click()
       await cms.getByRole("textbox", { name: "text", exact: true }).fill(v2Text)
       await cms.getByRole("button", { name: "Save", exact: true }).click()
@@ -40,7 +37,6 @@ test.describe("CMS Revisions, Unpublish, Rename, and Releases", { tag: "@cms" },
       expect(afterSaveHtml).toContain(v1Text)
       expect(afterSaveHtml).not.toContain(v2Text)
 
-      // Publish v2, then Restore v1 from History (appends new unpublished revision, live stays v2)
       await cms.getByRole("button", { name: "Publish", exact: true }).click()
       await expect(
         cms.getByText(`Successfully published ${cmsSeededPageKey}`, { exact: true }),
@@ -50,9 +46,10 @@ test.describe("CMS Revisions, Unpublish, Rename, and Releases", { tag: "@cms" },
       const historyDialog = cms.getByRole("dialog", { name: "Revision History" })
       await expect(historyDialog).toBeVisible()
       await historyDialog.getByRole("button", { name: "Restore", exact: true }).first().click()
-      await expect(cms.getByText("Restored revision as new draft", { exact: true })).toBeVisible()
+      await expect(
+        cms.getByText("Restored revision as new unpublished Revision", { exact: true }),
+      ).toBeVisible()
 
-      // Rename page path on /cms/pages
       await cms.goto("/cms/pages")
       await cms.getByRole("button", { name: `Rename ${cmsSeededPageKey}`, exact: true }).click()
       const renameDialog = cms.getByRole("dialog", { name: "Rename Page" })
@@ -63,7 +60,6 @@ test.describe("CMS Revisions, Unpublish, Rename, and Releases", { tag: "@cms" },
       expect((await request.get(cmsSeededPageKey, { headers: htmlHeaders })).status()).toBe(404)
       expect((await request.get(renamedPath, { headers: htmlHeaders })).status()).toBe(200)
 
-      // Unpublish from /cms/pages -> 404 publicly while remaining editable with history
       await cms.getByRole("button", { name: `Unpublish ${renamedPath}`, exact: true }).click()
       await expect(cms.getByText("Unpublished component", { exact: true })).toBeVisible()
       expect((await request.get(renamedPath, { headers: htmlHeaders })).status()).toBe(404)
@@ -76,9 +72,12 @@ test.describe("CMS Revisions, Unpublish, Rename, and Releases", { tag: "@cms" },
           .getByRole("button", { name: "Preview" }),
       ).not.toHaveCount(0)
 
-      // Clean up renamed page
       await cms.goto("/cms/pages")
       await cms.getByRole("button", { name: `Delete ${renamedPath}`, exact: true }).click()
+      await cms
+        .getByRole("dialog", { name: "Delete Page?" })
+        .getByRole("button", { name: "Delete", exact: true })
+        .click()
       await expect(cms.getByRole("link", { name: renamedPath, exact: true })).toBeHidden()
     },
   )
@@ -93,17 +92,14 @@ test.describe("CMS Revisions, Unpublish, Rename, and Releases", { tag: "@cms" },
       const movedPath = `${cmsSeededPageKey}_released_${unique}`
       const htmlHeaders = { Accept: "text/html" }
 
-      // Save unpublished content on the seeded page
       await cms.goto(`/cms/edit${cmsSeededPageKey}`)
       await insertTextComponent(cms)
       await cms.getByRole("textbox", { name: "text", exact: true }).fill(stagedText)
       await cms.getByRole("button", { name: "Save", exact: true }).click()
       await expect(cms.getByText("Saved revision", { exact: true })).toBeVisible()
 
-      // Still 404 publicly
       expect((await request.get(cmsSeededPageKey, { headers: htmlHeaders })).status()).toBe(404)
 
-      // Create a Release and stage publish + rename
       await cms.goto("/cms/releases")
       await cms.getByLabel("Release title", { exact: true }).fill(releaseTitle)
       await cms.getByRole("button", { name: "Create Release", exact: true }).click()
@@ -124,7 +120,6 @@ test.describe("CMS Revisions, Unpublish, Rename, and Releases", { tag: "@cms" },
       await releaseCard.getByRole("button", { name: "Stage change", exact: true }).click()
       await expect(releaseCard.getByText(`Rename path → ${movedPath}`)).toBeVisible()
 
-      // Preview Release overlaid
       const previewLink = releaseCard.getByRole("link", { name: "Preview Release", exact: true })
       await expect(previewLink).toHaveAttribute(
         "href",
@@ -134,25 +129,25 @@ test.describe("CMS Revisions, Unpublish, Rename, and Releases", { tag: "@cms" },
       await expect(cms.getByText(`Previewing Release: ${releaseTitle}`)).toBeVisible()
       await expect(cms.getByText(stagedText, { exact: true })).toBeVisible()
 
-      // Still 404 publicly before Release is published
       expect((await request.get(movedPath, { headers: htmlHeaders })).status()).toBe(404)
 
-      // Publish Release atomically
       await cms.getByRole("link", { name: "Back to Releases", exact: true }).click()
       await releaseCard.getByRole("button", { name: "Publish Release", exact: true }).click()
       await expect(
         cms.getByText(`Successfully published release ${releaseTitle}`, { exact: true }),
       ).toBeVisible()
 
-      // Now live at movedPath with stagedText!
       expect((await page.goto(movedPath))?.status()).toBe(200)
       await expect(page.getByText(stagedText, { exact: true })).toBeVisible()
       expect((await request.get(cmsSeededPageKey, { headers: htmlHeaders })).status()).toBe(404)
 
-      // Clean up moved page
       await cms.goto("/cms/pages")
       await expectCmsPagePersisted(cms, movedPath)
       await cms.getByRole("button", { name: `Delete ${movedPath}`, exact: true }).click()
+      await cms
+        .getByRole("dialog", { name: "Delete Page?" })
+        .getByRole("button", { name: "Delete", exact: true })
+        .click()
       await expect(cms.getByRole("link", { name: movedPath, exact: true })).toBeHidden()
     },
   )

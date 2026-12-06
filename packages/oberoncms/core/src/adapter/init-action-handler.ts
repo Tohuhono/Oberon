@@ -5,7 +5,7 @@ import {
   type OberonResponse,
   type OberonServerActions,
 } from "../lib/dtd"
-import { createRevisionId } from "../lib/utils"
+import { createTimeOrderedId } from "../lib/utils"
 
 export async function transport<T>(
   action: () => Promise<T>,
@@ -54,7 +54,7 @@ export function createActionHandler(adapter: OberonAdapter): OberonServerActions
       transport(async () => {
         const user = await adapter.whoWill({ action: "pages", permission: "write" })
         const now = new Date()
-        const revisionId = createRevisionId()
+        const revisionId = createTimeOrderedId()
         if (component.type === "page") {
           return adapter.createComponent({
             key: component.key ?? crypto.randomUUID(),
@@ -161,7 +161,7 @@ export function createActionHandler(adapter: OberonAdapter): OberonServerActions
           const user = await adapter.whoWill({ action: "pages", permission: "write" })
           return adapter.saveRevision({
             componentKey: data.componentKey,
-            revisionId: createRevisionId(),
+            revisionId: createTimeOrderedId(),
             data: data.data,
             createdAt: new Date(),
             createdBy: user.email,
@@ -173,19 +173,13 @@ export function createActionHandler(adapter: OberonAdapter): OberonServerActions
       transport(
         async () => {
           const user = await adapter.whoWill({ action: "pages", permission: "write" })
-          const historical = await adapter.getRevision({ componentKey, revisionId })
-          if (!historical) {
-            throw new ResponseError(`Revision not found: ${revisionId}`)
-          }
-          return adapter.saveRevision({
+          return adapter.restoreRevision({
             componentKey,
-            revisionId: createRevisionId(),
-            data: historical.data,
-            createdAt: new Date(),
+            revisionId,
             createdBy: user.email,
           })
         },
-        { successMessage: "Restored revision as new draft" },
+        { successMessage: "Restored revision as new unpublished Revision" },
       ),
     renamePage: (data) =>
       transport(
@@ -210,7 +204,7 @@ export function createActionHandler(adapter: OberonAdapter): OberonServerActions
           if (data) {
             const saved = await adapter.saveRevision({
               componentKey: key,
-              revisionId: createRevisionId(),
+              revisionId: createTimeOrderedId(),
               data,
               createdAt: now,
               createdBy: user.email,
@@ -256,7 +250,7 @@ export function createActionHandler(adapter: OberonAdapter): OberonServerActions
           const user = await adapter.whoWill({ action: "pages", permission: "write" })
           const now = new Date()
           return adapter.createRelease({
-            id: createRevisionId(),
+            id: createTimeOrderedId(),
             title,
             status: "open",
             previewSecret: null,

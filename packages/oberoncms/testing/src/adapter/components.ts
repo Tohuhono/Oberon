@@ -1,5 +1,5 @@
 import {
-  createRevisionId,
+  createTimeOrderedId,
   INITIAL_DATA,
   ResponseError,
   type OberonComponentRecord,
@@ -59,7 +59,7 @@ export function testComponents(test: AdapterTestAPI) {
           try {
             await adapter.deleteRelease({ id })
           } catch {
-            // Published releases are immutable and cannot be deleted
+            continue
           }
         }
       }
@@ -75,8 +75,8 @@ export function testComponents(test: AdapterTestAPI) {
       adapter,
       expect,
     }) => {
-      const pageRev = createRevisionId()
-      const sharedRev = createRevisionId()
+      const pageRev = createTimeOrderedId()
+      const sharedRev = createTimeOrderedId()
       const pageData = {
         ...INITIAL_DATA,
         root: { props: { title: "About" } },
@@ -131,7 +131,7 @@ export function testComponents(test: AdapterTestAPI) {
         key: "page-home-list",
         type: "page",
         path: "/list-home",
-        revisionId: createRevisionId(),
+        revisionId: createTimeOrderedId(),
         data: INITIAL_DATA,
         publish: true,
         createdAt: new Date("2026-01-01T00:00:00.000Z"),
@@ -141,7 +141,7 @@ export function testComponents(test: AdapterTestAPI) {
         key: "page-blog-list",
         type: "page",
         path: "/list-blog",
-        revisionId: createRevisionId(),
+        revisionId: createTimeOrderedId(),
         data: INITIAL_DATA,
         createdAt: new Date("2026-01-02T00:00:00.000Z"),
         createdBy: "editor@oberon.invalid",
@@ -149,7 +149,7 @@ export function testComponents(test: AdapterTestAPI) {
       const sharedFooter = await adapter.createComponent({
         key: "/_shared/footer-list",
         type: "shared",
-        revisionId: createRevisionId(),
+        revisionId: createTimeOrderedId(),
         data: INITIAL_DATA,
         createdAt: new Date("2026-01-03T00:00:00.000Z"),
         createdBy: "admin@oberon.invalid",
@@ -170,8 +170,8 @@ export function testComponents(test: AdapterTestAPI) {
     }) => {
       const key = "page-lifecycle"
       createdKeys.push(key)
-      const rev1 = createRevisionId()
-      const rev2 = createRevisionId()
+      const rev1 = createTimeOrderedId()
+      const rev2 = createTimeOrderedId()
       const data1 = { ...INITIAL_DATA, root: { props: { title: "V1" } } }
       const data2 = { ...INITIAL_DATA, root: { props: { title: "V2" } } }
 
@@ -186,7 +186,6 @@ export function testComponents(test: AdapterTestAPI) {
         createdBy: "editor@oberon.invalid",
       })
 
-      // Save new revision without changing published data
       await adapter.saveRevision({
         componentKey: key,
         revisionId: rev2,
@@ -199,7 +198,6 @@ export function testComponents(test: AdapterTestAPI) {
       expect(publishedBefore?.publishedRevisionId).toBe(rev1)
       expect(publishedBefore?.publishedData).toEqual(data1)
 
-      // Publish rev2
       const publishedAfter = await adapter.publishComponent({
         key,
         revisionId: rev2,
@@ -209,7 +207,6 @@ export function testComponents(test: AdapterTestAPI) {
       expect(publishedAfter.publishedRevisionId).toBe(rev2)
       expect(publishedAfter.publishedData).toEqual(data2)
 
-      // Rename page path without losing revision history
       await adapter.renamePage({ oldPath: "/old-path", newPath: "/new-path" })
       await expect(adapter.getPageByPath({ path: "/old-path" })).resolves.toBeNull()
       await expect(adapter.getPageByPath({ path: "/new-path" })).resolves.toEqual({
@@ -220,7 +217,6 @@ export function testComponents(test: AdapterTestAPI) {
       const revisions = await adapter.listRevisions({ componentKey: key })
       expect(revisions.map((r) => r.revisionId)).toEqual([rev2, rev1])
 
-      // Unpublish clears published state while preserving history
       await adapter.unpublishComponent({
         key,
         updatedAt: new Date("2026-01-04T00:00:00.000Z"),
@@ -239,9 +235,9 @@ export function testComponents(test: AdapterTestAPI) {
       const sharedKey = "/_shared/rel-shared"
       createdKeys.push(pageA, pageB, sharedKey)
 
-      const revA1 = createRevisionId()
-      const revB1 = createRevisionId()
-      const revS1 = createRevisionId()
+      const revA1 = createTimeOrderedId()
+      const revB1 = createTimeOrderedId()
+      const revS1 = createTimeOrderedId()
 
       await adapter.createComponent({
         key: pageA,
@@ -273,8 +269,7 @@ export function testComponents(test: AdapterTestAPI) {
         createdBy: "editor@oberon.invalid",
       })
 
-      // Conflicting release: renames pageA -> /rel-b (already occupied by pageB) AND publishes sharedKey
-      const conflictingId = createRevisionId()
+      const conflictingId = createTimeOrderedId()
       createdReleases.push(conflictingId)
       await adapter.createRelease({
         id: conflictingId,
@@ -301,7 +296,6 @@ export function testComponents(test: AdapterTestAPI) {
         }),
       ).rejects.toThrow(ResponseError)
 
-      // Zero partial updates: sharedKey must still be unpublished, pageA still at /rel-a, release still open
       await expect(adapter.getPublishedComponent({ key: sharedKey })).resolves.toBeNull()
       await expect(adapter.getPageByPath({ path: "/rel-a" })).resolves.toEqual({
         path: "/rel-a",
@@ -312,7 +306,6 @@ export function testComponents(test: AdapterTestAPI) {
         previewSecret: "secret-1",
       })
 
-      // Now update release to valid rename (/rel-a -> /rel-a-moved), unpublish pageB, publish sharedKey, plus deleted component entry
       await adapter.updateRelease({
         id: conflictingId,
         entries: {
@@ -345,7 +338,6 @@ export function testComponents(test: AdapterTestAPI) {
         componentKey: pageA,
       })
 
-      // Published release is immutable
       await expect(
         adapter.updateRelease({
           id: conflictingId,
@@ -365,7 +357,7 @@ export function testComponents(test: AdapterTestAPI) {
         key: deletable,
         type: "page",
         path: "/deletable",
-        revisionId: createRevisionId(),
+        revisionId: createTimeOrderedId(),
         data: INITIAL_DATA,
         createdAt: new Date("2026-01-01T00:00:00.000Z"),
         createdBy: "editor@oberon.invalid",
@@ -373,7 +365,7 @@ export function testComponents(test: AdapterTestAPI) {
       const kept = await adapter.createComponent({
         key: remaining,
         type: "shared",
-        revisionId: createRevisionId(),
+        revisionId: createTimeOrderedId(),
         data: INITIAL_DATA,
         createdAt: new Date("2026-01-02T00:00:00.000Z"),
         createdBy: "admin@oberon.invalid",

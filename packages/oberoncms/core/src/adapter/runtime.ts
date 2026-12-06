@@ -22,7 +22,7 @@ import {
   ResponseError,
 } from "../lib/dtd"
 import { getSharedComponentLibrary } from "../lib/shared-components"
-import { createRevisionId, notImplemented } from "../lib/utils"
+import { createTimeOrderedId, notImplemented } from "../lib/utils"
 import { Render as BaseRender } from "../render"
 
 type PropTransform = Parameters<typeof transformProps>[1]
@@ -175,6 +175,20 @@ function getTransforms(
   }
 }
 
+function getAllConfigTransforms({ components }: OberonClientConfig) {
+  const componentTransforms: PropTransform = {}
+
+  for (const componentKey in components) {
+    const transforms = components[componentKey]?.transforms || []
+    if (transforms.length > 0) {
+      componentTransforms[componentKey] = (props: Record<string, unknown>) =>
+        transforms.reduce((accumulator, transform) => transform(accumulator), props)
+    }
+  }
+
+  return Object.keys(componentTransforms).length ? componentTransforms : (false as const)
+}
+
 async function applyTransform(
   key: string,
   transforms: PropTransform,
@@ -209,7 +223,7 @@ async function applyTransform(
       const now = new Date()
       const publishedRevision = await adapter.saveRevision({
         componentKey: component.key,
-        revisionId: createRevisionId(),
+        revisionId: createTimeOrderedId(),
         data: migratedPublishedData,
         createdAt: now,
         createdBy: "migration",
@@ -226,7 +240,7 @@ async function applyTransform(
       const migratedLatestData = transformProps(latestRevision.data, transforms)
       await adapter.saveRevision({
         componentKey: component.key,
-        revisionId: createRevisionId(),
+        revisionId: createTimeOrderedId(),
         data: migratedLatestData,
         createdAt: new Date(),
         createdBy: "migration",
@@ -412,6 +426,32 @@ export function composeAdapter(
     },
   )
 
+  const restoreRevision: OberonAdapter["restoreRevision"] = async ({
+    componentKey,
+    revisionId,
+    createdBy,
+  }) => {
+    const historical = await pluginAdapter.getRevision({ componentKey, revisionId })
+    if (!historical) {
+      throw new ResponseError(`Revision not found: ${revisionId}`)
+    }
+
+    const site = await pluginAdapter.getSite()
+    const transforms = getAllConfigTransforms(config)
+    const data =
+      transforms && site?.updatedAt && historical.createdAt < site.updatedAt
+        ? transformProps(historical.data, transforms)
+        : historical.data
+
+    return pluginAdapter.saveRevision({
+      componentKey,
+      revisionId: createTimeOrderedId(),
+      data,
+      createdAt: new Date(),
+      createdBy,
+    })
+  }
+
   const finalAdapter: OberonAdapter = {
     ...pluginAdapter,
     can,
@@ -422,6 +462,7 @@ export function composeAdapter(
     getConfig,
     handleRequest,
     migrateData,
+    restoreRevision,
     will,
     whoWill,
   }

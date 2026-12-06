@@ -154,7 +154,6 @@ export const Header = ({
   onUnpublish,
   onRestore,
 }: {
-  componentKey: string
   routePath: string
   type: ComponentType
   latestRevisionId: string

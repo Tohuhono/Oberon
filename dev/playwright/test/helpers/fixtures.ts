@@ -85,6 +85,8 @@ async function deleteCmsPages(page: Page, key: string) {
     const deleteButton = page.getByRole("button", { name: `Delete ${pageKey}`, exact: true })
     await expect(deleteButton).toBeEnabled()
     await deleteButton.click()
+    const confirmation = page.getByRole("dialog", { name: "Delete Page?" })
+    await confirmation.getByRole("button", { name: "Delete", exact: true }).click()
     await expect(page.getByRole("link", { name: pageKey, exact: true })).not.toBeVisible()
   }
 

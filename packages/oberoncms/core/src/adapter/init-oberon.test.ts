@@ -859,5 +859,84 @@ describe(
 
       consoleError.mockRestore()
     })
+
+    it("lazily transforms pre-migration historical Revisions on restore without publishing", async () => {
+      const addFlag = (props: Record<string, unknown>) => ({ ...props, migrated: true })
+      const historicalDate = new Date("2025-01-01T00:00:00Z")
+      const migrationDate = new Date("2025-02-01T00:00:00Z")
+      const historicalData = {
+        content: [{ type: "Hero", props: { id: "hero-1", title: "Old" } }],
+        root: { props: { title: "Old Page" } },
+      }
+      const publishedData = {
+        content: [{ type: "Hero", props: { id: "hero-1", title: "Current", migrated: true } }],
+        root: { props: { title: "Current Page" } },
+      }
+      const rev2 = "01900000-0000-7000-8000-000000000002"
+
+      const { plugin, store, revStore, publishComponent } = createMemoryMigrationPlugin({
+        site: {
+          version: 1,
+          components: { Hero: 1 },
+          updatedAt: migrationDate,
+          updatedBy: "admin@example.com",
+        },
+        components: [
+          {
+            key: "page-home",
+            type: "page",
+            latestRevisionId: rev2,
+            publishedRevisionId: rev2,
+            publishedData,
+            updatedAt: migrationDate,
+            updatedBy: "admin@example.com",
+            publishedAt: migrationDate,
+            publishedBy: "admin@example.com",
+          },
+        ],
+        revisions: [
+          {
+            componentKey: "page-home",
+            revisionId: rev1,
+            data: historicalData,
+            createdAt: historicalDate,
+            createdBy: "author@example.com",
+          },
+          {
+            componentKey: "page-home",
+            revisionId: rev2,
+            data: publishedData,
+            createdAt: migrationDate,
+            createdBy: "admin@example.com",
+          },
+        ],
+      })
+
+      const adapter = initAdapter({
+        client: fromPartial<OberonClientConfig>({
+          version: 1,
+          components: {
+            Hero: { transforms: [addFlag] },
+          },
+        }),
+        plugins: [plugin],
+      })
+
+      const restored = await adapter.restoreRevision({
+        componentKey: "page-home",
+        revisionId: rev1,
+        createdBy: "editor@example.com",
+      })
+
+      expect(restored.revisionId).not.toBe(rev1)
+      expect(restored.data).toMatchObject({
+        content: [{ type: "Hero", props: { id: "hero-1", title: "Old", migrated: true } }],
+        root: { props: { title: "Old Page" } },
+      })
+      expect(revStore.get(`page-home:${rev1}`)?.data).toEqual(historicalData)
+      expect(publishComponent).not.toHaveBeenCalled()
+      expect(store.get("page-home")?.publishedRevisionId).toBe(rev2)
+      expect(store.get("page-home")?.latestRevisionId).toBe(restored.revisionId)
+    })
   },
 )

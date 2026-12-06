@@ -1,5 +1,5 @@
 import { type OberonConfig } from "../lib/dtd"
-import { createRevisionId } from "../lib/utils"
+import { createTimeOrderedId } from "../lib/utils"
 import { getExampleData, getInitialData } from "./get-initial-data"
 import { composeAdapter, getComponentTransformVersions } from "./runtime"
 
@@ -20,7 +20,7 @@ export async function bootstrapOberon(config: OberonConfig) {
       key: initial.key,
       type: initial.type,
       path: initial.path,
-      revisionId: createRevisionId(),
+      revisionId: createTimeOrderedId(),
       data: initial.data,
       publish: true,
       createdAt: initial.updatedAt,
@@ -32,7 +32,7 @@ export async function bootstrapOberon(config: OberonConfig) {
       key: example.key,
       type: example.type,
       path: example.path,
-      revisionId: createRevisionId(),
+      revisionId: createTimeOrderedId(),
       data: example.data,
       publish: true,
       createdAt: example.updatedAt,

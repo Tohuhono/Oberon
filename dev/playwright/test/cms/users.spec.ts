@@ -33,6 +33,10 @@ async function deletePageIfPresent(page: Page, key: string) {
   }
   await expect(deleteButton).toBeEnabled()
   await deleteButton.click()
+  await page
+    .getByRole("dialog", { name: "Delete Page?" })
+    .getByRole("button", { name: "Delete", exact: true })
+    .click()
   await expect(page.getByRole("link", { name: key, exact: true })).toHaveCount(0)
 }
 

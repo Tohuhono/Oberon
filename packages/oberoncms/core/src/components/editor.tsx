@@ -69,7 +69,6 @@ function ComponentEditor({
       onPublish={onPublish}
       header={
         <Header
-          componentKey={component.key}
           routePath={routePath}
           type={component.type}
           latestRevisionId={component.latestRevisionId}

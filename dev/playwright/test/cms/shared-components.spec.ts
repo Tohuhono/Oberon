@@ -61,6 +61,7 @@ test.describe("CMS Shared components", { tag: "@cms" }, () => {
     async ({ cms, sharedName }) => {
       await createSharedComponent(cms, sharedName)
       await publishSharedComponent(cms)
+      await cms.reload()
       await insertComponent(cms, sharedName)
       const canvas = cms.frameLocator("iframe#preview-frame")
       await expect(

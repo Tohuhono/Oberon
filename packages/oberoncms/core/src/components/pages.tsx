@@ -24,6 +24,7 @@ import { z } from "zod"
 import { clearLocalData } from "../hooks/use-local-data"
 import { useOberonActions, useOberonNavigation } from "../hooks/use-oberon"
 import { PagePathSchema, type OberonPageMeta } from "../lib/dtd"
+import { getPublicationStatusLabel, parsePagePath } from "../lib/utils"
 
 const AddPagePathSchema = z.object({ path: PagePathSchema })
 
@@ -66,7 +67,6 @@ const useOberonPages = (pages: OberonPageMeta[]) => {
           },
         ])
         await addComponent({ path, type: "page" })
-        refresh()
       })
     },
     copyPage: (source: OberonPageMeta) => {
@@ -92,7 +92,6 @@ const useOberonPages = (pages: OberonPageMeta[]) => {
           revisionId: source.latestRevisionId,
         })
         await addComponent({ path: newPath, type: "page", data: revision?.data })
-        refresh()
       })
     },
     unpublishPage: (target: OberonPageMeta) => {
@@ -103,7 +102,6 @@ const useOberonPages = (pages: OberonPageMeta[]) => {
           ),
         )
         await unpublishComponent({ key: target.key })
-        refresh()
       })
     },
     renamePagePath: async (oldPath: string, newPath: string) => {
@@ -120,18 +118,59 @@ const useOberonPages = (pages: OberonPageMeta[]) => {
         await deleteComponent({ key: target.key })
         clearLocalData(target.key)
         clearLocalData(target.path)
-        refresh()
       })
     },
   }
 }
 
-const parsePath = (key: string) => {
-  if (!key) {
-    return ""
-  }
+function DeletePageDialog({
+  route,
+  disabled,
+  onDelete,
+}: {
+  route: string
+  disabled?: boolean
+  onDelete: () => void
+}) {
+  const [open, setOpen] = useState(false)
 
-  return (key.charAt(0) === "/" ? key : "/" + key).replace(" ", "_")
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger
+        render={
+          <Button
+            aria-label={`Delete ${route}`}
+            variant="destructive"
+            size="sm"
+            disabled={disabled}
+          />
+        }
+      >
+        Delete
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Delete Page?</DialogTitle>
+          <DialogDescription>
+            This permanently deletes {route} and its Revision history.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
+          <Button
+            variant="destructive"
+            disabled={disabled}
+            onClick={() => {
+              setOpen(false)
+              onDelete()
+            }}
+          >
+            Delete
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
 }
 
 function RenamePageDialog({
@@ -196,7 +235,7 @@ function RenamePageDialog({
         <Input
           aria-label="New page path"
           value={nextPath}
-          onChange={(e) => setNextPath(parsePath(e.currentTarget.value))}
+          onChange={(e) => setNextPath(parsePagePath(e.currentTarget.value))}
         />
         {error && (
           <p role="alert" className="text-sm text-destructive">
@@ -252,7 +291,7 @@ export function Pages({ pages: serverPages }: { pages: OberonPageMeta[] }) {
                     disabled={isPending}
                     {...field}
                     onChange={(e) => {
-                      form.setValue("path", parsePath(e.currentTarget.value))
+                      form.setValue("path", parsePagePath(e.currentTarget.value))
                     }}
                   />
                 </FormControl>
@@ -277,7 +316,6 @@ export function Pages({ pages: serverPages }: { pages: OberonPageMeta[] }) {
           pending,
         } = page
         const isPublished = publishedRevisionId !== null
-        const hasUnpublishedChanges = isPublished && publishedRevisionId !== latestRevisionId
 
         return (
           <Fragment key={key}>
@@ -294,11 +332,7 @@ export function Pages({ pages: serverPages }: { pages: OberonPageMeta[] }) {
             </Link>
             <div className="flex items-center gap-1 text-xs">
               <span className="rounded-full border px-2 py-0.5">
-                {isPublished
-                  ? hasUnpublishedChanges
-                    ? "Published (edited)"
-                    : "Published"
-                  : "Unpublished"}
+                {getPublicationStatusLabel({ publishedRevisionId, latestRevisionId })}
               </span>
               {isPublished && (
                 <Button
@@ -346,15 +380,7 @@ export function Pages({ pages: serverPages }: { pages: OberonPageMeta[] }) {
               Copy
             </Button>
 
-            <Button
-              aria-label={`Delete ${route}`}
-              variant="destructive"
-              size="sm"
-              onClick={() => deletePage(page)}
-              disabled={pending}
-            >
-              Delete
-            </Button>
+            <DeletePageDialog route={route} disabled={pending} onDelete={() => deletePage(page)} />
           </Fragment>
         )
       })}

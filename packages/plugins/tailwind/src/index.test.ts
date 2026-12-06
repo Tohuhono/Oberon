@@ -2,7 +2,7 @@ import { resolve } from "path"
 
 import { fromPartial, test } from "@dev/vitest"
 import type { OberonAdapter, OberonPluginAdapter, PageData } from "@oberoncms/core"
-import { createRevisionId, NotImplementedError, ResponseError } from "@oberoncms/core"
+import { createTimeOrderedId, NotImplementedError, ResponseError } from "@oberoncms/core"
 import { createPluginTest, createStorageAdapterFactory } from "@oberoncms/testing"
 import { z } from "zod"
 
@@ -109,7 +109,7 @@ tailwindTest.describe("tailwind plugin", { tags: ["ai", "issue-314", "issue-407"
     "keeps previous stylesheet URLs available, ignores unpublished Components, and clears unused classes on bootstrap",
     async ({ expect, adapter, plugin, create, publish }) => {
       const now = new Date("2025-01-01T00:00:00.000Z")
-      const rev1 = createRevisionId()
+      const rev1 = createTimeOrderedId()
       await create({
         key: "page-home",
         type: "page",
@@ -120,7 +120,6 @@ tailwindTest.describe("tailwind plugin", { tags: ["ai", "issue-314", "issue-407"
         createdAt: now,
         createdBy: "test@oberon.invalid",
       })
-      // Unpublished component must not mutate Tailwind state
       await expect(getStylesheetPath(adapter)).resolves.toBeNull()
 
       await publish({
@@ -132,7 +131,7 @@ tailwindTest.describe("tailwind plugin", { tags: ["ai", "issue-314", "issue-407"
       const firstPath = await getStylesheetPath(adapter)
       expect(firstPath).not.toBeNull()
 
-      const rev2 = createRevisionId()
+      const rev2 = createTimeOrderedId()
       await adapter.saveRevision({
         componentKey: "page-home",
         revisionId: rev2,
@@ -149,7 +148,7 @@ tailwindTest.describe("tailwind plugin", { tags: ["ai", "issue-314", "issue-407"
       const secondPath = await getStylesheetPath(adapter)
       expect(secondPath).not.toBe(firstPath)
 
-      const rev3 = createRevisionId()
+      const rev3 = createTimeOrderedId()
       await adapter.saveRevision({
         componentKey: "page-home",
         revisionId: rev3,
@@ -190,7 +189,7 @@ tailwindTest.describe("tailwind plugin", { tags: ["ai", "issue-314", "issue-407"
         key: "page-home",
         type: "page",
         path: "/",
-        revisionId: createRevisionId(),
+        revisionId: createTimeOrderedId(),
         data: pageData("underline"),
         publish: true,
         createdAt: now,
@@ -218,7 +217,7 @@ tailwindTest.describe("tailwind plugin", { tags: ["ai", "issue-314", "issue-407"
         next: adapter.publishRelease,
       })
 
-      const revSame = createRevisionId()
+      const revSame = createTimeOrderedId()
       await adapter.saveRevision({
         componentKey: "page-home",
         revisionId: revSame,
@@ -234,7 +233,7 @@ tailwindTest.describe("tailwind plugin", { tags: ["ai", "issue-314", "issue-407"
       })
       await expect(getStylesheetPath(adapter)).resolves.toBe(baselinePath)
 
-      const nestedRev = createRevisionId()
+      const nestedRev = createTimeOrderedId()
       await adapter.createComponent({
         key: "page-nested",
         type: "page",
@@ -257,7 +256,7 @@ tailwindTest.describe("tailwind plugin", { tags: ["ai", "issue-314", "issue-407"
         },
       })
 
-      const releaseId = createRevisionId()
+      const releaseId = createTimeOrderedId()
       await adapter.createRelease({
         id: releaseId,
         title: "Style release",
@@ -313,7 +312,7 @@ tailwindTest.describe("tailwind plugin", { tags: ["ai", "issue-314", "issue-407"
       await create({
         key: "/_shared/banner",
         type: "shared",
-        revisionId: createRevisionId(),
+        revisionId: createTimeOrderedId(),
         publish: true,
         createdAt: updatedAt,
         createdBy: "test",
@@ -323,7 +322,7 @@ tailwindTest.describe("tailwind plugin", { tags: ["ai", "issue-314", "issue-407"
         key: "page-home",
         type: "page",
         path: "/",
-        revisionId: createRevisionId(),
+        revisionId: createTimeOrderedId(),
         publish: true,
         createdAt: updatedAt,
         createdBy: "test",
@@ -353,7 +352,7 @@ tailwindTest.describe("tailwind plugin", { tags: ["ai", "issue-314", "issue-407"
         expect(initialCss).toContain(utility)
       }
 
-      const nextRev = createRevisionId()
+      const nextRev = createTimeOrderedId()
       await adapter.saveRevision({
         componentKey: "/_shared/banner",
         revisionId: nextRev,
@@ -437,7 +436,7 @@ tailwindTest.describe("tailwind plugin", { tags: ["ai", "issue-314", "issue-407"
         key: "page-home",
         type: "page",
         path: "/",
-        revisionId: createRevisionId(),
+        revisionId: createTimeOrderedId(),
         data: pageData("underline"),
         publish: true,
         createdAt: now,
@@ -446,7 +445,7 @@ tailwindTest.describe("tailwind plugin", { tags: ["ai", "issue-314", "issue-407"
       await plugin.bootstrap?.()
       const href = await getStylesheetPath(adapter)
 
-      const rev2 = createRevisionId()
+      const rev2 = createTimeOrderedId()
       await adapter.saveRevision({
         componentKey: "page-home",
         revisionId: rev2,

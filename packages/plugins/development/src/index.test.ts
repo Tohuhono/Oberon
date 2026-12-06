@@ -2,7 +2,7 @@ import { rm } from "fs/promises"
 import { resolve } from "path"
 
 import { expect, test, fromPartial, vi } from "@dev/vitest"
-import { createRevisionId, INITIAL_DATA, type OberonPluginAdapter } from "@oberoncms/core"
+import { createTimeOrderedId, INITIAL_DATA, type OberonPluginAdapter } from "@oberoncms/core"
 import { getAdapter } from "@oberoncms/sqlite/adapter"
 import { createAdapterTest, createAdapterTests } from "@oberoncms/testing"
 
@@ -124,7 +124,7 @@ developmentAdapterTest.describe(
           key: pageKey,
           type: "page",
           path: "/migration-page",
-          revisionId: createRevisionId(),
+          revisionId: createTimeOrderedId(),
           publish: true,
           createdAt: updatedAt,
           createdBy: user.email,
@@ -135,7 +135,7 @@ developmentAdapterTest.describe(
         })
         await storage.saveRevision({
           componentKey: pageKey,
-          revisionId: createRevisionId(),
+          revisionId: createTimeOrderedId(),
           createdAt: new Date(updatedAt.getTime() + 1000),
           createdBy: user.email,
           data: {
@@ -146,7 +146,7 @@ developmentAdapterTest.describe(
         await storage.createComponent({
           key: sharedKey,
           type: "shared",
-          revisionId: createRevisionId(),
+          revisionId: createTimeOrderedId(),
           publish: false,
           createdAt: updatedAt,
           createdBy: user.email,

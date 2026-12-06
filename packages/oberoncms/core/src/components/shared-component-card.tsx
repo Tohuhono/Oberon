@@ -24,6 +24,7 @@ import {
   getSharedComponentTitle,
   sharedComponentEditorUrl,
 } from "../lib/shared-components"
+import { getPublicationStatusLabel } from "../lib/utils"
 
 export function SharedComponentCard({
   sharedComponent,
@@ -39,12 +40,9 @@ export function SharedComponentCard({
   const [isUnpublishing, startUnpublish] = useTransition()
   const labels = getSharedComponentExposures(sharedComponent.data).map(({ label }) => label)
   const componentTypes = [...new Set(sharedComponent.data.content.map(({ type }) => type))]
-  const componentUrl = canWrite
-    ? sharedComponentEditorUrl(sharedComponent.key)
-    : `/cms/preview${sharedComponent.key}`
+  const componentUrl = sharedComponentEditorUrl(sharedComponent.key)
+  const title = getSharedComponentTitle(sharedComponent.data, sharedComponent.key)
   const isPublished = sharedComponent.publishedRevisionId !== null
-  const hasUnpublishedChanges =
-    isPublished && sharedComponent.publishedRevisionId !== sharedComponent.latestRevisionId
 
   return (
     <article className="rounded-lg border bg-card p-4 text-card-foreground">
@@ -52,11 +50,7 @@ export function SharedComponentCard({
         <div className="flex items-center gap-2">
           <LayersIcon aria-hidden="true" className="text-primary" />
           <span className="rounded-full border px-2 py-0.5 text-xs">
-            {isPublished
-              ? hasUnpublishedChanges
-                ? "Published (edited)"
-                : "Published"
-              : "Unpublished"}
+            {getPublicationStatusLabel(sharedComponent)}
           </span>
         </div>
         <span className="rounded-full border border-primary/20 bg-primary/5 px-2 py-1 text-xs">
@@ -66,9 +60,13 @@ export function SharedComponentCard({
         </span>
       </div>
       <h2 className="mt-3 text-lg font-semibold">
-        <Link className="hover:underline" href={componentUrl}>
-          {getSharedComponentTitle(sharedComponent.data, sharedComponent.key)}
-        </Link>
+        {canWrite ? (
+          <Link className="hover:underline" href={componentUrl}>
+            {title}
+          </Link>
+        ) : (
+          title
+        )}
       </h2>
       <p className="mt-1 min-h-5 text-xs text-muted-foreground">
         {labels.length ? labels.join(" / ") : "The complete design stays connected to this source."}
@@ -107,9 +105,11 @@ export function SharedComponentCard({
           </Button>
         )}
         {canWrite && <DeleteSharedComponent componentKey={sharedComponent.key} />}
-        <Link className={buttonVariants({ size: "sm" })} href={componentUrl}>
-          {canWrite ? "Edit source" : "Preview source"}
-        </Link>
+        {canWrite && (
+          <Link className={buttonVariants({ size: "sm" })} href={componentUrl}>
+            Edit source
+          </Link>
+        )}
       </div>
     </article>
   )

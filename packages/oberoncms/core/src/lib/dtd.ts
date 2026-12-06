@@ -586,6 +586,11 @@ export type OberonAdapter = OberonPluginAdapter & {
   getAllPaths: () => Promise<Array<{ path: string[] }>>
   getConfig: () => Promise<OberonSiteConfig>
   migrateData: (user: OberonUser) => Promise<StreamResponseChunk<TransformResult | MigrationResult>>
+  restoreRevision: (data: {
+    componentKey: string
+    revisionId: string
+    createdBy: string
+  }) => Promise<OberonRevision>
 }
 
 export type OberonPluginPhase = "bootstrap" | "runtime"

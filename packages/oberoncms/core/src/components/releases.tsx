@@ -16,12 +16,8 @@ import {
   type ReleaseListContextData,
 } from "../lib/dtd"
 import { getSharedComponentTitle } from "../lib/shared-components"
+import { parsePagePath } from "../lib/utils"
 import { Menu } from "./menu"
-
-const parsePath = (value: string) => {
-  if (!value) return ""
-  return (value.charAt(0) === "/" ? value : "/" + value).replace(" ", "_")
-}
 
 function getComponentLabel(
   componentKey: string,
@@ -67,7 +63,7 @@ function hasIndependentPublishConflict(
   return false
 }
 
-function ReleaseCard({
+function useReleaseCard({
   release,
   pages,
   sharedComponents,
@@ -90,10 +86,8 @@ function ReleaseCard({
   const [stagedPath, setStagedPath] = useState("")
   const [pathError, setPathError] = useState<string | null>(null)
 
-  const isOpen = release.status === "open"
   const selectedPage = pagesByKey.get(selectedKey)
   const selectedComponent = selectedPage ?? sharedByKey.get(selectedKey)
-  const entries = Object.entries(release.entries)
 
   const handleStageEntry = () => {
     if (!selectedComponent) return
@@ -151,12 +145,9 @@ function ReleaseCard({
 
   const handlePublishRelease = () => {
     startTransition(async () => {
-      try {
-        await publishRelease({ id: release.id })
-        refresh()
-      } catch {
-        // Error toast is shown by unwrapServerAction
-      }
+      await publishRelease({ id: release.id })
+        .then(() => refresh())
+        .catch(() => undefined)
     })
   }
 
@@ -166,6 +157,59 @@ function ReleaseCard({
       refresh()
     })
   }
+
+  return {
+    isPending,
+    selectedKey,
+    selectedPage,
+    publicationAction,
+    stagedPath,
+    pathError,
+    setSelectedKey: (value: string) => {
+      setSelectedKey(value)
+      setStagedPath("")
+      setPathError(null)
+    },
+    setPublicationAction,
+    setStagedPath,
+    handleStageEntry,
+    handleRemoveEntry,
+    handlePublishRelease,
+    handleDeleteRelease,
+  }
+}
+
+function ReleaseCard({
+  release,
+  pages,
+  sharedComponents,
+  pagesByKey,
+  sharedByKey,
+}: {
+  release: OberonRelease
+  pages: OberonPageMeta[]
+  sharedComponents: OberonSharedComponentRecord[]
+  pagesByKey: Map<string, OberonPageMeta>
+  sharedByKey: Map<string, OberonSharedComponentRecord>
+}) {
+  const {
+    isPending,
+    selectedKey,
+    selectedPage,
+    publicationAction,
+    stagedPath,
+    pathError,
+    setSelectedKey,
+    setPublicationAction,
+    setStagedPath,
+    handleStageEntry,
+    handleRemoveEntry,
+    handlePublishRelease,
+    handleDeleteRelease,
+  } = useReleaseCard({ release, pages, sharedComponents, pagesByKey, sharedByKey })
+
+  const isOpen = release.status === "open"
+  const entries = Object.entries(release.entries)
 
   return (
     <article className="space-y-4 rounded-lg border bg-card p-4 text-card-foreground">
@@ -272,11 +316,7 @@ function ReleaseCard({
               aria-label={`Select component for ${release.title}`}
               className="rounded border bg-background px-2 py-1 text-sm"
               value={selectedKey}
-              onChange={(e) => {
-                setSelectedKey(e.currentTarget.value)
-                setStagedPath("")
-                setPathError(null)
-              }}
+              onChange={(e) => setSelectedKey(e.currentTarget.value)}
             >
               {pages.map((page) => (
                 <option key={page.key} value={page.key}>
@@ -310,7 +350,7 @@ function ReleaseCard({
                 placeholder="Optional new path (e.g. /new-url)"
                 className="max-w-xs"
                 value={stagedPath}
-                onChange={(e) => setStagedPath(parsePath(e.currentTarget.value))}
+                onChange={(e) => setStagedPath(parsePagePath(e.currentTarget.value))}
               />
             )}
             <Button size="sm" variant="outline" disabled={isPending} onClick={handleStageEntry}>

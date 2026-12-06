@@ -3,7 +3,7 @@ import { NotImplementedError, type ClientAction } from "./dtd"
 let lastTimestamp = 0
 let sequence = 0
 
-export function createRevisionId() {
+export function createTimeOrderedId() {
   const now = Date.now()
   if (now > lastTimestamp) {
     lastTimestamp = now
@@ -112,6 +112,27 @@ export function notImplemented(action: string) {
       `No oberon plugin provided for ${action} action, please check your oberon adapter configuration.`,
     )
   }
+}
+
+export function parsePagePath(value: string) {
+  if (!value) {
+    return ""
+  }
+
+  return (value.charAt(0) === "/" ? value : "/" + value).replace(" ", "_")
+}
+
+export function getPublicationStatusLabel({
+  publishedRevisionId,
+  latestRevisionId,
+}: {
+  publishedRevisionId: string | null
+  latestRevisionId: string
+}) {
+  if (!publishedRevisionId) {
+    return "Unpublished"
+  }
+  return publishedRevisionId === latestRevisionId ? "Published" : "Published (edited)"
 }
 
 export function isValidKey<TObj extends object>(key: PropertyKey, obj: TObj): key is keyof TObj {

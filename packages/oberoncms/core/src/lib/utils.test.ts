@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@dev/vitest"
 
-import { componentTag, createRevisionId, pathTag } from "../index"
+import { componentTag, createTimeOrderedId, pathTag } from "../index"
 
 describe("componentTag and pathTag", { tags: ["ai", "issue-381"] }, () => {
   it.each([
@@ -24,8 +24,8 @@ describe("componentTag and pathTag", { tags: ["ai", "issue-381"] }, () => {
     expect(tag1).not.toBe(compTag)
   })
 
-  it("generates strictly monotonic time-ordered revision IDs", () => {
-    const ids = Array.from({ length: 20 }, () => createRevisionId())
+  it("generates strictly monotonic time-ordered IDs", () => {
+    const ids = Array.from({ length: 20 }, () => createTimeOrderedId())
     const sorted = [...ids].sort()
     expect(ids).toEqual(sorted)
     expect(new Set(ids).size).toBe(ids.length)
