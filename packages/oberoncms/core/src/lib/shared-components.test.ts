@@ -3,7 +3,7 @@ import { Render as PuckRender, type Config } from "@puckeditor/core"
 import { createElement, type ReactNode } from "react"
 import { renderToReadableStream } from "react-dom/server"
 
-import { withSharedComponents } from "../components/shared-component-render"
+import { withSharedComponents } from "../components/shared-components/render"
 import {
   AddComponentSchema,
   type OberonAdapter,

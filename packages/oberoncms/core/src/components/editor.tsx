@@ -7,9 +7,9 @@ import { useBrowserDraftsReady, useLocalData } from "../hooks/use-local-data"
 import { useOberonActions } from "../hooks/use-oberon"
 import type { OberonComponentRecord, SharedComponentLibrary } from "../lib/dtd"
 import { Header } from "./editor/header"
+import { SharedExposurePanel } from "./editor/shared-exposure-panel"
+import { SharedInstancePanel } from "./editor/shared-instance-panel"
 import { EditorWorkspace } from "./editor/workspace"
-import { SharedExposurePanel } from "./shared-exposure-panel"
-import { SharedInstancePanel } from "./shared-instance-panel"
 
 export function Editor(props: {
   component: OberonComponentRecord
