@@ -3,19 +3,9 @@
 import { LayersIcon } from "@radix-ui/react-icons"
 import { Button, buttonVariants } from "@tohuhono/ui/button"
 import { LocalDate } from "@tohuhono/ui/date"
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@tohuhono/ui/dialog"
 import { Link } from "@tohuhono/ui/link"
-import { useState, useTransition } from "react"
 
+import { useAsyncAction } from "../hooks/use-async-action"
 import { clearLocalData } from "../hooks/use-local-data"
 import { useOberonActions, useOberonNavigation } from "../hooks/use-oberon"
 import type { OberonSharedComponentRecord } from "../lib/dtd"
@@ -25,6 +15,29 @@ import {
   sharedComponentEditorUrl,
 } from "../lib/shared-components"
 import { getPublicationStatusLabel } from "../lib/utils"
+import { ConfirmDialog } from "./confirm-dialog"
+import { StatusBadge } from "./status-badge"
+
+function useSharedComponentCard(componentKey: string) {
+  const { unpublishComponent, deleteComponent } = useOberonActions()
+  const { refresh } = useOberonNavigation()
+  const { isPending: isUnpublishing, run } = useAsyncAction()
+
+  const handleUnpublish = () => {
+    run(async () => {
+      await unpublishComponent({ key: componentKey })
+      refresh()
+    })
+  }
+
+  const handleDelete = async () => {
+    await deleteComponent({ key: componentKey })
+    clearLocalData(componentKey)
+    refresh()
+  }
+
+  return { isUnpublishing, handleUnpublish, handleDelete }
+}
 
 export function SharedComponentCard({
   sharedComponent,
@@ -35,9 +48,9 @@ export function SharedComponentCard({
   canWrite: boolean
   nestedInCount: number
 }) {
-  const { unpublishComponent } = useOberonActions()
-  const { refresh } = useOberonNavigation()
-  const [isUnpublishing, startUnpublish] = useTransition()
+  const { isUnpublishing, handleUnpublish, handleDelete } = useSharedComponentCard(
+    sharedComponent.key,
+  )
   const labels = getSharedComponentExposures(sharedComponent.data).map(({ label }) => label)
   const componentTypes = [...new Set(sharedComponent.data.content.map(({ type }) => type))]
   const componentUrl = sharedComponentEditorUrl(sharedComponent.key)
@@ -49,9 +62,7 @@ export function SharedComponentCard({
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <LayersIcon aria-hidden="true" className="text-primary" />
-          <span className="rounded-full border px-2 py-0.5 text-xs">
-            {getPublicationStatusLabel(sharedComponent)}
-          </span>
+          <StatusBadge>{getPublicationStatusLabel(sharedComponent)}</StatusBadge>
         </div>
         <span className="rounded-full border border-primary/20 bg-primary/5 px-2 py-1 text-xs">
           {labels.length
@@ -90,21 +101,20 @@ export function SharedComponentCard({
       )}
       <div className="mt-4 flex justify-end gap-2">
         {canWrite && isPublished && (
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={isUnpublishing}
-            onClick={() => {
-              startUnpublish(async () => {
-                await unpublishComponent({ key: sharedComponent.key })
-                refresh()
-              })
-            }}
-          >
+          <Button size="sm" variant="outline" disabled={isUnpublishing} onClick={handleUnpublish}>
             Unpublish
           </Button>
         )}
-        {canWrite && <DeleteSharedComponent componentKey={sharedComponent.key} />}
+        {canWrite && (
+          <ConfirmDialog
+            trigger={<Button size="sm" variant="destructive" />}
+            triggerLabel="Delete"
+            title="Delete Shared component?"
+            description="Published Pages and other Shared components will omit this content. Deleting a Shared component does not check browser drafts."
+            confirmLabel="Delete"
+            onConfirm={handleDelete}
+          />
+        )}
         {canWrite && (
           <Link className={buttonVariants({ size: "sm" })} href={componentUrl}>
             Edit source
@@ -112,65 +122,5 @@ export function SharedComponentCard({
         )}
       </div>
     </article>
-  )
-}
-
-function useDeleteSharedComponent(componentKey: string) {
-  const { deleteComponent } = useOberonActions()
-  const { refresh } = useOberonNavigation()
-  const [open, setOpen] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [isDeleting, startTransition] = useTransition()
-
-  const onOpenChange = (nextOpen: boolean) => {
-    setOpen(nextOpen)
-    setError(null)
-  }
-
-  const deleteSharedComponent = () => {
-    setError(null)
-    startTransition(async () => {
-      try {
-        await deleteComponent({ key: componentKey })
-        clearLocalData(componentKey)
-        setOpen(false)
-        refresh()
-      } catch (cause) {
-        setError(cause instanceof Error ? cause.message : "Could not delete Shared component.")
-      }
-    })
-  }
-
-  return { open, error, isDeleting, onOpenChange, deleteSharedComponent }
-}
-
-function DeleteSharedComponent({ componentKey }: { componentKey: string }) {
-  const { open, error, isDeleting, onOpenChange, deleteSharedComponent } =
-    useDeleteSharedComponent(componentKey)
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogTrigger render={<Button size="sm" variant="destructive" />}>Delete</DialogTrigger>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Delete Shared component?</DialogTitle>
-          <DialogDescription>
-            Published Pages and other Shared components will omit this content. Deleting a Shared
-            component does not check browser drafts.
-          </DialogDescription>
-        </DialogHeader>
-        {error && (
-          <p role="alert" className="text-sm text-destructive">
-            {error}
-          </p>
-        )}
-        <DialogFooter>
-          <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
-          <Button variant="destructive" disabled={isDeleting} onClick={deleteSharedComponent}>
-            Delete
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   )
 }

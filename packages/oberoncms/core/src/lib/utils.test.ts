@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@dev/vitest"
 
 import { componentTag, createTimeOrderedId, pathTag } from "../index"
+import { previewUrl } from "./utils"
 
 describe("componentTag and pathTag", { tags: ["ai", "issue-381"] }, () => {
   it.each([
@@ -29,5 +30,15 @@ describe("componentTag and pathTag", { tags: ["ai", "issue-381"] }, () => {
     const sorted = [...ids].sort()
     expect(ids).toEqual(sorted)
     expect(new Set(ids).size).toBe(ids.length)
+  })
+
+  it("builds preview URLs for root, nested paths, revisions, and releases", () => {
+    expect(previewUrl({ path: "/" })).toBe("/cms/preview")
+    expect(previewUrl({ path: "/about" })).toBe("/cms/preview/about")
+    expect(previewUrl({ path: "/about", revisionId: "rev-1" })).toBe(
+      "/cms/preview/about?revision=rev-1",
+    )
+    expect(previewUrl({ path: "/", releaseId: "rel 1" })).toBe("/cms/preview?release=rel+1")
+    expect(previewUrl({ releaseId: "rel-2" })).toBe("/cms/preview?release=rel-2")
   })
 })

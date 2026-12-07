@@ -135,6 +135,27 @@ export function getPublicationStatusLabel({
   return publishedRevisionId === latestRevisionId ? "Published" : "Published (edited)"
 }
 
+export function previewUrl({
+  path,
+  revisionId,
+  releaseId,
+}: {
+  path?: string
+  revisionId?: string
+  releaseId?: string
+}) {
+  const normalizedPath = !path || path === "/" ? "" : path.startsWith("/") ? path : `/${path}`
+  const base = `/cms/preview${normalizedPath}`
+  const params = new URLSearchParams()
+  if (releaseId) {
+    params.set("release", releaseId)
+  } else if (revisionId) {
+    params.set("revision", revisionId)
+  }
+  const query = params.toString()
+  return query ? `${base}?${query}` : base
+}
+
 export function isValidKey<TObj extends object>(key: PropertyKey, obj: TObj): key is keyof TObj {
   return key in obj
 }

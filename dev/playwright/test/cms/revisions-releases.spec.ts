@@ -109,11 +109,13 @@ test.describe("CMS Revisions, Unpublish, Rename, and Releases", { tag: "@cms" },
         has: cms.getByRole("heading", { name: releaseTitle, exact: true }),
       })
       await releaseCard
-        .getByLabel(`Select component for ${releaseTitle}`, { exact: true })
-        .selectOption({ label: `Page: ${cmsSeededPageKey}` })
+        .getByRole("combobox", { name: `Select component for ${releaseTitle}`, exact: true })
+        .click()
+      await cms.getByRole("option", { name: `Page: ${cmsSeededPageKey}`, exact: true }).click()
       await releaseCard
-        .getByLabel(`Publication action for ${releaseTitle}`, { exact: true })
-        .selectOption("publish")
+        .getByRole("combobox", { name: `Publication action for ${releaseTitle}`, exact: true })
+        .click()
+      await cms.getByRole("option", { name: "Publish latest", exact: true }).click()
       await releaseCard
         .getByLabel(`Staged path for ${releaseTitle}`, { exact: true })
         .fill(movedPath)

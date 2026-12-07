@@ -7,29 +7,12 @@ import { useBrowserDraftsReady, useLocalData } from "../hooks/use-local-data"
 import { useOberonActions, useOberonNavigation } from "../hooks/use-oberon"
 import type { OberonEditorComponent, OberonRevisionMeta, SharedComponentLibrary } from "../lib/dtd"
 import { Header } from "./editor/header"
+import { RevisionHistoryDialog } from "./editor/revision-history-dialog"
 import { EditorWorkspace } from "./editor/workspace"
 import { SharedExposurePanel } from "./shared-exposure-panel"
 import { SharedInstancePanel } from "./shared-instance-panel"
 
-export function Editor(props: {
-  component: OberonEditorComponent
-  revisions: OberonRevisionMeta[]
-  config: Config
-  sharedComponents: SharedComponentLibrary
-  returnTo: string | null
-}) {
-  return useBrowserDraftsReady() ? (
-    <ComponentEditor key={`${props.component.key}:${props.component.revisionId}`} {...props} />
-  ) : null
-}
-
-function ComponentEditor({
-  component,
-  revisions,
-  config,
-  sharedComponents,
-  returnTo,
-}: Parameters<typeof Editor>[0]) {
+function useEditorLifecycle(component: OberonEditorComponent, config: Config) {
   const { publishComponent, saveRevision, unpublishComponent, restoreRevision } = useOberonActions()
   const { refresh } = useOberonNavigation()
   const [localData, setLocalData] = useLocalData(component.key, config)
@@ -58,6 +41,30 @@ function ComponentEditor({
     refresh()
   }
 
+  return { editorData, setLocalData, onSave, onPublish, onUnpublish, onRestore }
+}
+
+export function Editor(props: {
+  component: OberonEditorComponent
+  revisions: OberonRevisionMeta[]
+  config: Config
+  sharedComponents: SharedComponentLibrary
+  returnTo: string | null
+}) {
+  return useBrowserDraftsReady() ? (
+    <ComponentEditor key={`${props.component.key}:${props.component.revisionId}`} {...props} />
+  ) : null
+}
+
+function ComponentEditor({
+  component,
+  revisions,
+  config,
+  sharedComponents,
+  returnTo,
+}: Parameters<typeof Editor>[0]) {
+  const { editorData, setLocalData, onSave, onPublish, onUnpublish, onRestore } =
+    useEditorLifecycle(component, config)
   const routePath = component.path ?? component.key
 
   return (
@@ -71,14 +78,20 @@ function ComponentEditor({
         <Header
           routePath={routePath}
           type={component.type}
-          latestRevisionId={component.latestRevisionId}
-          publishedRevisionId={component.publishedRevisionId}
-          revisions={revisions}
+          isPublished={component.publishedRevisionId !== null}
           returnTo={returnTo}
+          historySlot={
+            <RevisionHistoryDialog
+              routePath={routePath}
+              latestRevisionId={component.latestRevisionId}
+              publishedRevisionId={component.publishedRevisionId}
+              revisions={revisions}
+              onRestore={onRestore}
+            />
+          }
           onSave={onSave}
           onPublish={onPublish}
           onUnpublish={onUnpublish}
-          onRestore={onRestore}
         />
       }
       fieldsFooter={
