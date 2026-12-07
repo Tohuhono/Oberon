@@ -3,30 +3,103 @@
 import { type Config } from "@puckeditor/core"
 import { LayersIcon } from "@radix-ui/react-icons"
 import { Button } from "@tohuhono/ui/button"
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@tohuhono/ui/dialog"
 import { Input } from "@tohuhono/ui/input"
-import { useState, useTransition } from "react"
+import { useState } from "react"
 import useSWR from "swr"
 
-import { useOberonActions, useOberonNavigation } from "../hooks/use-oberon"
+import { useOberonActions } from "../hooks/use-oberon"
 import { type OberonSharedComponentRecord } from "../lib/dtd"
-import {
-  countSharedComponentReferences,
-  createSharedComponent,
-  getSharedComponentTitle,
-  sharedComponentEditorUrl,
-} from "../lib/shared-components"
+import { countSharedComponentReferences, getSharedComponentTitle } from "../lib/shared-components"
 import { Menu } from "./menu"
-import { SharedComponentCard } from "./shared-component-card"
+import { SharedComponentCard } from "./shared-components/card"
+import { CreateSharedComponentDialog } from "./shared-components/create-dialog"
+
+function useSharedComponents(sharedComponents: OberonSharedComponentRecord[], config: Config) {
+  const { can } = useOberonActions()
+  const { data: canWrite = false } = useSWR("/can/pages/write", () =>
+    can({ action: "pages", permission: "write" }),
+  )
+  const [search, setSearch] = useState("")
+  const query = search.trim().toLocaleLowerCase()
+  const filteredComponents = sharedComponents.filter(({ key, data }) =>
+    getSharedComponentTitle(data, key).toLocaleLowerCase().includes(query),
+  )
+  const nestedInCounts = countSharedComponentReferences(sharedComponents, config)
+
+  return { canWrite, search, setSearch, filteredComponents, nestedInCounts }
+}
+
+function SharedComponentGrid({
+  components,
+  search,
+  canWrite,
+  nestedInCounts,
+  onClearSearch,
+}: {
+  components: OberonSharedComponentRecord[]
+  search: string
+  canWrite: boolean
+  nestedInCounts: Map<string, number>
+  onClearSearch: () => void
+}) {
+  if (components.length) {
+    return (
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {components.map((item) => (
+          <SharedComponentCard
+            key={item.key}
+            sharedComponent={item}
+            canWrite={canWrite}
+            nestedInCount={nestedInCounts.get(item.key) ?? 0}
+          />
+        ))}
+      </div>
+    )
+  }
+
+  if (search) {
+    return (
+      <div className="rounded-lg border border-dashed p-10 text-center">
+        <p>No matching Shared components</p>
+        <Button className="mt-3" variant="outline" onClick={onClearSearch}>
+          Clear search
+        </Button>
+      </div>
+    )
+  }
+
+  return (
+    <div className="rounded-lg border border-dashed p-10 text-center">
+      <LayersIcon aria-hidden="true" className="mx-auto mb-2 text-primary" />
+      <h2 className="text-lg font-semibold">Start with something worth sharing</h2>
+      <p className="mt-2 text-sm text-muted-foreground">
+        Try a Site header, a call to action or an Article layout.
+      </p>
+    </div>
+  )
+}
+
+function SharedComponentsGuide() {
+  return (
+    <section className="rounded-lg border bg-card p-5">
+      <h2 className="font-semibold">How Shared components work</h2>
+      <ol className="mt-3 grid gap-3 text-sm text-muted-foreground sm:grid-cols-3">
+        <li>
+          <span className="font-medium text-foreground">1. Author the source.</span> Build a design
+          once.
+        </li>
+        <li>
+          <span className="font-medium text-foreground">2. Choose Exposed props.</span> Decide what
+          each instance can change.
+        </li>
+        <li>
+          <span className="font-medium text-foreground">3. Publish once.</span> Every instance
+          receives the shared update.
+        </li>
+      </ol>
+    </section>
+  )
+}
 
 export function SharedComponents({
   sharedComponents,
@@ -35,17 +108,10 @@ export function SharedComponents({
   sharedComponents: OberonSharedComponentRecord[]
   config: Config
 }) {
-  const { can } = useOberonActions()
-  const { data: canWrite = false } = useSWR("/can/pages/write", () =>
-    can({ action: "pages", permission: "write" }),
+  const { canWrite, search, setSearch, filteredComponents, nestedInCounts } = useSharedComponents(
+    sharedComponents,
+    config,
   )
-
-  const [search, setSearch] = useState("")
-  const query = search.trim().toLocaleLowerCase()
-  const filteredComponents = sharedComponents.filter(({ key, data }) =>
-    getSharedComponentTitle(data, key).toLocaleLowerCase().includes(query),
-  )
-  const nestedInCounts = countSharedComponentReferences(sharedComponents, config)
 
   return (
     <div className="min-h-dvh bg-background">
@@ -60,7 +126,7 @@ export function SharedComponents({
             <h1 className="text-3xl font-semibold md:text-4xl">Shared components</h1>
             <p className="mt-2 text-sm text-muted-foreground">One source. Every instance.</p>
           </div>
-          {canWrite && <CreateSharedComponent />}
+          {canWrite && <CreateSharedComponentDialog />}
         </header>
         <div className="flex flex-wrap items-center gap-3">
           <Input
@@ -77,109 +143,15 @@ export function SharedComponents({
             Published changes update all instances
           </span>
         </div>
-        {filteredComponents.length ? (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {filteredComponents.map((item) => (
-              <SharedComponentCard
-                key={item.key}
-                sharedComponent={item}
-                canWrite={canWrite}
-                nestedInCount={nestedInCounts.get(item.key) ?? 0}
-              />
-            ))}
-          </div>
-        ) : search ? (
-          <div className="rounded-lg border border-dashed p-10 text-center">
-            <p>No matching Shared components</p>
-            <Button className="mt-3" variant="outline" onClick={() => setSearch("")}>
-              Clear search
-            </Button>
-          </div>
-        ) : (
-          <div className="rounded-lg border border-dashed p-10 text-center">
-            <LayersIcon aria-hidden="true" className="mx-auto mb-2 text-primary" />
-            <h2 className="text-lg font-semibold">Start with something worth sharing</h2>
-            <p className="mt-2 text-sm text-muted-foreground">
-              Try a Site header, a call to action or an Article layout.
-            </p>
-          </div>
-        )}
-        <section className="rounded-lg border bg-card p-5">
-          <h2 className="font-semibold">How Shared components work</h2>
-          <ol className="mt-3 grid gap-3 text-sm text-muted-foreground sm:grid-cols-3">
-            <li>
-              <span className="font-medium text-foreground">1. Author the source.</span> Build a
-              design once.
-            </li>
-            <li>
-              <span className="font-medium text-foreground">2. Choose Exposed props.</span> Decide
-              what each instance can change.
-            </li>
-            <li>
-              <span className="font-medium text-foreground">3. Publish once.</span> Every instance
-              receives the shared update.
-            </li>
-          </ol>
-        </section>
+        <SharedComponentGrid
+          components={filteredComponents}
+          search={search}
+          canWrite={canWrite}
+          nestedInCounts={nestedInCounts}
+          onClearSearch={() => setSearch("")}
+        />
+        <SharedComponentsGuide />
       </main>
     </div>
-  )
-}
-
-function useCreateSharedComponent() {
-  const { addComponent } = useOberonActions()
-  const { navigate } = useOberonNavigation()
-  const [name, setName] = useState("")
-  const [error, setError] = useState<string | null>(null)
-  const [isCreating, startTransition] = useTransition()
-
-  const clearError = () => setError(null)
-
-  const handleCreate = () => {
-    setError(null)
-    startTransition(async () => {
-      try {
-        const component = createSharedComponent(name)
-        await addComponent(component)
-        navigate(sharedComponentEditorUrl(component.key))
-      } catch (cause) {
-        setError(cause instanceof Error ? cause.message : "Could not create Shared component.")
-      }
-    })
-  }
-
-  return { name, setName, error, clearError, isCreating, handleCreate }
-}
-
-function CreateSharedComponent() {
-  const { name, setName, error, clearError, isCreating, handleCreate } = useCreateSharedComponent()
-
-  return (
-    <Dialog onOpenChange={clearError}>
-      <DialogTrigger render={<Button />}>+ New Shared component</DialogTrigger>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>New Shared component</DialogTitle>
-          <DialogDescription>Choose a name for this source.</DialogDescription>
-        </DialogHeader>
-        <Input
-          aria-label="Shared component name"
-          placeholder="For example, Site header"
-          value={name}
-          onChange={(event) => setName(event.currentTarget.value)}
-        />
-        {error && (
-          <p role="alert" className="text-sm text-destructive">
-            {error}
-          </p>
-        )}
-        <DialogFooter>
-          <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
-          <Button onClick={handleCreate} disabled={!name.trim() || isCreating}>
-            Create Shared component
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   )
 }

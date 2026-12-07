@@ -7,44 +7,54 @@ import {
   type ReactElement,
 } from "react"
 
-import type { ComponentType as OberonComponentType, SharedComponentLibrary } from "../lib/dtd"
+import type {
+  ComponentType as OberonComponentType,
+  PageData,
+  SharedComponentLibrary,
+} from "../../lib/dtd"
 import {
   getExposureField,
   getSharedComponentExposures,
   getSharedComponentTitle,
   getSharedInstanceProps,
-} from "../lib/shared-components"
-import { SharedSlot, SharedSlotOwner } from "./editor/shared-slot"
+} from "../../lib/shared-components"
+import { SharedSlot, SharedSlotOwner } from "./slot"
 
 function isRenderedSlot(value: unknown): value is SlotComponent {
   return typeof value === "function"
 }
 
-function renderSharedComponent(
-  key: string,
-  {
-    id,
-    puck: { metadata, isEditing },
-    ...values
-  }: Parameters<Config["components"][string]["render"]>[0],
-  config: Config,
-  library: SharedComponentLibrary,
-  RenderTree: ComponentType<ComponentProps<typeof Render>>,
+function resolveSharedRoot(
+  root: Config["root"],
+  options?: {
+    mode?: "edit" | "preview" | "render"
+    componentType?: OberonComponentType
+    previewRoot?: Config["root"]
+  },
 ) {
-  const stack = Array.isArray(metadata?.sharedComponentStack)
-    ? metadata.sharedComponentStack.filter((item): item is string => typeof item === "string")
-    : []
-  const sharedComponent = Object.hasOwn(library, key) ? library[key] : undefined
-  if (!sharedComponent) return createElement(Fragment)
-  if (stack.includes(key)) {
-    if (!isEditing) return createElement(Fragment)
-    return (
-      <p className="rounded border border-dashed p-2 text-sm">
-        {`Circular Shared component reference: ${getSharedComponentTitle(sharedComponent, key)}`}
-      </p>
-    )
+  const mode = options?.mode ?? "render"
+  if (mode === "edit" && options?.componentType === "shared") return undefined
+  if (mode === "preview") {
+    return options?.componentType === "shared"
+      ? options.previewRoot
+      : (root ?? options?.previewRoot)
   }
+  return root
+}
 
+function resolveSharedInstanceTree({
+  sharedComponent,
+  instanceId,
+  values,
+  config,
+  isEditing,
+}: {
+  sharedComponent: PageData
+  instanceId: string
+  values: Record<string, unknown>
+  config: Config
+  isEditing: boolean
+}) {
   const slots = new Map<string, Record<string, SlotComponent>>()
   const slotOwners = new Set<string>()
   const exposuresByNode = Map.groupBy(
@@ -57,7 +67,7 @@ function renderSharedComponent(
       const props: typeof node.props = {
         ...config.components[node.type]?.defaultProps,
         ...node.props,
-        id: `${id}__${node.props.id}`,
+        id: `${instanceId}__${node.props.id}`,
       }
       for (const exposure of exposuresByNode.get(node.props.id) ?? []) {
         if (!Object.hasOwn(values, exposure.key)) continue
@@ -89,14 +99,56 @@ function renderSharedComponent(
     }
   }
 
+  return { data, components, hasSlots: slots.size > 0 }
+}
+
+function SharedComponentInstance({
+  componentKey,
+  instanceProps: {
+    id,
+    puck: { metadata, isEditing },
+    ...values
+  },
+  config,
+  library,
+  RenderTree,
+}: {
+  componentKey: string
+  instanceProps: Parameters<Config["components"][string]["render"]>[0]
+  config: Config
+  library: SharedComponentLibrary
+  RenderTree: ComponentType<ComponentProps<typeof Render>>
+}): ReactElement {
+  const stack = Array.isArray(metadata?.sharedComponentStack)
+    ? metadata.sharedComponentStack.filter((item): item is string => typeof item === "string")
+    : []
+  const sharedComponent = Object.hasOwn(library, componentKey) ? library[componentKey] : undefined
+  if (!sharedComponent) return createElement(Fragment)
+  if (stack.includes(componentKey)) {
+    if (!isEditing) return createElement(Fragment)
+    return (
+      <p className="rounded border border-dashed p-2 text-sm">
+        {`Circular Shared component reference: ${getSharedComponentTitle(sharedComponent, componentKey)}`}
+      </p>
+    )
+  }
+
+  const { data, components, hasSlots } = resolveSharedInstanceTree({
+    sharedComponent,
+    instanceId: id,
+    values,
+    config,
+    isEditing,
+  })
   const rendered = (
     <RenderTree
       config={{ ...config, components, root: undefined }}
       data={data}
-      metadata={{ ...metadata, sharedComponentStack: [...stack, key] }}
+      metadata={{ ...metadata, sharedComponentStack: [...stack, componentKey] }}
     />
   )
-  return isEditing && slots.size > 0 ? <SharedSlotOwner>{rendered}</SharedSlotOwner> : rendered
+
+  return isEditing && hasSlots ? <SharedSlotOwner>{rendered}</SharedSlotOwner> : rendered
 }
 
 export function withSharedComponents(
@@ -109,16 +161,6 @@ export function withSharedComponents(
     previewRoot?: Config["root"]
   },
 ): Config {
-  const mode = options?.mode ?? "render"
-  const root =
-    mode === "edit" && options?.componentType === "shared"
-      ? undefined
-      : mode === "preview"
-        ? options?.componentType === "shared"
-          ? options.previewRoot
-          : (config.root ?? options?.previewRoot)
-        : config.root
-
   const components: Config["components"] = { ...config.components }
   const categories: NonNullable<Config["categories"]> = {
     ...config.categories,
@@ -126,7 +168,7 @@ export function withSharedComponents(
   }
   const sharedConfig: Config = {
     ...config,
-    root,
+    root: resolveSharedRoot(config.root, options),
     components,
     categories,
   }
@@ -145,8 +187,15 @@ export function withSharedComponents(
       fields,
       defaultProps,
       resolveData: (data) => ({ props: { ...scalarDefaults, ...data.props } }),
-      render: (props): ReactElement =>
-        renderSharedComponent(key, props, sharedConfig, library, renderTree),
+      render: (props): ReactElement => (
+        <SharedComponentInstance
+          componentKey={key}
+          instanceProps={props}
+          config={sharedConfig}
+          library={library}
+          RenderTree={renderTree}
+        />
+      ),
     }
   }
 

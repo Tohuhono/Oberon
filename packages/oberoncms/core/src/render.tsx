@@ -2,7 +2,7 @@ import { resolveAllData, type Render as PuckClientRender } from "@puckeditor/cor
 import { Render as PuckRender } from "@puckeditor/core/rsc"
 import type { ComponentProps } from "react"
 
-import { withSharedComponents } from "./components/shared-component-render"
+import { withSharedComponents } from "./components/shared-components/render"
 import type { OberonClientConfig, PageData, SharedComponentLibrary } from "./lib/dtd"
 
 export async function Render({
