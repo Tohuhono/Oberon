@@ -26,10 +26,21 @@ CREATE TABLE `revisions` (
 	CONSTRAINT `revisions_pk` PRIMARY KEY(`component_key`, `revision_id`)
 );
 --> statement-breakpoint
-ALTER TABLE `components` ADD `latest_revision_id` text NOT NULL;--> statement-breakpoint
+ALTER TABLE `components` ADD `latest_revision_id` text DEFAULT '00000000-0000-7000-8000-000000000000' NOT NULL;--> statement-breakpoint
 ALTER TABLE `components` ADD `published_revision_id` text;--> statement-breakpoint
 ALTER TABLE `components` ADD `published_data` text;--> statement-breakpoint
 ALTER TABLE `components` ADD `published_at` integer;--> statement-breakpoint
 ALTER TABLE `components` ADD `published_by` text;--> statement-breakpoint
+INSERT INTO `pages` (`path`, `component_key`)
+SELECT `key`, `key` FROM `components` WHERE `type` = 'page';--> statement-breakpoint
+INSERT INTO `revisions` (`component_key`, `revision_id`, `data`, `created_at`, `created_by`)
+SELECT `key`, '00000000-0000-7000-8000-000000000000', `data`, `updated_at`, `updated_by` FROM `components`;--> statement-breakpoint
+UPDATE `components`
+SET
+	`latest_revision_id` = '00000000-0000-7000-8000-000000000000',
+	`published_revision_id` = '00000000-0000-7000-8000-000000000000',
+	`published_data` = `data`,
+	`published_at` = `updated_at`,
+	`published_by` = `updated_by`;--> statement-breakpoint
 CREATE UNIQUE INDEX `pages_component_key_idx` ON `pages` (`component_key`);--> statement-breakpoint
 ALTER TABLE `components` DROP COLUMN `data`;
