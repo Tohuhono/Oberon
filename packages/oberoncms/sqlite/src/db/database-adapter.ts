@@ -14,10 +14,12 @@ import {
   type OberonReleaseEntry,
   type PageData,
 } from "@oberoncms/core"
+import { drizzleAdapter } from "better-auth/adapters/drizzle"
 import { and, desc, eq } from "drizzle-orm"
 import { z } from "zod"
 
 import type { DatabaseClient } from "./client"
+import * as schema from "./schema"
 import { components, images, kv, pages, releases, revisions, site, user } from "./schema"
 
 export const getDatabaseAdapter = (db: () => DatabaseClient): OberonDatabaseAdapter => {
@@ -33,6 +35,11 @@ export const getDatabaseAdapter = (db: () => DatabaseClient): OberonDatabaseAdap
   }
 
   return {
+    getAuthDatabase: () =>
+      drizzleAdapter(db(), {
+        provider: "sqlite",
+        schema,
+      }),
     getSite: async () => {
       const result = await db()
         .select({

@@ -10,7 +10,6 @@ export const plugin: OberonDatabasePlugin = () => ({
   disabled: USE_DEVELOPMENT_DATABASE_PLUGIN,
   adapter: {
     getAuthDatabase: () => notImplemented("getAuthDatabase"),
-    getAuthPlugins: () => notImplemented("getAuthPlugins"),
     getPageByPath: () => notImplemented("getPageByPath"),
     listPages: () => notImplemented("listPages"),
     renamePage: () => notImplemented("renamePage"),

@@ -1,4 +1,9 @@
-import { NotImplementedError, type ClientAction } from "./dtd"
+import {
+  NotImplementedError,
+  type ClientAction,
+  type OberonDatabaseAdapter,
+  type OberonDatabaseHooks,
+} from "./dtd"
 
 let lastTimestamp = 0
 let sequence = 0
@@ -158,4 +163,41 @@ export function previewUrl({
 
 export function isValidKey<TObj extends object>(key: PropertyKey, obj: TObj): key is keyof TObj {
   return key in obj
+}
+
+export function toDatabaseHooks(adapter: OberonDatabaseAdapter): OberonDatabaseHooks {
+  return {
+    getAuthDatabase: () => adapter.getAuthDatabase,
+    getPageByPath: () => adapter.getPageByPath,
+    listPages: () => adapter.listPages,
+    renamePage: () => adapter.renamePage,
+    createComponent: () => adapter.createComponent,
+    getComponent: () => adapter.getComponent,
+    getPublishedComponent: () => adapter.getPublishedComponent,
+    listComponents: () => adapter.listComponents,
+    saveRevision: () => adapter.saveRevision,
+    publishComponent: () => adapter.publishComponent,
+    unpublishComponent: () => adapter.unpublishComponent,
+    deleteComponent: () => adapter.deleteComponent,
+    getRevision: () => adapter.getRevision,
+    listRevisions: () => adapter.listRevisions,
+    createRelease: () => adapter.createRelease,
+    getRelease: () => adapter.getRelease,
+    listReleases: () => adapter.listReleases,
+    updateRelease: () => adapter.updateRelease,
+    deleteRelease: () => adapter.deleteRelease,
+    publishRelease: () => adapter.publishRelease,
+    addImage: () => adapter.addImage,
+    deleteImage: () => adapter.deleteImage,
+    deleteKV: () => adapter.deleteKV,
+    getAllImages: () => adapter.getAllImages,
+    getKV: () => adapter.getKV,
+    getSite: () => adapter.getSite,
+    putKV: () => adapter.putKV,
+    updateSite: () => adapter.updateSite,
+    addUser: () => adapter.addUser,
+    deleteUser: () => adapter.deleteUser,
+    changeRole: () => adapter.changeRole,
+    getAllUsers: () => adapter.getAllUsers,
+  }
 }
