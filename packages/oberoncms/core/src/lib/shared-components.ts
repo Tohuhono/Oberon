@@ -72,9 +72,7 @@ export async function getSharedComponentLibrary(
 ): Promise<SharedComponentLibrary> {
   const components = await adapter.listComponents("shared")
   const published = await Promise.all(
-    components
-      .filter(({ publishedRevisionId }) => publishedRevisionId !== null)
-      .map(({ key }) => adapter.getPublishedComponent({ key })),
+    components.map(({ key }) => adapter.getPublishedComponent({ key })),
   )
   return Object.fromEntries(
     published

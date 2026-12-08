@@ -34,13 +34,13 @@ function useRevisionHistory(onRestore: (revisionId: string) => Promise<void>) {
 }
 
 export function RevisionHistoryDialog({
-  routePath,
+  path,
   latestRevisionId,
   publishedRevisionId,
   revisions,
   onRestore,
 }: {
-  routePath: string
+  path: string
   latestRevisionId: string
   publishedRevisionId: string | null
   revisions: OberonRevisionMeta[]
@@ -83,10 +83,7 @@ export function RevisionHistoryDialog({
                     size="sm"
                     onClick={() =>
                       window
-                        .open(
-                          previewUrl({ path: routePath, revisionId: revision.revisionId }),
-                          "_blank",
-                        )
+                        .open(previewUrl({ path, revisionId: revision.revisionId }), "_blank")
                         ?.focus()
                     }
                   >

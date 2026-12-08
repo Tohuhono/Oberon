@@ -1,7 +1,10 @@
-import { componentTag, pathTag, type OberonPlugin } from "@oberoncms/core"
+import { componentTag, pathTag, type ComponentType, type OberonPlugin } from "@oberoncms/core"
 import { createMiddleware } from "@tanstack/react-start"
 import { appendResponseHeader, setResponseHeader } from "@tanstack/react-start/server"
 import { addCacheTag, invalidateByTag } from "@vercel/functions"
+
+const componentListTag = (type?: ComponentType) =>
+  type ? `oberon-components-${type}` : "oberon-components"
 
 async function invalidateTagSafely(tag: string) {
   try {
@@ -9,6 +12,16 @@ async function invalidateTagSafely(tag: string) {
   } catch (error) {
     console.error("Failed to invalidate cache tag", error)
   }
+}
+
+async function invalidateComponentListTags(type?: ComponentType) {
+  if (type) {
+    await invalidateTagSafely(componentListTag(type))
+  } else {
+    await invalidateTagSafely(componentListTag("page"))
+    await invalidateTagSafely(componentListTag("shared"))
+  }
+  await invalidateTagSafely(componentListTag())
 }
 
 export const applyCDNHeaders = createMiddleware().server(async ({ request, next }) => {
@@ -43,6 +56,12 @@ export const plugin: OberonPlugin = ({ phase }) => ({
               await addCacheTag(await componentTag(key))
               return next({ key })
             },
+          listComponents:
+            ({ next }) =>
+            async (type) => {
+              await addCacheTag(componentListTag(type))
+              return next(type)
+            },
           createComponent:
             ({ next }) =>
             async (input) => {
@@ -52,6 +71,7 @@ export const plugin: OberonPlugin = ({ phase }) => ({
               }
               if (created.publishedData) {
                 await invalidateTagSafely(await componentTag(created.key))
+                await invalidateComponentListTags(created.type)
               }
               return created
             },
@@ -60,21 +80,26 @@ export const plugin: OberonPlugin = ({ phase }) => ({
             async (input) => {
               const published = await next(input)
               await invalidateTagSafely(await componentTag(published.key))
+              await invalidateComponentListTags(published.type)
               return published
             },
           unpublishComponent:
-            ({ next }) =>
+            ({ getAdapter, next }) =>
             async (input) => {
+              const component = await getAdapter().getComponent({ key: input.key })
               await next(input)
               await invalidateTagSafely(await componentTag(input.key))
+              await invalidateComponentListTags(component?.type)
             },
           deleteComponent:
             ({ getAdapter, next }) =>
             async ({ key }) => {
-              const pages = await getAdapter().listPages()
+              const component = await getAdapter().getComponent({ key })
+              const pages = component?.type === "page" ? await getAdapter().listPages() : []
               const page = pages.find((p) => p.componentKey === key)
               await next({ key })
               await invalidateTagSafely(await componentTag(key))
+              await invalidateComponentListTags(component?.type)
               if (page) {
                 await invalidateTagSafely(await pathTag(page.path))
               }
@@ -101,6 +126,7 @@ export const plugin: OberonPlugin = ({ phase }) => ({
                 await invalidateTagSafely(await pathTag(renamed.oldPath))
                 await invalidateTagSafely(await pathTag(renamed.newPath))
               }
+              await invalidateComponentListTags()
               return result
             },
         }

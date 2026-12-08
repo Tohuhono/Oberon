@@ -1,4 +1,10 @@
-import { componentTag, pathTag, type ComponentType, type OberonPlugin } from "@oberoncms/core"
+import {
+  componentTag,
+  pathTag,
+  type ComponentType,
+  type OberonAdapter,
+  type OberonPlugin,
+} from "@oberoncms/core"
 import { nextCookies } from "better-auth/next-js"
 import { revalidatePath, updateTag, unstable_cache as cache } from "next/cache"
 import { headers } from "next/headers"
@@ -11,6 +17,11 @@ export { createRestHandler } from "./handler"
 
 const componentListTag = (type?: ComponentType) =>
   type ? `oberon-components-${type}` : "oberon-components"
+
+async function findPagePath(adapter: Pick<OberonAdapter, "listPages">, componentKey: string) {
+  const pages = await adapter.listPages()
+  return pages.find((page) => page.componentKey === componentKey)?.path
+}
 
 function refreshComponentLists(type?: ComponentType) {
   if (type) {
@@ -75,9 +86,8 @@ export const plugin: OberonPlugin = ({ phase }) => {
                 updateTag(await componentTag(published.key))
                 refreshComponentLists(published.type)
                 if (published.type === "page") {
-                  const pages = await getAdapter().listPages()
-                  const page = pages.find((p) => p.componentKey === published.key)
-                  if (page) revalidatePath(page.path)
+                  const path = await findPagePath(getAdapter(), published.key)
+                  if (path) revalidatePath(path)
                 }
                 return published
               },
@@ -85,26 +95,28 @@ export const plugin: OberonPlugin = ({ phase }) => {
               ({ getAdapter, next }) =>
               async (input) => {
                 const component = await getAdapter().getComponent({ key: input.key })
-                const pages = component?.type === "page" ? await getAdapter().listPages() : []
-                const page = pages.find((p) => p.componentKey === input.key)
+                const path =
+                  component?.type === "page"
+                    ? await findPagePath(getAdapter(), input.key)
+                    : undefined
                 await next(input)
                 updateTag(await componentTag(input.key))
                 refreshComponentLists(component?.type)
-                if (page) revalidatePath(page.path)
+                if (path) revalidatePath(path)
               },
             deleteComponent:
               ({ getAdapter, next }) =>
               async ({ key }) => {
                 const component = await getAdapter().getComponent({ key })
-                const pages = component?.type === "page" ? await getAdapter().listPages() : []
-                const page = pages.find((p) => p.componentKey === key)
+                const path =
+                  component?.type === "page" ? await findPagePath(getAdapter(), key) : undefined
                 await next({ key })
                 updateTag(await componentTag(key))
                 refreshComponentLists(component?.type)
-                if (page) {
+                if (path) {
                   updateTag("oberon-pages")
-                  updateTag(await pathTag(page.path))
-                  revalidatePath(page.path)
+                  updateTag(await pathTag(path))
+                  revalidatePath(path)
                 }
               },
             renamePage:

@@ -127,7 +127,7 @@ function PageRow({
   onRename: (newPath: string) => Promise<void>
   onDelete: () => void
 }) {
-  const { path: route, updatedBy, updatedAt, publishedRevisionId, latestRevisionId, pending } = page
+  const { path, updatedBy, updatedAt, publishedRevisionId, latestRevisionId, pending } = page
   const isPublished = publishedRevisionId !== null
 
   return (
@@ -138,10 +138,10 @@ function PageRow({
           size: "link",
           className: "no-underline",
         })}
-        href={route}
+        href={path}
         prefetch={false}
       >
-        {route}
+        {path}
       </Link>
       <div className="flex items-center gap-1 text-xs">
         <StatusBadge>
@@ -149,7 +149,7 @@ function PageRow({
         </StatusBadge>
         {isPublished && (
           <Button
-            aria-label={`Unpublish ${route}`}
+            aria-label={`Unpublish ${path}`}
             variant="ghost"
             size="sm"
             onClick={onUnpublish}
@@ -162,7 +162,7 @@ function PageRow({
       <div className="text-sm">
         <LocalDate date={updatedAt} />
       </div>
-      <div aria-label={`${route} updated by`} className="text-sm">
+      <div aria-label={`${path} updated by`} className="text-sm">
         {updatedBy}
       </div>
       {pending ? (
@@ -175,23 +175,23 @@ function PageRow({
             size: "sm",
             className: "no-underline",
           })}
-          href={`/cms/edit${route}`}
+          href={`/cms/edit${path}`}
           prefetch={false}
         >
           Edit
         </Link>
       )}
 
-      <RenamePageDialog currentPath={route} disabled={pending} onRename={onRename} />
+      <RenamePageDialog currentPath={path} disabled={pending} onRename={onRename} />
 
-      <Button aria-label={`Copy ${route}`} size="sm" onClick={onCopy} disabled={pending}>
+      <Button aria-label={`Copy ${path}`} size="sm" onClick={onCopy} disabled={pending}>
         Copy
       </Button>
 
       <ConfirmDialog
         trigger={
           <Button
-            aria-label={`Delete ${route}`}
+            aria-label={`Delete ${path}`}
             variant="destructive"
             size="sm"
             disabled={pending}
@@ -199,7 +199,7 @@ function PageRow({
         }
         triggerLabel="Delete"
         title="Delete Page?"
-        description={`This permanently deletes ${route} and its Revision history.`}
+        description={`This permanently deletes ${path} and its Revision history.`}
         confirmLabel="Delete"
         disabled={pending}
         onConfirm={onDelete}

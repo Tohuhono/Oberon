@@ -9,13 +9,9 @@ import { z } from "zod"
 
 import { useAsyncAction } from "../hooks/use-async-action"
 import { useOberonActions, useOberonNavigation } from "../hooks/use-oberon"
-import type { ReleaseListContextData } from "../lib/dtd"
+import { CreateReleaseSchema, type ReleaseListContextData } from "../lib/dtd"
 import { Menu } from "./menu"
-import { ReleaseCard } from "./releases/release-card"
-
-const CreateReleaseSchema = z.object({
-  title: z.string().trim().min(1, "Release title is required"),
-})
+import { ReleaseCard, type ReleaseComponentCatalog } from "./releases/release-card"
 
 function useCreateRelease() {
   const { createRelease } = useOberonActions()
@@ -43,8 +39,12 @@ function useCreateRelease() {
 export function Releases({ data }: { data: ReleaseListContextData }) {
   const { form, title, isPending, onSubmit } = useCreateRelease()
 
-  const pagesByKey = new Map(data.pages.map((page) => [page.key, page]))
-  const sharedByKey = new Map(data.sharedComponents.map((shared) => [shared.key, shared]))
+  const catalog: ReleaseComponentCatalog = {
+    pages: data.pages,
+    sharedComponents: data.sharedComponents,
+    pagesByKey: new Map(data.pages.map((page) => [page.key, page])),
+    sharedByKey: new Map(data.sharedComponents.map((shared) => [shared.key, shared])),
+  }
 
   return (
     <div className="min-h-dvh bg-background">
@@ -86,14 +86,7 @@ export function Releases({ data }: { data: ReleaseListContextData }) {
         <div className="space-y-4">
           {data.releases.length ? (
             data.releases.map((release) => (
-              <ReleaseCard
-                key={release.id}
-                release={release}
-                pages={data.pages}
-                sharedComponents={data.sharedComponents}
-                pagesByKey={pagesByKey}
-                sharedByKey={sharedByKey}
-              />
+              <ReleaseCard key={release.id} release={release} catalog={catalog} />
             ))
           ) : (
             <div className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">

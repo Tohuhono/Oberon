@@ -6,6 +6,7 @@ import type {
   OberonRelease,
   OberonReleaseEntry,
   OberonSharedComponentRecord,
+  PageData,
   SharedComponentLibrary,
 } from "./dtd"
 import { getSharedComponentTitle } from "./shared-components"
@@ -58,6 +59,33 @@ export function hasIndependentPublishConflict(
   return false
 }
 
+async function resolveOverlaidComponentData(
+  adapter: Pick<OberonAdapter, "getRevision" | "getPublishedComponent">,
+  component: { key: string; publishedRevisionId: string | null; publishedData?: PageData | null },
+  entry?: OberonReleaseEntry,
+): Promise<{ data: PageData; revisionId: string } | null> {
+  if (entry?.publication?.action === "unpublish") {
+    return null
+  }
+  if (entry?.publication?.action === "publish") {
+    const rev = await adapter.getRevision({
+      componentKey: component.key,
+      revisionId: entry.publication.revisionId,
+    })
+    return rev ? { data: rev.data, revisionId: rev.revisionId } : null
+  }
+  if (!component.publishedRevisionId) {
+    return null
+  }
+  if (component.publishedData) {
+    return { data: component.publishedData, revisionId: component.publishedRevisionId }
+  }
+  const published = await adapter.getPublishedComponent({ key: component.key })
+  return published
+    ? { data: published.publishedData, revisionId: published.publishedRevisionId }
+    : null
+}
+
 export async function getReleasePreviewContext(
   adapter: OberonAdapter,
   slug: string,
@@ -95,23 +123,12 @@ export async function getReleasePreviewContext(
     return adapter.notFound()
   }
 
-  const targetEntry = release.entries[targetComponent.key]
-  let targetData = targetComponent.publishedData
-  let targetRevisionId = targetComponent.publishedRevisionId
-
-  if (targetEntry?.publication?.action === "unpublish") {
-    return adapter.notFound()
-  } else if (targetEntry?.publication?.action === "publish") {
-    const rev = await adapter.getRevision({
-      componentKey: targetComponent.key,
-      revisionId: targetEntry.publication.revisionId,
-    })
-    if (!rev) return adapter.notFound()
-    targetData = rev.data
-    targetRevisionId = rev.revisionId
-  }
-
-  if (!targetData || !targetRevisionId) {
+  const resolvedTarget = await resolveOverlaidComponentData(
+    adapter,
+    targetComponent,
+    release.entries[targetComponent.key],
+  )
+  if (!resolvedTarget) {
     return adapter.notFound()
   }
 
@@ -119,29 +136,19 @@ export async function getReleasePreviewContext(
   const sharedList = allComponents.filter((component) => component.type === "shared")
   await Promise.all(
     sharedList.map(async (shared) => {
-      const entry = release.entries[shared.key]
-      if (entry?.publication?.action === "unpublish") {
-        return
-      }
-      if (entry?.publication?.action === "publish") {
-        const rev = await adapter.getRevision({
-          componentKey: shared.key,
-          revisionId: entry.publication.revisionId,
-        })
-        if (rev) sharedComponents[shared.key] = rev.data
-        return
-      }
-      if (shared.publishedRevisionId) {
-        const published = await adapter.getPublishedComponent({ key: shared.key })
-        if (published) sharedComponents[shared.key] = published.publishedData
-      }
+      const resolved = await resolveOverlaidComponentData(
+        adapter,
+        shared,
+        release.entries[shared.key],
+      )
+      if (resolved) sharedComponents[shared.key] = resolved.data
     }),
   )
 
   const editorComponent: OberonEditorComponent = {
     ...targetComponent,
-    data: targetData,
-    revisionId: targetRevisionId,
+    data: resolvedTarget.data,
+    revisionId: resolvedTarget.revisionId,
     path: targetPage.path,
   }
 

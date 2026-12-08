@@ -22,7 +22,7 @@ import { useAsyncAction } from "../../hooks/use-async-action"
 import { PagePathSchema } from "../../lib/dtd"
 import { parsePagePath } from "../../lib/utils"
 
-const RenamePageSchema = z.object({ path: PagePathSchema })
+const RenamePageFormSchema = z.object({ path: PagePathSchema })
 
 function useRenamePageDialog({
   currentPath,
@@ -34,8 +34,8 @@ function useRenamePageDialog({
   const [open, setOpen] = useState(false)
   const { isPending, run } = useAsyncAction()
 
-  const form = useForm<z.infer<typeof RenamePageSchema>>({
-    resolver: zodResolver(RenamePageSchema),
+  const form = useForm<z.infer<typeof RenamePageFormSchema>>({
+    resolver: zodResolver(RenamePageFormSchema),
     defaultValues: { path: currentPath },
   })
 

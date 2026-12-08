@@ -192,23 +192,16 @@ export const ComponentKeySchema = z.string().min(1, "Component key cannot be emp
 export const RevisionIdSchema = z.string().min(1, "Revision id cannot be empty")
 export const ReleaseIdSchema = z.string().min(1, "Release id cannot be empty")
 
-export const PageRouteSchema = z.object({
+export const PageMappingSchema = z.object({
   path: PagePathSchema,
   componentKey: ComponentKeySchema,
 })
 
-export type OberonPageRoute = z.infer<typeof PageRouteSchema>
+export type OberonPageMapping = z.infer<typeof PageMappingSchema>
 
 export const RenamePageSchema = z.object({
   oldPath: PagePathSchema,
   newPath: PagePathSchema,
-})
-
-export const PageSchema = z.object({
-  key: PagePathSchema,
-  data: PuckDataSchema,
-  updatedAt: z.date(),
-  updatedBy: z.string(),
 })
 
 export const ComponentRecordSchema = z.object({
@@ -236,7 +229,6 @@ export const AddComponentSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("page"),
     path: PagePathSchema,
-    key: ComponentKeySchema.optional(),
     data: PuckDataSchema.optional(),
   }),
   z.object({
@@ -490,9 +482,9 @@ export type OberonAuthAdapter = {
 }
 
 export type OberonDatabaseAdapter = {
-  getPageByPath: (data: { path: string }) => Promise<OberonPageRoute | null>
-  listPages: () => Promise<OberonPageRoute[]>
-  renamePage: (data: z.infer<typeof RenamePageSchema>) => Promise<OberonPageRoute>
+  getPageByPath: (data: { path: string }) => Promise<OberonPageMapping | null>
+  listPages: () => Promise<OberonPageMapping[]>
+  renamePage: (data: z.infer<typeof RenamePageSchema>) => Promise<OberonPageMapping>
   createComponent: (data: {
     key: string
     type: ComponentType
@@ -637,10 +629,12 @@ export const GetConfigSchema = z.undefined()
 export const MigrateDataSchema = z.undefined()
 export const SignOutSchema = z.undefined()
 
-export const ResolvePathSchema = z.object({ key: z.string() })
+export const ResolvePathSchema = z.object({ path: z.string() })
 
 export type OberonServerActions = {
-  resolvePath: (data: z.infer<typeof ResolvePathSchema>) => Promise<{ key: string; data: PageData }>
+  resolvePath: (
+    data: z.infer<typeof ResolvePathSchema>,
+  ) => Promise<{ path: string; data: PageData }>
   addComponent: (
     component: z.infer<typeof AddComponentSchema>,
   ) => OberonResponse<OberonComponentRecord>
@@ -671,7 +665,7 @@ export type OberonServerActions = {
   listRevisions: (data: z.infer<typeof ListRevisionsSchema>) => OberonResponse<OberonRevisionMeta[]>
   saveRevision: (data: z.infer<typeof SaveRevisionSchema>) => OberonResponse<OberonRevision>
   restoreRevision: (data: z.infer<typeof RestoreRevisionSchema>) => OberonResponse<OberonRevision>
-  renamePage: (data: z.infer<typeof RenamePageSchema>) => OberonResponse<OberonPageRoute>
+  renamePage: (data: z.infer<typeof RenamePageSchema>) => OberonResponse<OberonPageMapping>
   migrateData: (
     data?: z.infer<typeof MigrateDataSchema>,
   ) => OberonResponse<StreamResponseChunk<TransformResult | MigrationResult>>

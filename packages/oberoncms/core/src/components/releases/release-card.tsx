@@ -16,6 +16,13 @@ import { ConfirmDialog } from "../confirm-dialog"
 import { StatusBadge } from "../status-badge"
 import { ReleaseEntryForm } from "./release-entry-form"
 
+export type ReleaseComponentCatalog = {
+  pages: OberonPageMeta[]
+  sharedComponents: OberonSharedComponentRecord[]
+  pagesByKey: Map<string, OberonPageMeta>
+  sharedByKey: Map<string, OberonSharedComponentRecord>
+}
+
 function useReleaseCardActions(release: OberonRelease) {
   const { updateRelease, publishRelease, deleteRelease } = useOberonActions()
   const { refresh } = useOberonNavigation()
@@ -53,17 +60,12 @@ function useReleaseCardActions(release: OberonRelease) {
 
 export function ReleaseCard({
   release,
-  pages,
-  sharedComponents,
-  pagesByKey,
-  sharedByKey,
+  catalog,
 }: {
   release: OberonRelease
-  pages: OberonPageMeta[]
-  sharedComponents: OberonSharedComponentRecord[]
-  pagesByKey: Map<string, OberonPageMeta>
-  sharedByKey: Map<string, OberonSharedComponentRecord>
+  catalog: ReleaseComponentCatalog
 }) {
+  const { pages, sharedComponents, pagesByKey, sharedByKey } = catalog
   const { isPending, handleRemoveEntry, handlePublishRelease, handleDeleteRelease } =
     useReleaseCardActions(release)
 
@@ -174,13 +176,7 @@ export function ReleaseCard({
       )}
 
       {isOpen && (pages.length > 0 || sharedComponents.length > 0) && (
-        <ReleaseEntryForm
-          release={release}
-          pages={pages}
-          sharedComponents={sharedComponents}
-          pagesByKey={pagesByKey}
-          sharedByKey={sharedByKey}
-        />
+        <ReleaseEntryForm release={release} catalog={catalog} />
       )}
     </article>
   )
