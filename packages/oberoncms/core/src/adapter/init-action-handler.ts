@@ -5,6 +5,7 @@ import {
   type OberonResponse,
   type OberonServerActions,
 } from "../lib/dtd"
+import { getActivePreviewRelease, resolveReleasePreviewPage } from "../lib/releases"
 import { createTimeOrderedId } from "../lib/utils"
 
 export async function transport<T>(
@@ -42,6 +43,13 @@ export function createActionHandler(adapter: OberonAdapter): OberonServerActions
   return {
     resolvePath: async ({ path }) => {
       await adapter.will({ action: "pages", permission: "read" })
+      const previewRelease = await getActivePreviewRelease(adapter)
+      if (previewRelease) {
+        const overlaid = await resolveReleasePreviewPage(adapter, previewRelease, path)
+        if (!overlaid) return adapter.notFound()
+        return overlaid
+      }
+
       const page = await adapter.getPageByPath({ path })
       if (!page) return adapter.notFound()
 

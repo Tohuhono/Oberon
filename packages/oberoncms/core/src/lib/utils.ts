@@ -135,21 +135,11 @@ export function getPublicationStatusLabel({
   return publishedRevisionId === latestRevisionId ? "Published" : "Published (edited)"
 }
 
-export function previewUrl({
-  path,
-  revisionId,
-  releaseId,
-}: {
-  path?: string
-  revisionId?: string
-  releaseId?: string
-}) {
+export function previewUrl({ path, revisionId }: { path?: string; revisionId?: string }) {
   const normalizedPath = !path || path === "/" ? "" : path.startsWith("/") ? path : `/${path}`
   const base = `/cms/preview${normalizedPath}`
   const params = new URLSearchParams()
-  if (releaseId) {
-    params.set("release", releaseId)
-  } else if (revisionId) {
+  if (revisionId) {
     params.set("revision", revisionId)
   }
   const query = params.toString()

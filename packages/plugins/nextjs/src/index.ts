@@ -7,7 +7,7 @@ import {
 } from "@oberoncms/core"
 import { nextCookies } from "better-auth/next-js"
 import { revalidatePath, updateTag, unstable_cache as cache } from "next/cache"
-import { headers } from "next/headers"
+import { draftMode, headers } from "next/headers"
 import { notFound, redirect } from "next/navigation"
 import { connection } from "next/server"
 
@@ -52,6 +52,27 @@ export const plugin: OberonPlugin = ({ phase }) => {
               await connection()
               return headers()
             },
+            getPreview:
+              ({ next }) =>
+              async () => {
+                try {
+                  if (!(await draftMode()).isEnabled) return null
+                } catch {
+                  return null
+                }
+                return next()
+              },
+            setPreview:
+              ({ next }) =>
+              async (releaseId) => {
+                const mode = await draftMode()
+                if (releaseId) {
+                  mode.enable()
+                } else {
+                  mode.disable()
+                }
+                return next(releaseId)
+              },
             getAuthPlugins:
               ({ next }) =>
               () => [...next(), nextCookies()],

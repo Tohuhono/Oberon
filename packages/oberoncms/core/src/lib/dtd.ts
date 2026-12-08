@@ -475,6 +475,8 @@ export type OberonRoutingAdapter = {
   redirect: (data: { href: string }) => never
   notFound: () => never
   getRequestHeaders: () => Promise<Headers>
+  getPreview: () => Promise<string | null>
+  setPreview: (releaseId: string | null) => Promise<void>
 }
 
 export type OberonDatabaseAdapter = {
@@ -709,13 +711,6 @@ export type OberonServerActions = {
  * Context
  */
 
-export type ReleasePreviewContext = {
-  id: string
-  title: string
-  status: OberonReleaseStatus
-  pages: Array<{ path: string; componentKey: string }>
-}
-
 export type ReleaseListContextData = {
   releases: OberonRelease[]
   pages: OberonPageMeta[]
@@ -734,7 +729,6 @@ type DescriminatedContext =
       action: "preview"
       data: OberonEditorComponent
       sharedComponents: SharedComponentLibrary
-      release?: ReleasePreviewContext
     }
   | { action: "users"; data: OberonUser[] }
   | { action: "images"; data: OberonImage[] }

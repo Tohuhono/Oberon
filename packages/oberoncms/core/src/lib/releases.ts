@@ -1,7 +1,6 @@
 import type {
   OberonAdapter,
-  OberonClientContext,
-  OberonEditorComponent,
+  OberonHandler,
   OberonPageMeta,
   OberonRelease,
   OberonReleaseEntry,
@@ -10,7 +9,41 @@ import type {
   SharedComponentLibrary,
 } from "./dtd"
 import { getSharedComponentTitle } from "./shared-components"
-import { previewUrl } from "./utils"
+
+export const RELEASE_PREVIEW_COOKIE = "oberon_release_preview"
+
+export function readReleasePreviewCookie(headers: Headers): string | null {
+  const cookieHeader = headers.get("cookie")
+  if (!cookieHeader) return null
+
+  for (const part of cookieHeader.split(";")) {
+    const [rawName, ...rawValueParts] = part.trim().split("=")
+    if (rawName === RELEASE_PREVIEW_COOKIE) {
+      const value = rawValueParts.join("=").trim()
+      if (!value) return null
+      try {
+        return decodeURIComponent(value)
+      } catch {
+        return null
+      }
+    }
+  }
+  return null
+}
+
+function buildReleasePreviewCookie(releaseId: string | null) {
+  if (!releaseId) {
+    return `${RELEASE_PREVIEW_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`
+  }
+  return `${RELEASE_PREVIEW_COOKIE}=${encodeURIComponent(releaseId)}; Path=/; HttpOnly; SameSite=Lax`
+}
+
+function sanitizePreviewRedirectPath(path: string | null) {
+  if (!path || !path.startsWith("/") || path.startsWith("//")) {
+    return "/"
+  }
+  return path
+}
 
 export function getReleaseComponentLabel(
   componentKey: string,
@@ -24,39 +57,41 @@ export function getReleaseComponentLabel(
   return `${componentKey} (Deleted)`
 }
 
+function isPagePublishedInRelease(page: OberonPageMeta, entry?: OberonReleaseEntry) {
+  if (entry?.publication?.action === "publish") return true
+  if (entry?.publication?.action === "unpublish") return false
+  return page.publishedRevisionId !== null
+}
+
 export function getReleasePreviewHref(
   release: OberonRelease,
   pagesByKey: Map<string, OberonPageMeta>,
-) {
+): string | null {
+  let targetPath: string | null = null
+
   for (const [componentKey, entry] of Object.entries(release.entries)) {
     const page = pagesByKey.get(componentKey)
-    if (!page) continue
-    if (entry.publication?.action === "unpublish") continue
-    const targetPath = entry.path ?? page.path
-    return previewUrl({ path: targetPath, releaseId: release.id })
+    if (!page || !isPagePublishedInRelease(page, entry)) continue
+    targetPath = entry.path ?? page.path
+    break
   }
-  return previewUrl({ releaseId: release.id })
-}
 
-export function hasIndependentPublishConflict(
-  release: OberonRelease,
-  componentKey: string,
-  entry: OberonReleaseEntry,
-  pagesByKey: Map<string, OberonPageMeta>,
-  sharedByKey: Map<string, OberonSharedComponentRecord>,
-) {
-  const component = pagesByKey.get(componentKey) ?? sharedByKey.get(componentKey)
-  if (!component?.publishedAt) return false
-  if (component.publishedAt > release.updatedAt) {
-    if (
-      entry.publication?.action === "publish" &&
-      component.publishedRevisionId === entry.publication.revisionId
-    ) {
-      return false
-    }
-    return true
+  if (!targetPath) {
+    const publishedPaths = Array.from(pagesByKey.values())
+      .filter((page) => isPagePublishedInRelease(page, release.entries[page.key]))
+      .map((page) => release.entries[page.key]?.path ?? page.path)
+      .sort((a, b) => a.localeCompare(b))
+
+    targetPath = publishedPaths.includes("/") ? "/" : (publishedPaths[0] ?? null)
   }
-  return false
+
+  if (!targetPath) return null
+
+  const params = new URLSearchParams({
+    release: release.id,
+    to: targetPath,
+  })
+  return `/cms/api/release-preview?${params.toString()}`
 }
 
 async function resolveOverlaidComponentData(
@@ -86,54 +121,52 @@ async function resolveOverlaidComponentData(
     : null
 }
 
-export async function getReleasePreviewContext(
-  adapter: OberonAdapter,
-  slug: string,
-  releaseId: string,
-): Promise<OberonClientContext> {
-  const release = await adapter.getRelease({ id: releaseId })
-  if (!release) {
-    return adapter.notFound()
+export async function getActivePreviewRelease(
+  adapter: Pick<OberonAdapter, "getPreview" | "can" | "getRelease">,
+): Promise<OberonRelease | null> {
+  const releaseId = await adapter.getPreview()
+  if (!releaseId) return null
+
+  if (!(await adapter.can({ action: "pages", permission: "write" }))) {
+    return null
   }
 
-  const [allPages, allComponents] = await Promise.all([
-    adapter.listPages(),
-    adapter.listComponents(),
-  ])
+  return adapter.getRelease({ id: releaseId })
+}
 
-  const existingComponentKeys = new Set(allComponents.map((c) => c.key))
-  const overlaidPages = allPages
-    .filter((page) => existingComponentKeys.has(page.componentKey))
-    .map((page) => {
-      const stagedPath = release.entries[page.componentKey]?.path
-      return {
-        componentKey: page.componentKey,
-        path: stagedPath ?? page.path,
-      }
-    })
-    .sort((a, b) => a.path.localeCompare(b.path))
-
-  const targetPage = overlaidPages.find((page) => page.path === slug)
-  if (!targetPage) {
-    return adapter.notFound()
-  }
-
-  const targetComponent = await adapter.getComponent({ key: targetPage.componentKey })
-  if (!targetComponent) {
-    return adapter.notFound()
-  }
-
-  const resolvedTarget = await resolveOverlaidComponentData(
-    adapter,
-    targetComponent,
-    release.entries[targetComponent.key],
+export async function resolveReleasePreviewPage(
+  adapter: Pick<
+    OberonAdapter,
+    "listPages" | "getComponent" | "getRevision" | "getPublishedComponent"
+  >,
+  release: OberonRelease,
+  path: string,
+): Promise<{ path: string; data: PageData } | null> {
+  const allPages = await adapter.listPages()
+  const targetPage = allPages.find(
+    (page) => (release.entries[page.componentKey]?.path ?? page.path) === path,
   )
-  if (!resolvedTarget) {
-    return adapter.notFound()
-  }
+  if (!targetPage) return null
 
+  const component = await adapter.getComponent({ key: targetPage.componentKey })
+  if (component?.type !== "page") return null
+
+  const resolved = await resolveOverlaidComponentData(
+    adapter,
+    component,
+    release.entries[component.key],
+  )
+  if (!resolved) return null
+
+  return { path, data: resolved.data }
+}
+
+export async function getReleasePreviewSharedComponents(
+  adapter: Pick<OberonAdapter, "listComponents" | "getRevision" | "getPublishedComponent">,
+  release: OberonRelease,
+): Promise<SharedComponentLibrary> {
   const sharedComponents: SharedComponentLibrary = {}
-  const sharedList = allComponents.filter((component) => component.type === "shared")
+  const sharedList = await adapter.listComponents("shared")
   await Promise.all(
     sharedList.map(async (shared) => {
       const resolved = await resolveOverlaidComponentData(
@@ -144,24 +177,51 @@ export async function getReleasePreviewContext(
       if (resolved) sharedComponents[shared.key] = resolved.data
     }),
   )
+  return sharedComponents
+}
 
-  const editorComponent: OberonEditorComponent = {
-    ...targetComponent,
-    data: resolvedTarget.data,
-    revisionId: resolvedTarget.revisionId,
-    path: targetPage.path,
-  }
-
+export function createReleasePreviewHandler(
+  adapter: Pick<OberonAdapter, "can" | "getRelease" | "setPreview">,
+): OberonHandler {
   return {
-    action: "preview",
-    slug,
-    data: editorComponent,
-    sharedComponents,
-    release: {
-      id: release.id,
-      title: release.title,
-      status: release.status,
-      pages: overlaidPages,
+    GET: async (request) => {
+      const url = new URL(request.url)
+
+      if (url.searchParams.get("exit") === "1") {
+        await adapter.setPreview(null)
+        return new Response(null, {
+          status: 307,
+          headers: {
+            Location: "/cms/releases",
+            "Set-Cookie": buildReleasePreviewCookie(null),
+          },
+        })
+      }
+
+      if (!(await adapter.can({ action: "pages", permission: "write" }))) {
+        return new Response("Forbidden", { status: 403 })
+      }
+
+      const releaseId = url.searchParams.get("release")
+      if (!releaseId) {
+        return new Response("Missing release id", { status: 400 })
+      }
+
+      const release = await adapter.getRelease({ id: releaseId })
+      if (!release) {
+        return new Response("Release not found", { status: 404 })
+      }
+
+      const targetPath = sanitizePreviewRedirectPath(url.searchParams.get("to"))
+      await adapter.setPreview(release.id)
+
+      return new Response(null, {
+        status: 307,
+        headers: {
+          Location: targetPath,
+          "Set-Cookie": buildReleasePreviewCookie(release.id),
+        },
+      })
     },
   }
 }

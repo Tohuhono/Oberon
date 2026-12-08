@@ -12,7 +12,6 @@ import type {
   OberonServerActions,
 } from "./lib/dtd"
 import { ResponseError } from "./lib/dtd"
-import { getReleasePreviewContext } from "./lib/releases"
 import {
   getSharedComponentLibrary,
   isSharedComponentKey,
@@ -112,9 +111,6 @@ async function getContext(
       }
     }
     case "preview": {
-      if (typeof searchParams.release === "string" && searchParams.release) {
-        return getReleasePreviewContext(adapter, slug, searchParams.release)
-      }
       const resolved = await resolveTargetComponent(adapter, slug)
       if (!resolved) {
         return adapter.notFound()
