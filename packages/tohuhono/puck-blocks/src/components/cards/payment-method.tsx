@@ -31,13 +31,7 @@ export function CardsPaymentMethod() {
             <RadioGroupItem value="card" id="card" className="peer sr-only" aria-label="Card" />
             <Label
               htmlFor="card"
-              className="
-                flex flex-col items-center justify-between rounded-md border-2
-                border-muted bg-transparent p-4
-                peer-data-[state=checked]:border-primary
-                hover:bg-accent hover:text-accent-foreground
-                has-data-[state=checked]:border-primary
-              "
+              className="flex flex-col items-center justify-between rounded-md border-2 border-muted bg-transparent p-4 peer-data-[state=checked]:border-primary hover:bg-accent hover:text-accent-foreground has-data-[state=checked]:border-primary"
             >
               <svg
                 xmlns="http://www.w3.org/2000/svg"
@@ -64,13 +58,7 @@ export function CardsPaymentMethod() {
             />
             <Label
               htmlFor="paypal"
-              className="
-                flex flex-col items-center justify-between rounded-md border-2
-                border-muted bg-transparent p-4
-                peer-data-[state=checked]:border-primary
-                hover:bg-accent hover:text-accent-foreground
-                has-data-[state=checked]:border-primary
-              "
+              className="flex flex-col items-center justify-between rounded-md border-2 border-muted bg-transparent p-4 peer-data-[state=checked]:border-primary hover:bg-accent hover:text-accent-foreground has-data-[state=checked]:border-primary"
             >
               <Icons.paypal className="mb-3 size-6" />
               Paypal
@@ -80,13 +68,7 @@ export function CardsPaymentMethod() {
             <RadioGroupItem value="apple" id="apple" className="peer sr-only" aria-label="Apple" />
             <Label
               htmlFor="apple"
-              className="
-                flex flex-col items-center justify-between rounded-md border-2
-                border-muted bg-transparent p-4
-                peer-data-[state=checked]:border-primary
-                hover:bg-accent hover:text-accent-foreground
-                has-data-[state=checked]:border-primary
-              "
+              className="flex flex-col items-center justify-between rounded-md border-2 border-muted bg-transparent p-4 peer-data-[state=checked]:border-primary hover:bg-accent hover:text-accent-foreground has-data-[state=checked]:border-primary"
             >
               <Icons.apple className="mb-3 size-6" />
               Apple

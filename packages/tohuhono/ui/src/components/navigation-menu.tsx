@@ -35,16 +35,7 @@ const NavigationMenuList = ({
 const NavigationMenuItem = NavigationMenuPrimitive.Item
 
 const navigationMenuTriggerStyle = cva(
-  `
-    group inline-flex h-9 w-max items-center justify-center rounded-md
-    bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm
-    transition-colors
-    hover:bg-primary/80
-    focus:bg-accent focus:text-accent-foreground focus:outline-none
-    disabled:pointer-events-none disabled:opacity-50
-    data-active:bg-accent/50
-    data-popup-open:bg-accent/50
-  `,
+  `group inline-flex h-9 w-max items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/80 focus:bg-accent focus:text-accent-foreground focus:outline-none disabled:pointer-events-none disabled:opacity-50 data-active:bg-accent/50 data-popup-open:bg-accent/50`,
 )
 
 const NavigationMenuTrigger = ({
@@ -59,10 +50,7 @@ const NavigationMenuTrigger = ({
     {children}{" "}
     <svg
       viewBox="0 0 24 24"
-      className="
-        relative top-px ml-1 size-3 transition duration-300
-        group-data-popup-open:rotate-180
-      "
+      className="relative top-px ml-1 size-3 transition duration-300 group-data-popup-open:rotate-180"
       aria-hidden="true"
     >
       <path
@@ -85,16 +73,7 @@ const NavigationMenuContent = ({
 }) => (
   <NavigationMenuPrimitive.Content
     className={cn(
-      `
-        top-0 left-0 w-full
-        data-ending-style:animate-out data-ending-style:fade-out
-        data-starting-style:animate-in data-starting-style:fade-in
-        data-[activation-direction=left]:data-ending-style:slide-out-to-left-52
-        data-[activation-direction=left]:data-starting-style:slide-in-from-left-52
-        data-[activation-direction=right]:data-ending-style:slide-out-to-right-52
-        data-[activation-direction=right]:data-starting-style:slide-in-from-right-52
-        md:absolute md:w-auto
-      `,
+      `top-0 left-0 w-full data-ending-style:animate-out data-ending-style:fade-out data-starting-style:animate-in data-starting-style:fade-in data-[activation-direction=left]:data-ending-style:slide-out-to-left-52 data-[activation-direction=left]:data-starting-style:slide-in-from-left-52 data-[activation-direction=right]:data-ending-style:slide-out-to-right-52 data-[activation-direction=right]:data-starting-style:slide-in-from-right-52 md:absolute md:w-auto`,
       className,
     )}
     {...props}
@@ -121,13 +100,7 @@ const NavigationMenuViewport = ({
       <NavigationMenuPrimitive.Popup className="relative mt-1.5">
         <NavigationMenuPrimitive.Viewport
           className={cn(
-            `
-              h-(--height) w-full origin-top overflow-hidden rounded-md border
-              bg-popover text-popover-foreground shadow-sm
-              data-closed:animate-out data-closed:zoom-out-95
-              data-open:animate-in data-open:zoom-in-90
-              md:w-(--width)
-            `,
+            `h-(--height) w-full origin-top overflow-hidden rounded-md border bg-popover text-popover-foreground shadow-sm data-closed:animate-out data-closed:zoom-out-95 data-open:animate-in data-open:zoom-in-90 md:w-(--width)`,
           )}
         />
       </NavigationMenuPrimitive.Popup>
@@ -143,20 +116,12 @@ const NavigationMenuIndicator = ({
 }) => (
   <NavigationMenuPrimitive.Icon
     className={cn(
-      `
-        top-full z-1 flex h-1.5 items-end justify-center overflow-hidden
-        data-hidden:animate-out data-hidden:fade-out
-        data-visible:animate-in data-visible:fade-in
-      `,
+      `top-full z-1 flex h-1.5 items-end justify-center overflow-hidden data-hidden:animate-out data-hidden:fade-out data-visible:animate-in data-visible:fade-in`,
       className,
     )}
     {...props}
   >
-    <div
-      className="
-        relative top-[60%] size-2 rotate-45 rounded-tl-sm bg-border shadow-md
-      "
-    />
+    <div className="relative top-[60%] size-2 rotate-45 rounded-tl-sm bg-border shadow-md" />
   </NavigationMenuPrimitive.Icon>
 )
 

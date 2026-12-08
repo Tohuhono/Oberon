@@ -24,12 +24,7 @@ export const Menu = ({
   const { data: showUsers } = useSWR("/can/users", () => can({ action: "users" }))
 
   return (
-    <div
-      className="
-        flex w-full items-center justify-between gap-2 bg-sidebar-background p-2
-        text-sidebar-foreground
-      "
-    >
+    <div className="flex w-full items-center justify-between gap-2 bg-sidebar-background p-2 text-sidebar-foreground">
       <div className="flex shrink-0 items-center justify-start gap-1">{children}</div>
       <div className="min-w-0 flex-1 truncate text-center">
         {path ? (

@@ -10,13 +10,7 @@ const InputOTP = ({
   ...props
 }: ComponentPropsWithRef<typeof OTPInput>) => (
   <OTPInput
-    containerClassName={cn(
-      `
-        flex items-center gap-2
-        has-disabled:opacity-50
-      `,
-      containerClassName,
-    )}
+    containerClassName={cn(`flex items-center gap-2 has-disabled:opacity-50`, containerClassName)}
     className={cn("disabled:cursor-not-allowed", className)}
     {...props}
   />
@@ -37,12 +31,7 @@ const InputOTPSlot = ({
   return (
     <div
       className={cn(
-        `
-          relative flex size-9 items-center justify-center border-y border-r
-          border-input text-sm shadow-sm transition-all
-          first:rounded-l-md first:border-l
-          last:rounded-r-md
-        `,
+        `relative flex size-9 items-center justify-center border-y border-r border-input text-sm shadow-sm transition-all first:rounded-l-md first:border-l last:rounded-r-md`,
         isActive && "z-10 ring-1 ring-ring",
         className,
       )}
@@ -50,12 +39,7 @@ const InputOTPSlot = ({
     >
       {char}
       {hasFakeCaret && (
-        <div
-          className="
-            pointer-events-none absolute inset-0 flex items-center
-            justify-center
-          "
-        >
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
           <div className="h-4 w-px animate-caret-blink bg-foreground duration-1000" />
         </div>
       )}

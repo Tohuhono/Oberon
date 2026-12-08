@@ -64,12 +64,7 @@ export function EditorWorkspace({
         onPublish={onPublish}
         overrides={editorOverrides}
       >
-        <div
-          className="
-          grid h-dvh grid-cols-[minmax(0,1fr)_auto_300px]
-          grid-rows-[auto_auto_1fr] overflow-hidden bg-card
-        "
-        >
+        <div className="grid h-dvh grid-cols-[minmax(0,1fr)_auto_300px] grid-rows-[auto_auto_1fr] overflow-hidden bg-card">
           <div className="col-span-3">{header}</div>
           <PreviewHeading
             className="flex flex-row items-center justify-center gap-6 pt-0.5"
@@ -80,27 +75,19 @@ export function EditorWorkspace({
           />
           <div />
           <SidebarHeading
-            className="
-            rounded-tl-lg bg-sidebar-primary text-sidebar-primary-foreground
-          "
+            className="rounded-tl-lg bg-sidebar-primary text-sidebar-primary-foreground"
             activeTab={activeTab}
           />
 
           <Preview className="p-1" currentViewport={currentViewport} />
 
           <SidebarTabs
-            className="
-            flex flex-col pt-2
-            [&>button]:aria-selected:bg-sidebar-primary
-          "
+            className="flex flex-col pt-2 [&>button]:aria-selected:bg-sidebar-primary"
             activeTab={activeTab}
             setActiveTab={setActiveTab}
           />
           <Sidebar
-            className="
-            border-t-2 border-l-2 border-sidebar-primary bg-sidebar-background
-            text-sidebar-foreground
-          "
+            className="border-t-2 border-l-2 border-sidebar-primary bg-sidebar-background text-sidebar-foreground"
             activeTab={activeTab}
             fieldsFooter={fieldsFooter}
           />

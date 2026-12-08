@@ -46,16 +46,7 @@ export function Images({ images: initialImages }: { images: OberonImage[] }) {
         return (
           <Fragment key={key}>
             <a href={url} target="_blank" rel="noreferrer">
-              <Image
-                src={url}
-                width={28}
-                height={28}
-                alt={alt}
-                className="
-                  m-0
-                  lg:m-0
-                "
-              />
+              <Image src={url} width={28} height={28} alt={alt} className="m-0 lg:m-0" />
             </a>
 
             <div>{alt}</div>

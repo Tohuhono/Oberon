@@ -21,11 +21,7 @@ export async function Render({
   return (
     <>
       {previewRelease && (
-        <div
-          className="
-            flex flex-wrap items-center justify-between gap-2 border-b bg-muted px-4 py-2 text-sm
-          "
-        >
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-muted px-4 py-2 text-sm">
           <span className="font-medium">Previewing Release: {previewRelease.title}</span>
           <a
             href="/cms/api/release-preview?exit=1"

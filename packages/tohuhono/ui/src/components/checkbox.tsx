@@ -6,12 +6,7 @@ import { cn, type CN } from "@tohuhono/utils"
 const Checkbox = ({ className, ...props }: CN<CheckboxPrimitive.Root.Props>) => (
   <CheckboxPrimitive.Root
     className={cn(
-      `
-        peer size-4 shrink-0 rounded-sm border border-primary shadow-sm
-        focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none
-        disabled:cursor-not-allowed disabled:opacity-50
-        data-checked:bg-primary data-checked:text-primary-foreground
-      `,
+      `peer size-4 shrink-0 rounded-sm border border-primary shadow-sm focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 data-checked:bg-primary data-checked:text-primary-foreground`,
       className,
     )}
     {...props}

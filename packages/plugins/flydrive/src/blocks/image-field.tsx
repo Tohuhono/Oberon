@@ -95,15 +95,7 @@ export const ImageField = ({
     <div>
       <FieldLabel label="Image" />
       <button
-        className="
-          inline-flex h-8 w-full items-center justify-center rounded-md
-          bg-primary px-2 text-xs font-medium text-nowrap
-          text-primary-foreground shadow-sm transition-colors
-          hover:bg-primary/90
-          focus-visible:ring-1 focus-visible:ring-ring
-          focus-visible:outline-none
-          disabled:pointer-events-none disabled:opacity-50
-        "
+        className="inline-flex h-8 w-full items-center justify-center rounded-md bg-primary px-2 text-xs font-medium text-nowrap text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50"
         onClick={() => setPickerVisible((visible) => !visible)}
         disabled={loading}
       >
@@ -112,14 +104,7 @@ export const ImageField = ({
       {!pickerVisible && (
         <div {...getRootProps({ className: "mt-2" })}>
           <input {...getInputProps({ disabled: loading })} />
-          <div
-            className="
-              rounded-lg border-2 border-dashed border-muted
-              bg-primary-foreground p-8 text-center transition duration-300
-              ease-in-out
-              hover:border-primary
-            "
-          >
+          <div className="rounded-lg border-2 border-dashed border-muted bg-primary-foreground p-8 text-center transition duration-300 ease-in-out hover:border-primary">
             <span className="flex cursor-pointer flex-col items-center space-y-2">
               <svg
                 className="size-16 text-primary"
@@ -146,10 +131,7 @@ export const ImageField = ({
             {images?.map(({ key, url, alt }) => (
               <div
                 aria-label="image"
-                className="
-                  relative h-48 w-full cursor-pointer overflow-hidden rounded-lg
-                  border border-gray-300 bg-white p-4 shadow-md
-                "
+                className="relative h-48 w-full cursor-pointer overflow-hidden rounded-lg border border-gray-300 bg-white p-4 shadow-md"
                 key={key}
                 onClick={() => {
                   setImageKey(key)
