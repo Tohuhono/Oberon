@@ -1,4 +1,4 @@
-import { describe, expect, fromPartial, it } from "@dev/vitest"
+import { describe, expect, fromPartial, it, vi } from "@dev/vitest"
 import { Render as PuckRender, type Config } from "@puckeditor/core"
 import { createElement, type ReactNode } from "react"
 import { renderToReadableStream } from "react-dom/server"
@@ -125,37 +125,103 @@ describe("Shared components domain module", { tags: ["ai", "feature-shared-compo
     expect(AddComponentSchema.safeParse(created).success).toBe(true)
   })
 
-  it("loads Shared component records and library maps from the adapter", async () => {
+  it("loads Shared component records and published-only library maps from the adapter", async () => {
+    const revId = "01900000-0000-7000-8000-000000000001"
+    const now = new Date("2026-01-01T00:00:00Z")
     const sharedRecord: OberonSharedComponentRecord = {
       key: "/_shared/hero",
       type: "shared",
+      latestRevisionId: revId,
+      publishedRevisionId: revId,
+      publishedData: { content: [], root: { props: { title: "Hero", exposures: [] } } },
       data: { content: [], root: { props: { title: "Hero", exposures: [] } } },
-      updatedAt: new Date("2026-01-01T00:00:00Z"),
+      updatedAt: now,
       updatedBy: "editor@example.test",
+      publishedAt: now,
+      publishedBy: "editor@example.test",
+    }
+    const unpublishedRecord: OberonSharedComponentRecord = {
+      key: "/_shared/draft",
+      type: "shared",
+      latestRevisionId: revId,
+      publishedRevisionId: null,
+      publishedData: null,
+      data: { content: [], root: { props: { title: "Draft", exposures: [] } } },
+      updatedAt: now,
+      updatedBy: "editor@example.test",
+      publishedAt: null,
+      publishedBy: null,
     }
     const adapter = fromPartial<OberonAdapter>({
       listComponents: async () => [
         {
           key: "/_shared/hero",
           type: "shared",
-          updatedAt: sharedRecord.updatedAt,
+          latestRevisionId: revId,
+          publishedRevisionId: revId,
+          updatedAt: now,
           updatedBy: sharedRecord.updatedBy,
+          publishedAt: now,
+          publishedBy: sharedRecord.updatedBy,
+        },
+        {
+          key: "/_shared/draft",
+          type: "shared",
+          latestRevisionId: revId,
+          publishedRevisionId: null,
+          updatedAt: now,
+          updatedBy: sharedRecord.updatedBy,
+          publishedAt: null,
+          publishedBy: null,
         },
         {
           key: "/_shared/missing",
           type: "shared",
-          updatedAt: sharedRecord.updatedAt,
+          latestRevisionId: revId,
+          publishedRevisionId: null,
+          updatedAt: now,
           updatedBy: sharedRecord.updatedBy,
+          publishedAt: null,
+          publishedBy: null,
         },
       ],
       getComponent: async ({ key }: { key: string }) =>
-        key === "/_shared/hero" ? sharedRecord : null,
+        key === "/_shared/hero"
+          ? sharedRecord
+          : key === "/_shared/draft"
+            ? unpublishedRecord
+            : null,
+      getPublishedComponent: vi.fn(async ({ key }: { key: string }) =>
+        key === "/_shared/hero"
+          ? {
+              key: sharedRecord.key,
+              type: "shared" as const,
+              publishedRevisionId: revId,
+              publishedData: sharedRecord.data,
+              publishedAt: now,
+              publishedBy: sharedRecord.updatedBy,
+            }
+          : null,
+      ),
+      getRevision: async ({ componentKey }: { componentKey: string }) =>
+        componentKey === "/_shared/draft"
+          ? {
+              componentKey,
+              revisionId: revId,
+              data: unpublishedRecord.data,
+              createdAt: now,
+              createdBy: unpublishedRecord.updatedBy,
+            }
+          : null,
     })
 
-    await expect(listSharedComponents(adapter)).resolves.toEqual([sharedRecord])
+    await expect(listSharedComponents(adapter)).resolves.toEqual([sharedRecord, unpublishedRecord])
     await expect(getSharedComponentLibrary(adapter)).resolves.toEqual({
       "/_shared/hero": sharedRecord.data,
     })
+    expect(adapter.getPublishedComponent).toHaveBeenCalledWith({ key: "/_shared/hero" })
+    expect(adapter.getPublishedComponent).toHaveBeenCalledWith({ key: "/_shared/draft" })
+    expect(adapter.getPublishedComponent).toHaveBeenCalledWith({ key: "/_shared/missing" })
   })
 
   it("derives instance fields and defaults for authored, registered, empty, and slot exposures", () => {

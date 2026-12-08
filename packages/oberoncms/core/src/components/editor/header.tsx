@@ -2,10 +2,12 @@
 
 import { useGetPuck, createUsePuck, type Data } from "@puckeditor/core"
 import { Button } from "@tohuhono/ui/button"
-import { useState } from "react"
+import type { ReactNode } from "react"
 
+import { useAsyncAction } from "../../hooks/use-async-action"
 import { useOberonNavigation } from "../../hooks/use-oberon"
 import type { ComponentType } from "../../lib/dtd"
+import { previewUrl } from "../../lib/utils"
 import { Menu } from "../menu"
 
 const usePuck = createUsePuck()
@@ -38,59 +40,70 @@ export function EditorHistory() {
 }
 
 export const Header = ({
-  componentKey,
+  path,
   type,
+  isPublished,
   returnTo,
+  historySlot,
+  onSave,
   onPublish,
+  onUnpublish,
 }: {
-  componentKey: string
+  path: string
   type: ComponentType
+  isPublished: boolean
   returnTo: string | null
+  historySlot?: ReactNode
+  onSave: (data: Data) => Promise<void>
   onPublish: (data: Data) => Promise<void>
+  onUnpublish: () => Promise<void>
 }) => {
   const { navigate } = useOberonNavigation()
   const title = usePuck((s) => {
     const propsTitle = s.appState.data.root.props?.title
     if (typeof propsTitle === "string" && propsTitle) return propsTitle
-    return s.appState.data.root.title || componentKey
+    return s.appState.data.root.title || path
   })
   const getPuck = useGetPuck()
-  const [isPublishing, setIsPublishing] = useState(false)
+  const { isPending, run } = useAsyncAction()
 
   return (
-    <Menu title={title} path={type === "page" ? componentKey : undefined}>
+    <Menu title={title} path={type === "page" ? path : undefined}>
       {type === "shared" && (
         <Button variant="outline" size="sm" onClick={() => navigate(returnTo ?? "/cms/library")}>
           {returnTo ? "Back to Page" : "Back to library"}
         </Button>
       )}
       <EditorHistory />
+      {historySlot}
       <Button
-        onClick={() => window.open(`/cms/preview${componentKey}`, "_blank")?.focus()}
+        onClick={() => window.open(previewUrl({ path }), "_blank")?.focus()}
         variant="outline"
         size="sm"
       >
         Preview
       </Button>
       {type === "page" && (
-        <Button
-          onClick={() => window.open(componentKey, "_blank")?.focus()}
-          variant="outline"
-          size="sm"
-        >
+        <Button onClick={() => window.open(path, "_blank")?.focus()} variant="outline" size="sm">
           View
         </Button>
       )}
       <Button
-        disabled={isPublishing}
-        onClick={async () => {
-          setIsPublishing(true)
-          try {
-            await onPublish(getPuck().appState.data)
-          } finally {
-            setIsPublishing(false)
-          }
-        }}
+        disabled={isPending}
+        variant="outline"
+        onClick={() => run(() => onSave(getPuck().appState.data))}
+        size="sm"
+      >
+        Save
+      </Button>
+      {isPublished && (
+        <Button disabled={isPending} variant="outline" onClick={() => run(onUnpublish)} size="sm">
+          Unpublish
+        </Button>
+      )}
+      <Button
+        disabled={isPending}
+        onClick={() => run(() => onPublish(getPuck().appState.data))}
         size="sm"
       >
         Publish

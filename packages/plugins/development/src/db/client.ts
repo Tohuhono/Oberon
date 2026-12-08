@@ -26,4 +26,5 @@ export async function initialise() {
   }
 
   await getClient().run(sql`PRAGMA journal_mode=WAL;`)
+  await getClient().run(sql`PRAGMA busy_timeout=5000;`)
 }

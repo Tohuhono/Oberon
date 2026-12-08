@@ -1,14 +1,27 @@
-import { componentTag, type OberonPlugin } from "@oberoncms/core"
+import { componentTag, pathTag, type ComponentType, type OberonPlugin } from "@oberoncms/core"
 import { createMiddleware } from "@tanstack/react-start"
 import { appendResponseHeader, setResponseHeader } from "@tanstack/react-start/server"
 import { addCacheTag, invalidateByTag } from "@vercel/functions"
 
-async function refreshComponent(key: string) {
+const componentListTag = (type?: ComponentType) =>
+  type ? `oberon-components-${type}` : "oberon-components"
+
+async function invalidateTagSafely(tag: string) {
   try {
-    await invalidateByTag(await componentTag(key))
+    await invalidateByTag(tag)
   } catch (error) {
-    console.error("Failed to invalidate Component cache", error)
+    console.error("Failed to invalidate cache tag", error)
   }
+}
+
+async function invalidateComponentListTags(type?: ComponentType) {
+  if (type) {
+    await invalidateTagSafely(componentListTag(type))
+  } else {
+    await invalidateTagSafely(componentListTag("page"))
+    await invalidateTagSafely(componentListTag("shared"))
+  }
+  await invalidateTagSafely(componentListTag())
 }
 
 export const applyCDNHeaders = createMiddleware().server(async ({ request, next }) => {
@@ -31,29 +44,90 @@ export const plugin: OberonPlugin = ({ phase }) => ({
   adapter:
     phase === "runtime"
       ? {
-          getComponent:
+          getPageByPath:
+            ({ next }) =>
+            async ({ path }) => {
+              await addCacheTag(await pathTag(path))
+              return next({ path })
+            },
+          getPublishedComponent:
             ({ next }) =>
             async ({ key }) => {
               await addCacheTag(await componentTag(key))
               return next({ key })
             },
-          addComponent:
+          listComponents:
             ({ next }) =>
-            async (component) => {
-              await next(component)
-              await refreshComponent(component.key)
+            async (type) => {
+              await addCacheTag(componentListTag(type))
+              return next(type)
             },
-          updateComponent:
+          createComponent:
             ({ next }) =>
-            async (component) => {
-              await next(component)
-              await refreshComponent(component.key)
+            async (input) => {
+              const created = await next(input)
+              if (input.type === "page" && input.path) {
+                await invalidateTagSafely(await pathTag(input.path))
+              }
+              if (created.publishedData) {
+                await invalidateTagSafely(await componentTag(created.key))
+                await invalidateComponentListTags(created.type)
+              }
+              return created
+            },
+          publishComponent:
+            ({ next }) =>
+            async (input) => {
+              const published = await next(input)
+              await invalidateTagSafely(await componentTag(published.key))
+              await invalidateComponentListTags(published.type)
+              return published
+            },
+          unpublishComponent:
+            ({ getAdapter, next }) =>
+            async (input) => {
+              const component = await getAdapter().getComponent({ key: input.key })
+              await next(input)
+              await invalidateTagSafely(await componentTag(input.key))
+              await invalidateComponentListTags(component?.type)
             },
           deleteComponent:
-            ({ next }) =>
+            ({ getAdapter, next }) =>
             async ({ key }) => {
+              const component = await getAdapter().getComponent({ key })
+              const pages = component?.type === "page" ? await getAdapter().listPages() : []
+              const page = pages.find((p) => p.componentKey === key)
               await next({ key })
-              await refreshComponent(key)
+              await invalidateTagSafely(await componentTag(key))
+              await invalidateComponentListTags(component?.type)
+              if (page) {
+                await invalidateTagSafely(await pathTag(page.path))
+              }
+            },
+          renamePage:
+            ({ next }) =>
+            async ({ oldPath, newPath }) => {
+              const renamed = await next({ oldPath, newPath })
+              await invalidateTagSafely(await pathTag(oldPath))
+              await invalidateTagSafely(await pathTag(newPath))
+              return renamed
+            },
+          publishRelease:
+            ({ next }) =>
+            async (input) => {
+              const result = await next(input)
+              for (const component of [
+                ...result.publishedComponents,
+                ...result.unpublishedComponents,
+              ]) {
+                await invalidateTagSafely(await componentTag(component.key))
+              }
+              for (const renamed of result.renamedPages) {
+                await invalidateTagSafely(await pathTag(renamed.oldPath))
+                await invalidateTagSafely(await pathTag(renamed.newPath))
+              }
+              await invalidateComponentListTags()
+              return result
             },
         }
       : {},

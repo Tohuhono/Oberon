@@ -2,8 +2,9 @@ import { mkdir, rm } from "fs/promises"
 import { resolve } from "path"
 
 import { expect, test, fromPartial, vi } from "@dev/vitest"
-import { INITIAL_DATA, type OberonPluginAdapter } from "@oberoncms/core"
-import { getAdapter } from "@oberoncms/sqlite/adapter"
+import { createTimeOrderedId, INITIAL_DATA, type OberonAdapter } from "@oberoncms/core"
+import { initAdapter } from "@oberoncms/core/adapter"
+import { getDatabaseAdapter } from "@oberoncms/sqlite/adapter"
 import { createAdapterTest, createAdapterTests } from "@oberoncms/testing"
 import { sql } from "drizzle-orm/sql"
 
@@ -30,7 +31,7 @@ const sqliteUrl = `file:${sqliteFile}`
 
 async function getDevelopmentAdapter(
   onCleanup: (callback: () => Promise<void>) => void,
-): Promise<OberonPluginAdapter> {
+): Promise<OberonAdapter> {
   vi.stubEnv("USE_DEVELOPMENT_SEND", "true")
   vi.stubEnv("USE_DEVELOPMENT_DATABASE", "true")
   vi.stubEnv("SQLITE_FILE", sqliteUrl)
@@ -57,7 +58,11 @@ async function getDevelopmentAdapter(
     await rm(sqliteDirectory, { recursive: true, force: true })
   })
 
-  return fromPartial(getAdapter((await import("./db/client")).getClient))
+  const { getClient } = await import("./db/client")
+  return initAdapter({
+    client: { version: 1, components: {} },
+    plugins: [() => ({ name: "development", adapter: getDatabaseAdapter(getClient) })],
+  })
 }
 
 createAdapterTests({
@@ -78,15 +83,14 @@ developmentAdapterTest.describe(
   { tags: ["ai", "feature-shared-components"] },
   () => {
     developmentAdapterTest(
-      "migrates Puck data in both Pages and Shared components",
+      "migrates publishedData and latestRevisionId independently without publishing unpublished edits",
       async ({ adapter: storage }) => {
-        const { initAdapter } = await import("@oberoncms/core/adapter")
         const updatedAt = new Date()
         const user = { id: "editor", email: "editor@example.com", role: "admin" as const }
-        const page = "/migration-page"
-        const shared = "/_shared/migration-shared"
-        const publication = { updatedAt, updatedBy: user.email }
+        const pageKey = "migration-page-key"
+        const sharedKey = "/_shared/migration-shared"
 
+        const { getClient } = await import("./db/client")
         const adapter = initAdapter({
           client: fromPartial({
             version: 1,
@@ -100,37 +104,48 @@ developmentAdapterTest.describe(
               },
             },
           }),
-          plugins: [
-            () => ({
-              name: "component-storage",
-              adapter: {
-                listComponents: () => storage.listComponents,
-                getComponent: () => storage.getComponent,
-                getSite: () => storage.getSite,
-                updateComponent: () => storage.updateComponent,
-                updateSite: () => storage.updateSite,
-              },
-            }),
-          ],
+          plugins: [() => ({ name: "component-storage", adapter: getDatabaseAdapter(getClient) })],
         })
 
-        await storage.updateSite({ ...publication, version: 1, components: { Text: 0 } })
-        await storage.addComponent({
-          ...publication,
-          key: page,
+        await storage.updateSite({
+          updatedAt,
+          updatedBy: user.email,
+          version: 1,
+          components: { Text: 0 },
+        })
+        await storage.createComponent({
+          key: pageKey,
           type: "page",
+          path: "/migration-page",
+          revisionId: createTimeOrderedId(),
+          publish: true,
+          createdAt: updatedAt,
+          createdBy: user.email,
           data: {
             ...INITIAL_DATA,
-            content: [{ type: "Text", props: { id: "page-text", text: "page" } }],
+            content: [{ type: "Text", props: { id: "page-text", text: "published" } }],
           },
         })
-        await storage.addComponent({
-          ...publication,
-          key: shared,
+        await storage.saveRevision({
+          componentKey: pageKey,
+          revisionId: createTimeOrderedId(),
+          createdAt: new Date(updatedAt.getTime() + 1000),
+          createdBy: user.email,
+          data: {
+            ...INITIAL_DATA,
+            content: [{ type: "Text", props: { id: "page-text", text: "draft" } }],
+          },
+        })
+        await storage.createComponent({
+          key: sharedKey,
           type: "shared",
+          revisionId: createTimeOrderedId(),
+          publish: false,
+          createdAt: updatedAt,
+          createdBy: user.email,
           data: {
             root: { props: { title: "Shared", exposures: [] } },
-            content: [{ type: "Text", props: { id: "shared-text", text: "shared" } }],
+            content: [{ type: "Text", props: { id: "shared-text", text: "unpublished shared" } }],
           },
         })
 
@@ -143,13 +158,31 @@ developmentAdapterTest.describe(
 
         await expect(migrate()).resolves.toMatchObject({
           error: [],
-          success: expect.arrayContaining([page, shared]),
+          success: expect.arrayContaining([pageKey, sharedKey]),
         })
-        await expect(adapter.getComponent({ key: page })).resolves.toMatchObject({
-          data: { content: [{ props: { text: "page migrated" } }] },
+
+        const migratedPage = await adapter.getComponent({ key: pageKey })
+        expect(migratedPage?.publishedData).toMatchObject({
+          content: [{ props: { text: "published migrated" } }],
         })
-        await expect(adapter.getComponent({ key: shared })).resolves.toMatchObject({
-          data: { content: [{ props: { text: "shared migrated" } }] },
+        expect(migratedPage?.latestRevisionId).not.toBe(migratedPage?.publishedRevisionId)
+        const latestPageRev = await adapter.getRevision({
+          componentKey: pageKey,
+          revisionId: migratedPage!.latestRevisionId,
+        })
+        expect(latestPageRev?.data).toMatchObject({
+          content: [{ props: { text: "draft migrated" } }],
+        })
+
+        const migratedShared = await adapter.getComponent({ key: sharedKey })
+        expect(migratedShared?.publishedRevisionId).toBeNull()
+        expect(migratedShared?.publishedData).toBeNull()
+        const latestSharedRev = await adapter.getRevision({
+          componentKey: sharedKey,
+          revisionId: migratedShared!.latestRevisionId,
+        })
+        expect(latestSharedRev?.data).toMatchObject({
+          content: [{ props: { text: "unpublished shared migrated" } }],
         })
       },
     )

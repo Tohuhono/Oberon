@@ -2,7 +2,7 @@ import type { OberonAdapter } from "./dtd"
 import { getTitle, parseClientAction, resolveSlug } from "./utils"
 
 export async function getMetaData(
-  { getComponent }: OberonAdapter,
+  { getPageByPath, getPublishedComponent }: OberonAdapter,
   path: string[] = [],
   action?: string,
 ) {
@@ -16,9 +16,13 @@ export async function getMetaData(
     }
   }
 
-  const component = await getComponent({ key: slug })
+  const page = await getPageByPath({ path: slug })
+  const component = page ? await getPublishedComponent({ key: page.componentKey }) : null
 
   return {
-    title: component?.data.root.props?.title || component?.data.root.title || "Oberon CMS",
+    title:
+      component?.publishedData.root.props?.title ||
+      component?.publishedData.root.title ||
+      "Oberon CMS",
   }
 }

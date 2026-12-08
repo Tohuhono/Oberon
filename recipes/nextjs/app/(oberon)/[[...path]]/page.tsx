@@ -14,6 +14,6 @@ export async function generateMetadata({ params }: { params: Promise<{ path?: st
 
 export default async function OberonRender({ params }: { params: Promise<{ path?: string[] }> }) {
   const { path = [] } = await params
-  const page = await actions.resolvePath({ key: `/${path.join("/")}` })
+  const page = await actions.resolvePath({ path: `/${path.join("/")}` })
   return <Render data={page.data} />
 }

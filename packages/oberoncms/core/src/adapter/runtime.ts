@@ -2,13 +2,13 @@ import { transformProps } from "@puckeditor/core"
 import { streamResponse } from "@tohuhono/utils"
 import { mapConcurrent } from "@tohuhono/utils/map-concurrent"
 import { createElement } from "react"
+import { z } from "zod"
 
 import { version } from "../../package.json" with { type: "json" }
 import {
   type MigrationResult,
   type OberonAdapter,
   type OberonClientConfig,
-  type OberonComponentRecord,
   type OberonConfig,
   type OberonHandler,
   type OberonPermissions,
@@ -20,15 +20,32 @@ import {
   type PluginVersion,
   type TransformResult,
   type TransformVersions,
+  NotImplementedError,
   ResponseError,
 } from "../lib/dtd"
+import {
+  createReleasePreviewHandler,
+  getActivePreviewRelease,
+  getReleasePreviewSharedComponents,
+  readReleasePreviewCookie,
+} from "../lib/releases"
 import { getSharedComponentLibrary } from "../lib/shared-components"
-import { notImplemented } from "../lib/utils"
+import { createTimeOrderedId, notImplemented } from "../lib/utils"
 import { Render as BaseRender } from "../render"
 
 type PropTransform = Parameters<typeof transformProps>[1]
 
 const MAX_MIGRATION_CONCURRENCY = 10
+const MIGRATION_HISTORY_NAMESPACE = "oberon"
+const MIGRATION_HISTORY_KEY = "migration-history"
+
+const MigrationHistoryEntrySchema = z.object({
+  migratedAt: z.string(),
+  from: z.record(z.string(), z.number()),
+  to: z.record(z.string(), z.number()),
+})
+
+const MigrationHistorySchema = z.array(MigrationHistoryEntrySchema)
 
 const DEFAULT_PERMISSIONS: OberonPermissions = {
   unauthenticated: {
@@ -46,7 +63,7 @@ const DEFAULT_PERMISSIONS: OberonPermissions = {
 
 const baseAdapter: OberonPluginAdapter = {
   getAuthDatabase: notImplemented("getAuthDatabase"),
-  getAuthPlugins: notImplemented("getAuthPlugins"),
+  getAuthPlugins: () => [],
   getCurrentUser: notImplemented("getCurrentUser"),
   hasPermission: ({ user, action, permission }) => {
     const role = user?.role || ("unauthenticated" as const)
@@ -70,23 +87,39 @@ const baseAdapter: OberonPluginAdapter = {
   redirect: notImplemented("redirect"),
   notFound: notImplemented("notFound"),
   getRequestHeaders: notImplemented("getRequestHeaders"),
+  getPreview: async () => null,
+  setPreview: async () => {},
   sendVerificationRequest: notImplemented("sendVerificationRequest"),
+  getPageByPath: notImplemented("getPageByPath"),
+  listPages: notImplemented("listPages"),
+  renamePage: notImplemented("renamePage"),
+  createComponent: notImplemented("createComponent"),
+  getComponent: notImplemented("getComponent"),
+  getPublishedComponent: notImplemented("getPublishedComponent"),
+  listComponents: notImplemented("listComponents"),
+  saveRevision: notImplemented("saveRevision"),
+  publishComponent: notImplemented("publishComponent"),
+  unpublishComponent: notImplemented("unpublishComponent"),
+  deleteComponent: notImplemented("deleteComponent"),
+  getRevision: notImplemented("getRevision"),
+  listRevisions: notImplemented("listRevisions"),
+  createRelease: notImplemented("createRelease"),
+  getRelease: notImplemented("getRelease"),
+  listReleases: notImplemented("listReleases"),
+  updateRelease: notImplemented("updateRelease"),
+  deleteRelease: notImplemented("deleteRelease"),
+  publishRelease: notImplemented("publishRelease"),
   addImage: notImplemented("addImage"),
-  addComponent: notImplemented("addComponent"),
   addUser: notImplemented("addUser"),
   changeRole: notImplemented("changeRole"),
   deleteImage: notImplemented("deleteImage"),
-  deleteComponent: notImplemented("deleteComponent"),
   deleteKV: notImplemented("deleteKV"),
   deleteUser: notImplemented("deleteUser"),
   getAllImages: notImplemented("getAllImages"),
-  listComponents: notImplemented("listComponents"),
   getAllUsers: notImplemented("getAllUsers"),
-  getComponent: notImplemented("getComponent"),
   getKV: notImplemented("getKV"),
   getSite: notImplemented("getSite"),
   putKV: notImplemented("putKV"),
-  updateComponent: notImplemented("updateComponent"),
   updateSite: notImplemented("updateSite"),
 }
 
@@ -94,23 +127,37 @@ function composePluginHook<Key extends keyof OberonPluginAdapter>(
   plugins: ReturnType<OberonPlugin>[],
   getAdapter: () => OberonAdapter,
   key: Key,
+  initial: OberonPluginAdapter[Key],
 ) {
   return plugins.reduce<OberonPluginAdapter[Key]>((next, plugin) => {
     const hook = plugin.adapter?.[key]
     return hook ? hook({ getAdapter, next }) : next
-  }, baseAdapter[key])
+  }, initial)
 }
 
 function composePluginAdapter(
   plugins: ReturnType<OberonPlugin>[],
   getAdapter: () => OberonAdapter,
 ): OberonPluginAdapter {
-  return (Object.keys(baseAdapter) as Array<keyof OberonPluginAdapter>).reduce(
+  const runtimeBaseAdapter: OberonPluginAdapter = {
+    ...baseAdapter,
+    getPreview: async () => {
+      try {
+        return readReleasePreviewCookie(await getAdapter().getRequestHeaders())
+      } catch (error) {
+        if (error instanceof NotImplementedError) {
+          return null
+        }
+        throw error
+      }
+    },
+  }
+  return (Object.keys(runtimeBaseAdapter) as Array<keyof OberonPluginAdapter>).reduce(
     (adapter, key) => ({
       ...adapter,
-      [key]: composePluginHook(plugins, getAdapter, key),
+      [key]: composePluginHook(plugins, getAdapter, key, runtimeBaseAdapter[key]),
     }),
-    baseAdapter,
+    runtimeBaseAdapter,
   )
 }
 
@@ -134,42 +181,123 @@ export function getComponentTransformVersions({ components }: OberonClientConfig
   return versions
 }
 
-function getTransforms(
-  currentTransformVersions: TransformVersions = {},
+function getTransformsInRange(
+  fromVersions: TransformVersions,
+  toVersions: TransformVersions,
   { components }: OberonClientConfig,
 ) {
   const componentTransforms: PropTransform = {}
-  const transformVersions: TransformVersions = {}
 
   for (const componentKey in components) {
     const transforms = components[componentKey]?.transforms || []
-    const latestTransform = transforms.length
-    const previousTransform = currentTransformVersions[componentKey] ?? latestTransform
+    const targetVersion = Math.min(toVersions[componentKey] ?? 0, transforms.length)
+    const startVersion = Math.min(fromVersions[componentKey] ?? targetVersion, targetVersion)
 
-    if (previousTransform < latestTransform) {
+    if (startVersion < targetVersion) {
       componentTransforms[componentKey] = (props: Record<string, unknown>) =>
         transforms
-          .slice(previousTransform)
+          .slice(startVersion, targetVersion)
           .reduce((accumulator, transform) => transform(accumulator), props)
     }
+  }
 
-    transformVersions[componentKey] = latestTransform
+  return Object.keys(componentTransforms).length ? componentTransforms : (false as const)
+}
+
+function getTransforms(
+  currentTransformVersions: TransformVersions = {},
+  config: OberonClientConfig,
+) {
+  const fromVersions: TransformVersions = {}
+  const toVersions: TransformVersions = {}
+
+  for (const componentKey in config.components) {
+    const latestTransform = (config.components[componentKey]?.transforms || []).length
+    fromVersions[componentKey] = currentTransformVersions[componentKey] ?? latestTransform
+    toVersions[componentKey] = latestTransform
   }
 
   return {
-    components: transformVersions,
-    transforms: Object.keys(componentTransforms).length ? componentTransforms : (false as const),
+    from: fromVersions,
+    components: toVersions,
+    transforms: getTransformsInRange(fromVersions, toVersions, config),
   }
+}
+
+async function readMigrationHistory(adapter: Pick<OberonPluginAdapter, "getKV">) {
+  try {
+    const raw = await adapter.getKV({
+      namespace: MIGRATION_HISTORY_NAMESPACE,
+      key: MIGRATION_HISTORY_KEY,
+    })
+    if (raw === null) return []
+    const parsed = MigrationHistorySchema.safeParse(raw)
+    return parsed.success ? parsed.data : []
+  } catch (error) {
+    if (error instanceof NotImplementedError) {
+      return null
+    }
+    throw error
+  }
+}
+
+async function recordMigrationHistory(
+  adapter: Pick<OberonPluginAdapter, "getKV" | "putKV">,
+  entry: z.infer<typeof MigrationHistoryEntrySchema>,
+) {
+  const existing = await readMigrationHistory(adapter)
+  if (!existing) return
+  try {
+    await adapter.putKV({
+      namespace: MIGRATION_HISTORY_NAMESPACE,
+      key: MIGRATION_HISTORY_KEY,
+      value: [...existing, entry],
+    })
+  } catch (error) {
+    if (error instanceof NotImplementedError) {
+      return
+    }
+    throw error
+  }
+}
+
+function resolveRestoreFromVersions(
+  historicalCreatedAt: Date,
+  site: { components: TransformVersions; updatedAt: Date },
+  history: Array<z.infer<typeof MigrationHistoryEntrySchema>> | null,
+  config: OberonClientConfig,
+): TransformVersions | null {
+  if (!history || history.length === 0) {
+    if (historicalCreatedAt >= site.updatedAt) return null
+    return Object.fromEntries(Object.keys(site.components).map((key) => [key, 0]))
+  }
+
+  const subsequentMigrations = history.filter(
+    (entry) => new Date(entry.migratedAt) > historicalCreatedAt,
+  )
+  if (subsequentMigrations.length === 0) return null
+
+  const fromVersions: TransformVersions = {}
+  for (const key in config.components) {
+    const firstEntry = subsequentMigrations.find((entry) => key in entry.from)
+    const fromVersion = firstEntry?.from[key]
+    if (fromVersion !== undefined) {
+      fromVersions[key] = fromVersion
+    }
+  }
+  return fromVersions
 }
 
 async function applyTransform(
   key: string,
   transforms: PropTransform,
-  getComponent: (key: string) => Promise<OberonComponentRecord | null>,
-  updateComponent: OberonAdapter["updateComponent"],
+  adapter: Pick<
+    OberonPluginAdapter,
+    "getComponent" | "getRevision" | "saveRevision" | "publishComponent"
+  >,
 ): Promise<TransformResult> {
   try {
-    const component = await getComponent(key)
+    const component = await adapter.getComponent({ key })
 
     if (!component) {
       return {
@@ -179,11 +307,44 @@ async function applyTransform(
       }
     }
 
-    await updateComponent({
-      ...component,
-      data: transformProps(component.data, transforms),
-      updatedBy: "migration",
-    })
+    const hasSeparateLatest =
+      !component.publishedRevisionId || component.latestRevisionId !== component.publishedRevisionId
+
+    const latestRevision = hasSeparateLatest
+      ? await adapter.getRevision({
+          componentKey: component.key,
+          revisionId: component.latestRevisionId,
+        })
+      : null
+
+    if (component.publishedRevisionId && component.publishedData) {
+      const migratedPublishedData = transformProps(component.publishedData, transforms)
+      const now = new Date()
+      const publishedRevision = await adapter.saveRevision({
+        componentKey: component.key,
+        revisionId: createTimeOrderedId(),
+        data: migratedPublishedData,
+        createdAt: now,
+        createdBy: "migration",
+      })
+      await adapter.publishComponent({
+        key: component.key,
+        revisionId: publishedRevision.revisionId,
+        publishedAt: now,
+        publishedBy: "migration",
+      })
+    }
+
+    if (latestRevision) {
+      const migratedLatestData = transformProps(latestRevision.data, transforms)
+      await adapter.saveRevision({
+        componentKey: component.key,
+        revisionId: createTimeOrderedId(),
+        data: migratedLatestData,
+        createdAt: new Date(),
+        createdBy: "migration",
+      })
+    }
 
     return {
       type: "transform",
@@ -220,7 +381,7 @@ export function composeAdapter(
       ...accumulator,
       ...(phase === "runtime" ? plugin.handlers : {}),
     }),
-    {},
+    phase === "runtime" ? { "release-preview": createReleasePreviewHandler } : {},
   )
   const versions: PluginVersion[] = definitions.map(
     ({ name, disabled, version: pluginVersion }) => ({
@@ -286,10 +447,21 @@ export function composeAdapter(
   }
 
   const getAllPaths = async () => {
-    const result = await pluginAdapter.listComponents("page")
-    return result.map((row) => ({
-      path: row.key.split("/").slice(1),
-    }))
+    const [allPages, pageComponents] = await Promise.all([
+      pluginAdapter.listPages(),
+      pluginAdapter.listComponents("page"),
+    ])
+    const publishedKeys = new Set(
+      pageComponents
+        .filter((component) => component.publishedRevisionId !== null)
+        .map((component) => component.key),
+    )
+    return allPages
+      .filter((page) => publishedKeys.has(page.componentKey))
+      .sort((a, b) => a.path.localeCompare(b.path))
+      .map((row) => ({
+        path: row.path.split("/").slice(1),
+      }))
   }
 
   const getAllUsers = async () => {
@@ -301,12 +473,6 @@ export function composeAdapter(
     const allImages = await pluginAdapter.getAllImages()
     return allImages || []
   }
-
-  const addComponent: OberonAdapter["addComponent"] = (component) =>
-    pluginAdapter.addComponent({ ...component, updatedAt: new Date() })
-
-  const updateComponent: OberonAdapter["updateComponent"] = (component) =>
-    pluginAdapter.updateComponent({ ...component, updatedAt: new Date() })
 
   const getConfig = async () => {
     const site = await pluginAdapter.getSite()
@@ -330,22 +496,17 @@ export function composeAdapter(
       }
 
       const site = await pluginAdapter.getSite()
-      const { transforms } = getTransforms(site?.components, config)
+      const { from, components: nextVersions, transforms } = getTransforms(site?.components, config)
 
       if (!transforms) {
         return summary
       }
 
+      const migrationStartedAt = new Date()
       const components = await listComponents()
       const results = mapConcurrent(
         components,
-        ({ key }) =>
-          applyTransform(
-            key,
-            transforms,
-            (componentKey) => pluginAdapter.getComponent({ key: componentKey }),
-            updateComponent,
-          ),
+        ({ key }) => applyTransform(key, transforms, pluginAdapter),
         MAX_MIGRATION_CONCURRENCY,
       )
 
@@ -354,9 +515,15 @@ export function composeAdapter(
         yield result
       }
 
+      await recordMigrationHistory(pluginAdapter, {
+        migratedAt: migrationStartedAt.toISOString(),
+        from,
+        to: nextVersions,
+      })
+
       await pluginAdapter.updateSite({
         version: config.version,
-        components: getComponentTransformVersions(config),
+        components: nextVersions,
         updatedAt: new Date(),
         updatedBy: user.email,
       })
@@ -365,9 +532,39 @@ export function composeAdapter(
     },
   )
 
+  const restoreRevision: OberonAdapter["restoreRevision"] = async ({
+    componentKey,
+    revisionId,
+    createdBy,
+  }) => {
+    const historical = await pluginAdapter.getRevision({ componentKey, revisionId })
+    if (!historical) {
+      throw new ResponseError(`Revision not found: ${revisionId}`)
+    }
+
+    const site = await pluginAdapter.getSite()
+    let data = historical.data
+
+    if (site?.updatedAt) {
+      const history = await readMigrationHistory(pluginAdapter)
+      const fromVersions = resolveRestoreFromVersions(historical.createdAt, site, history, config)
+      const transforms = fromVersions && getTransformsInRange(fromVersions, site.components, config)
+      if (transforms) {
+        data = transformProps(historical.data, transforms)
+      }
+    }
+
+    return pluginAdapter.saveRevision({
+      componentKey,
+      revisionId: createTimeOrderedId(),
+      data,
+      createdAt: new Date(),
+      createdBy,
+    })
+  }
+
   const finalAdapter: OberonAdapter = {
     ...pluginAdapter,
-    addComponent,
     can,
     getAllImages,
     listComponents,
@@ -376,7 +573,7 @@ export function composeAdapter(
     getConfig,
     handleRequest,
     migrateData,
-    updateComponent,
+    restoreRevision,
     will,
     whoWill,
   }
@@ -394,8 +591,16 @@ export function initOberon(config: OberonConfig) {
   const adapter = initAdapter(config)
 
   async function Render({ data }: { data: PageData }) {
-    const sharedComponents = await getSharedComponentLibrary(adapter)
-    return createElement(BaseRender, { data, config: config.client, sharedComponents })
+    const previewRelease = await getActivePreviewRelease(adapter)
+    const sharedComponents = previewRelease
+      ? await getReleasePreviewSharedComponents(adapter, previewRelease)
+      : await getSharedComponentLibrary(adapter)
+    return createElement(BaseRender, {
+      data,
+      config: config.client,
+      sharedComponents,
+      previewRelease: previewRelease ? { title: previewRelease.title } : undefined,
+    })
   }
 
   return { adapter, Render }

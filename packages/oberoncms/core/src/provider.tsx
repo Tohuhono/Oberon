@@ -7,11 +7,16 @@ import type {
   OberonAdapter,
   OberonClientContext,
   OberonClientContextRequest,
+  OberonPageMeta,
   OberonQueryParams,
   OberonServerActions,
 } from "./lib/dtd"
 import { ResponseError } from "./lib/dtd"
-import { getSharedComponentLibrary, listSharedComponents } from "./lib/shared-components"
+import {
+  getSharedComponentLibrary,
+  isSharedComponentKey,
+  listSharedComponents,
+} from "./lib/shared-components"
 import { parseClientAction, resolveSlug } from "./lib/utils"
 
 function pageEditorReturnPath(value: unknown) {
@@ -25,8 +30,41 @@ function pageEditorReturnPath(value: unknown) {
   return value.split("/").some((segment) => segment === "." || segment === "..") ? null : value
 }
 
+async function listPageMeta(
+  adapter: Pick<OberonAdapter, "listPages" | "listComponents">,
+): Promise<OberonPageMeta[]> {
+  const [allPages, pageComponents] = await Promise.all([
+    adapter.listPages(),
+    adapter.listComponents("page"),
+  ])
+  const byKey = new Map(pageComponents.map((component) => [component.key, component]))
+  const items: OberonPageMeta[] = []
+  for (const page of allPages) {
+    const component = byKey.get(page.componentKey)
+    if (component && component.type === "page") {
+      items.push({ ...component, type: "page", path: page.path })
+    }
+  }
+  return items.sort((a, b) => a.path.localeCompare(b.path))
+}
+
+async function resolveTargetComponent(
+  adapter: Pick<OberonAdapter, "getPageByPath" | "getComponent">,
+  slug: string,
+) {
+  if (isSharedComponentKey(slug)) {
+    const component = await adapter.getComponent({ key: slug })
+    return component ? { component, path: undefined } : null
+  }
+
+  const page = await adapter.getPageByPath({ path: slug })
+  if (!page) return null
+  const component = await adapter.getComponent({ key: page.componentKey })
+  return component ? { component, path: page.path } : null
+}
+
 async function getContext(
-  { getComponent, getAllImages, listComponents, getAllUsers, getConfig, notFound }: OberonAdapter,
+  adapter: OberonAdapter,
   action: ClientAction,
   slug: string,
   searchParams: OberonQueryParams,
@@ -42,63 +80,114 @@ async function getContext(
           token: typeof searchParams.token === "string" ? searchParams.token : "",
         },
       }
-    case "edit":
-    case "preview": {
-      const component = await getComponent({ key: slug })
-      if (!component) {
-        return notFound()
+    case "edit": {
+      const resolved = await resolveTargetComponent(adapter, slug)
+      if (!resolved) {
+        return adapter.notFound()
       }
-      const sharedComponents = await getSharedComponentLibrary({ listComponents, getComponent })
-      return action === "edit"
-        ? {
-            action,
-            slug,
-            data: component,
-            sharedComponents,
-            returnTo: pageEditorReturnPath(searchParams.returnTo),
-          }
-        : {
-            action,
-            slug,
-            data: component,
-            sharedComponents,
-          }
+      const [revision, revisions, sharedComponents] = await Promise.all([
+        adapter.getRevision({
+          componentKey: resolved.component.key,
+          revisionId: resolved.component.latestRevisionId,
+        }),
+        adapter.listRevisions({ componentKey: resolved.component.key }),
+        getSharedComponentLibrary(adapter),
+      ])
+      if (!revision) {
+        return adapter.notFound()
+      }
+      return {
+        action,
+        slug,
+        data: {
+          ...resolved.component,
+          data: revision.data,
+          revisionId: revision.revisionId,
+          path: resolved.path,
+        },
+        sharedComponents,
+        revisions,
+        returnTo: pageEditorReturnPath(searchParams.returnTo),
+      }
+    }
+    case "preview": {
+      const resolved = await resolveTargetComponent(adapter, slug)
+      if (!resolved) {
+        return adapter.notFound()
+      }
+      const targetRevisionId =
+        typeof searchParams.revision === "string" && searchParams.revision
+          ? searchParams.revision
+          : resolved.component.latestRevisionId
+      const [revision, sharedComponents] = await Promise.all([
+        adapter.getRevision({
+          componentKey: resolved.component.key,
+          revisionId: targetRevisionId,
+        }),
+        getSharedComponentLibrary(adapter),
+      ])
+      if (!revision) {
+        return adapter.notFound()
+      }
+      return {
+        action,
+        slug,
+        data: {
+          ...resolved.component,
+          data: revision.data,
+          revisionId: revision.revisionId,
+          path: resolved.path,
+        },
+        sharedComponents,
+      }
     }
     case "users":
       return {
         action,
         slug,
-        data: await getAllUsers(),
+        data: await adapter.getAllUsers(),
       }
     case "images":
       return {
         action,
         slug,
-        data: await getAllImages(),
+        data: await adapter.getAllImages(),
       }
     case "site":
       return {
         action,
         slug,
-        data: await getConfig(),
+        data: await adapter.getConfig(),
       }
     case "pages":
       return {
         action,
         slug,
-        data: await listComponents("page"),
+        data: await listPageMeta(adapter),
       }
     case "library":
       return {
         action,
         slug,
-        data: await listSharedComponents({ listComponents, getComponent }),
+        data: await listSharedComponents(adapter),
       }
+    case "releases": {
+      const [releases, pages, sharedComponents] = await Promise.all([
+        adapter.listReleases(),
+        listPageMeta(adapter),
+        listSharedComponents(adapter),
+      ])
+      return {
+        action,
+        slug,
+        data: { releases, pages, sharedComponents },
+      }
+    }
   }
 }
 
 function getActionGroup(action: Exclude<ClientAction, "login">): AdapterActionGroup {
-  if (action === "edit" || action === "preview" || action === "library") {
+  if (action === "edit" || action === "preview" || action === "library" || action === "releases") {
     return "pages"
   }
   return action
@@ -154,7 +243,8 @@ export async function getOberonClientContext({
     action !== "login" &&
     !(await adapter.can({
       action: getActionGroup(action),
-      permission: action === "edit" ? "write" : "read",
+      permission:
+        action === "edit" || action === "preview" || action === "releases" ? "write" : "read",
     }))
   ) {
     throw new ResponseError("You do not have permission to perform this action")

@@ -1,17 +1,24 @@
 import { Render, type Config } from "@puckeditor/core"
+import { DynamicTailwind } from "@tohuhono/ui/theme"
 
 import { useLocalData } from "../hooks/use-local-data"
-import type { OberonComponentRecord } from "../lib/dtd"
+import type { OberonEditorComponent } from "../lib/dtd"
 
 export function Preview({
   component,
   config,
 }: {
-  component: OberonComponentRecord
+  component: OberonEditorComponent
   config: Config
 }) {
   const [draft] = useLocalData(component.key, config)
-  const preview = draft ?? component.data
+  const useDraft = component.revisionId === component.latestRevisionId
+  const preview = useDraft ? (draft ?? component.data) : component.data
 
-  return <Render data={preview} config={config} />
+  return (
+    <>
+      <DynamicTailwind />
+      <Render data={preview} config={config} />
+    </>
+  )
 }

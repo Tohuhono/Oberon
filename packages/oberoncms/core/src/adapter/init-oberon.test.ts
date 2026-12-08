@@ -9,11 +9,14 @@ import {
   type OberonClientConfig,
   type OberonComponentRecord,
   type OberonPlugin,
+  type OberonRevision,
   type OberonSite,
   type OberonUser,
   type TransformResult,
 } from "../lib/dtd"
 import { getInitialData } from "./get-initial-data"
+
+const rev1 = "01900000-0000-7000-8000-000000000001"
 
 describe("adapter handlers", { tags: ["ai", "feature-runtime-composition"] }, () => {
   it("lazily initialises plugin handlers once with the final adapter", async () => {
@@ -65,13 +68,24 @@ describe("adapter handlers", { tags: ["ai", "feature-runtime-composition"] }, ()
   })
 
   it("returns action handlers backed by runtime adapter composition", async () => {
+    const now = new Date()
     const databasePlugin: OberonPlugin = () => ({
       name: "database-plugin",
       adapter: {
+        listPages: () => async () => [{ path: "/database", componentKey: "page-database" }],
         listComponents:
           () =>
           async (type = "page") => [
-            { key: "/database", type, updatedAt: new Date(), updatedBy: "system" },
+            {
+              key: "page-database",
+              type,
+              latestRevisionId: rev1,
+              publishedRevisionId: rev1,
+              updatedAt: now,
+              updatedBy: "system",
+              publishedAt: now,
+              publishedBy: "system",
+            },
           ],
       },
     })
@@ -120,13 +134,22 @@ describe("adapter handlers", { tags: ["ai", "feature-runtime-composition"] }, ()
     expect(() => adapter.notFound()).toThrow(NotImplementedError)
   })
 
-  it.each(["/", "/guides/start"])("resolves Page data for %s", async (key) => {
+  it.each(["/", "/guides/start"])("resolves published Page data for %s", async (path) => {
     const page = getInitialData()
-    const getComponent = vi.fn(async () => page)
+    const getPageByPath = vi.fn(async () => ({ path, componentKey: page.key }))
+    const getPublishedComponent = vi.fn(async () => ({
+      key: page.key,
+      type: "page" as const,
+      publishedRevisionId: rev1,
+      publishedData: page.data,
+      publishedAt: page.updatedAt,
+      publishedBy: page.updatedBy,
+    }))
     const plugin: OberonPlugin = () => ({
       name: "page-resolution",
       adapter: {
-        getComponent: () => getComponent,
+        getPageByPath: () => getPageByPath,
+        getPublishedComponent: () => getPublishedComponent,
       },
     })
     const adapter = initAdapter({
@@ -134,14 +157,15 @@ describe("adapter handlers", { tags: ["ai", "feature-runtime-composition"] }, ()
       plugins: [plugin],
     })
 
-    await expect(createActionHandler(adapter).resolvePath({ key })).resolves.toEqual({
-      key,
+    await expect(createActionHandler(adapter).resolvePath({ path })).resolves.toEqual({
+      path,
       data: page.data,
     })
-    expect(getComponent).toHaveBeenCalledExactlyOnceWith({ key })
+    expect(getPageByPath).toHaveBeenCalledExactlyOnceWith({ path })
+    expect(getPublishedComponent).toHaveBeenCalledExactlyOnceWith({ key: page.key })
   })
 
-  it("routes a missing Page through the routing adapter", async () => {
+  it("routes a missing or unpublished Page through the routing adapter", async () => {
     const missing = new Error("not-found")
     const notFound = vi.fn((): never => {
       throw missing
@@ -149,7 +173,7 @@ describe("adapter handlers", { tags: ["ai", "feature-runtime-composition"] }, ()
     const plugin: OberonPlugin = () => ({
       name: "missing-page",
       adapter: {
-        getComponent: () => async () => null,
+        getPageByPath: () => async () => null,
         notFound: () => notFound,
       },
     })
@@ -158,20 +182,20 @@ describe("adapter handlers", { tags: ["ai", "feature-runtime-composition"] }, ()
       plugins: [plugin],
     })
 
-    await expect(createActionHandler(adapter).resolvePath({ key: "/missing" })).rejects.toBe(
+    await expect(createActionHandler(adapter).resolvePath({ path: "/missing" })).rejects.toBe(
       missing,
     )
     expect(notFound).toHaveBeenCalledOnce()
   })
 
   it("checks Page permission before path resolution reads data", async () => {
-    const getComponent = vi.fn(async () => getInitialData())
+    const getPageByPath = vi.fn(async () => ({ path: "/private", componentKey: "page-private" }))
     const plugin: OberonPlugin = () => ({
       name: "private-pages",
       adapter: {
         hasPermission: () => () => false,
         getCurrentUser: () => async () => null,
-        getComponent: () => getComponent,
+        getPageByPath: () => getPageByPath,
       },
     })
     const adapter = initAdapter({
@@ -179,10 +203,10 @@ describe("adapter handlers", { tags: ["ai", "feature-runtime-composition"] }, ()
       plugins: [plugin],
     })
 
-    await expect(createActionHandler(adapter).resolvePath({ key: "/private" })).rejects.toThrow(
+    await expect(createActionHandler(adapter).resolvePath({ path: "/private" })).rejects.toThrow(
       "You do not have permission to perform this action",
     )
-    expect(getComponent).not.toHaveBeenCalled()
+    expect(getPageByPath).not.toHaveBeenCalled()
   })
 })
 
@@ -196,9 +220,19 @@ describe("phase-aware plugin composition", { tags: ["ai", "feature-runtime-compo
       return {
         name: "shared-config-plugin",
         adapter: {
-          listComponents: () => async () => [],
+          listPages: () => async () => [],
           getSite: () => async () => undefined,
-          updateComponent: () => async () => {},
+          createComponent: () => async (input) => ({
+            key: input.key,
+            type: input.type,
+            latestRevisionId: input.revisionId,
+            publishedRevisionId: input.publish ? input.revisionId : null,
+            publishedData: input.publish ? input.data : null,
+            updatedAt: input.createdAt,
+            updatedBy: input.createdBy,
+            publishedAt: input.publish ? input.createdAt : null,
+            publishedBy: input.publish ? input.createdBy : null,
+          }),
           updateSite: () => async () => {},
         },
       }
@@ -217,6 +251,7 @@ describe("phase-aware plugin composition", { tags: ["ai", "feature-runtime-compo
 
   it("passes runtime and bootstrap phase context to plugins", async () => {
     const phases: string[] = []
+    const now = new Date()
 
     const plugin: OberonPlugin = ({ phase }) => {
       phases.push(phase)
@@ -230,18 +265,32 @@ describe("phase-aware plugin composition", { tags: ["ai", "feature-runtime-compo
                   type === "page"
                     ? [
                         {
-                          key: "/runtime",
+                          key: "page-runtime",
                           type: "page",
-                          updatedAt: new Date(),
+                          latestRevisionId: rev1,
+                          publishedRevisionId: rev1,
+                          updatedAt: now,
                           updatedBy: "system",
+                          publishedAt: now,
+                          publishedBy: "system",
                         },
                       ]
                     : [],
               }
             : {
-                listComponents: () => async () => [],
+                listPages: () => async () => [],
                 getSite: () => async () => undefined,
-                updateComponent: () => async () => {},
+                createComponent: () => async (input) => ({
+                  key: input.key,
+                  type: input.type,
+                  latestRevisionId: input.revisionId,
+                  publishedRevisionId: input.publish ? input.revisionId : null,
+                  publishedData: input.publish ? input.data : null,
+                  updatedAt: input.createdAt,
+                  updatedBy: input.createdBy,
+                  publishedAt: input.publish ? input.createdAt : null,
+                  publishedBy: input.publish ? input.createdBy : null,
+                }),
                 updateSite: () => async () => {},
               },
       }
@@ -256,21 +305,41 @@ describe("phase-aware plugin composition", { tags: ["ai", "feature-runtime-compo
     await bootstrapOberon(config)
 
     await expect(adapter.listComponents("page")).resolves.toEqual([
-      { key: "/runtime", type: "page", updatedAt: expect.any(Date), updatedBy: "system" },
+      {
+        key: "page-runtime",
+        type: "page",
+        latestRevisionId: rev1,
+        publishedRevisionId: rev1,
+        updatedAt: now,
+        updatedBy: "system",
+        publishedAt: now,
+        publishedBy: "system",
+      },
     ])
     expect(phases).toEqual(["runtime", "bootstrap"])
   })
 
-  it("runs bootstrap hooks sequentially before welcome page initialisation", async () => {
+  it("runs bootstrap hooks sequentially before welcome page initialisation as Published", async () => {
     const events: string[] = []
 
     const firstPlugin: OberonPlugin = ({ getAdapter }) => ({
       name: "first-plugin",
       adapter: {
-        listComponents: () => async () => [],
+        listPages: () => async () => [],
         getSite: () => async () => undefined,
-        updateComponent: () => async (component) => {
-          events.push(component.key)
+        createComponent: () => async (input) => {
+          events.push(`${input.path}:${input.publish ? "published" : "unpublished"}`)
+          return {
+            key: input.key,
+            type: input.type,
+            latestRevisionId: input.revisionId,
+            publishedRevisionId: input.publish ? input.revisionId : null,
+            publishedData: input.publish ? input.data : null,
+            updatedAt: input.createdAt,
+            updatedBy: input.createdBy,
+            publishedAt: input.publish ? input.createdAt : null,
+            publishedBy: input.publish ? input.createdBy : null,
+          }
         },
         updateSite: () => async () => {
           events.push("site")
@@ -293,7 +362,14 @@ describe("phase-aware plugin composition", { tags: ["ai", "feature-runtime-compo
       plugins: [firstPlugin, secondPlugin],
     })
 
-    expect(events).toEqual(["function", "first", "second", "/", "/example", "site"])
+    expect(events).toEqual([
+      "function",
+      "first",
+      "second",
+      "/:published",
+      "/example:published",
+      "site",
+    ])
   })
 
   it("initialises Site state with component transform versions on bootstrap", async () => {
@@ -303,9 +379,7 @@ describe("phase-aware plugin composition", { tags: ["ai", "feature-runtime-compo
     const plugin: OberonPlugin = () => ({
       name: "site-init-plugin",
       adapter: {
-        listComponents: () => async () => [
-          { key: "/", type: "page", updatedAt: new Date(), updatedBy: "system" },
-        ],
+        listPages: () => async () => [{ path: "/", componentKey: "page-home" }],
         getSite: () => async () => undefined,
         updateSite: () => updateSite,
       },
@@ -332,106 +406,63 @@ describe("phase-aware plugin composition", { tags: ["ai", "feature-runtime-compo
   })
 })
 
-describe("component timestamping", { tags: ["ai", "feature-runtime-composition"] }, () => {
-  it("stamps updatedAt consistently on both addComponent and updateComponent", async () => {
-    const added: OberonComponentRecord[] = []
-    const updated: OberonComponentRecord[] = []
-
-    const plugin: OberonPlugin = () => ({
-      name: "timestamp-plugin",
-      adapter: {
-        addComponent: () => async (component) => {
-          added.push(component)
+describe(
+  "component creation via action handler",
+  { tags: ["ai", "feature-runtime-composition"] },
+  () => {
+    it("creates CMS-added Pages as Unpublished with an initial Revision", async () => {
+      const created: Parameters<ReturnType<typeof initAdapter>["createComponent"]>[0][] = []
+      const plugin: OberonPlugin = () => ({
+        name: "action-create-plugin",
+        adapter: {
+          getCurrentUser: () => async () => ({
+            id: "user-1",
+            email: "author@example.com",
+            role: "admin",
+          }),
+          createComponent: () => async (input) => {
+            created.push(input)
+            return {
+              key: input.key,
+              type: input.type,
+              latestRevisionId: input.revisionId,
+              publishedRevisionId: null,
+              publishedData: null,
+              updatedAt: input.createdAt,
+              updatedBy: input.createdBy,
+              publishedAt: null,
+              publishedBy: null,
+            }
+          },
         },
-        updateComponent: () => async (component) => {
-          updated.push(component)
-        },
-      },
-    })
+      })
 
-    const adapter = initAdapter({
-      client: fromPartial<OberonClientConfig>({ version: 1, components: {} }),
-      plugins: [plugin],
-    })
+      const adapter = initAdapter({
+        client: fromPartial<OberonClientConfig>({ version: 1, components: {} }),
+        plugins: [plugin],
+      })
 
-    const before = new Date()
-    await adapter.addComponent({
-      key: "/new",
-      type: "page",
-      data: INITIAL_DATA,
-      updatedBy: "editor@example.com",
-    })
-    await adapter.updateComponent({
-      key: "/new",
-      type: "page",
-      data: INITIAL_DATA,
-      updatedBy: "editor@example.com",
-    })
-    const after = new Date()
-
-    expect(added).toHaveLength(1)
-    expect(added[0]).toMatchObject({
-      key: "/new",
-      type: "page",
-      data: INITIAL_DATA,
-      updatedBy: "editor@example.com",
-      updatedAt: expect.any(Date),
-    })
-    expect(added[0]!.updatedAt.getTime()).toBeGreaterThanOrEqual(before.getTime())
-    expect(added[0]!.updatedAt.getTime()).toBeLessThanOrEqual(after.getTime())
-
-    expect(updated).toHaveLength(1)
-    expect(updated[0]).toMatchObject({
-      key: "/new",
-      type: "page",
-      data: INITIAL_DATA,
-      updatedBy: "editor@example.com",
-      updatedAt: expect.any(Date),
-    })
-    expect(updated[0]!.updatedAt.getTime()).toBeGreaterThanOrEqual(before.getTime())
-    expect(updated[0]!.updatedAt.getTime()).toBeLessThanOrEqual(after.getTime())
-  })
-
-  it("delegates updatedAt stamping from addComponent action handler to runtime composition", async () => {
-    const added: OberonComponentRecord[] = []
-    const plugin: OberonPlugin = () => ({
-      name: "action-timestamp-plugin",
-      adapter: {
-        getCurrentUser: () => async () => ({
-          id: "user-1",
-          email: "author@example.com",
-          role: "admin",
-        }),
-        addComponent: () => async (component) => {
-          added.push(component)
-        },
-      },
-    })
-
-    const adapter = initAdapter({
-      client: fromPartial<OberonClientConfig>({ version: 1, components: {} }),
-      plugins: [plugin],
-    })
-
-    await expect(
-      createActionHandler(adapter).addComponent({ key: "/about", type: "page" }),
-    ).resolves.toEqual({
-      status: "success",
-      message: undefined,
-      result: undefined,
-    })
-
-    expect(added).toEqual([
-      {
-        key: "/about",
+      const response = await createActionHandler(adapter).addComponent({
+        path: "/about",
         type: "page",
-        data: INITIAL_DATA,
-        updatedAt: expect.any(Date),
-        updatedBy: "author@example.com",
-      },
-    ])
-  })
-})
+      })
+      expect(response.status).toBe("success")
+
+      expect(created).toEqual([
+        {
+          key: expect.any(String),
+          type: "page",
+          path: "/about",
+          revisionId: expect.any(String),
+          data: INITIAL_DATA,
+          publish: false,
+          createdAt: expect.any(Date),
+          createdBy: "author@example.com",
+        },
+      ])
+    })
+  },
+)
 
 describe(
   "component migrations and site config",
@@ -466,18 +497,65 @@ describe(
     function createMemoryMigrationPlugin({
       site,
       components = [],
-      onUpdateComponent,
+      revisions = [],
+      onSaveRevision,
     }: {
       site?: OberonSite
       components?: OberonComponentRecord[]
-      onUpdateComponent?: (component: OberonComponentRecord) => Promise<void> | void
+      revisions?: OberonRevision[]
+      onSaveRevision?: (rev: OberonRevision) => Promise<void> | void
     }) {
       const store = new Map(components.map((component) => [component.key, component]))
+      const revStore = new Map(
+        revisions.map((rev) => [`${rev.componentKey}:${rev.revisionId}`, rev]),
+      )
+      const kvStore = new Map<string, unknown>()
       let currentSite = site
-      const updateComponent = vi.fn(async (component: OberonComponentRecord) => {
-        await onUpdateComponent?.(component)
-        store.set(component.key, component)
+      const saveRevision = vi.fn(async (rev: OberonRevision) => {
+        await onSaveRevision?.(rev)
+        revStore.set(`${rev.componentKey}:${rev.revisionId}`, rev)
+        const existing = store.get(rev.componentKey)
+        if (existing) {
+          store.set(rev.componentKey, {
+            ...existing,
+            latestRevisionId: rev.revisionId,
+            updatedAt: rev.createdAt,
+            updatedBy: rev.createdBy,
+          })
+        }
+        return rev
       })
+      const publishComponent = vi.fn(
+        async ({
+          key,
+          revisionId,
+          publishedAt,
+          publishedBy,
+        }: {
+          key: string
+          revisionId: string
+          publishedAt: Date
+          publishedBy: string
+        }) => {
+          const existing = store.get(key)!
+          const rev = revStore.get(`${key}:${revisionId}`)!
+          store.set(key, {
+            ...existing,
+            publishedRevisionId: revisionId,
+            publishedData: rev.data,
+            publishedAt,
+            publishedBy,
+          })
+          return {
+            key,
+            type: existing.type,
+            publishedRevisionId: revisionId,
+            publishedData: rev.data,
+            publishedAt,
+            publishedBy,
+          }
+        },
+      )
       const updateSite = vi.fn(async (nextSite: OberonSite) => {
         currentSite = nextSite
       })
@@ -489,23 +567,32 @@ describe(
           listComponents: () => async (type) =>
             [...store.values()]
               .filter((component) => !type || component.type === type)
-              .map(({ key, type: componentType, updatedAt, updatedBy }) => ({
-                key,
-                type: componentType,
-                updatedAt,
-                updatedBy,
-              })),
+              .map(({ publishedData: _, ...meta }) => meta),
           getComponent:
             () =>
             async ({ key }) =>
               store.get(key) ?? null,
-          updateComponent: () => updateComponent,
+          getRevision:
+            () =>
+            async ({ componentKey, revisionId }) =>
+              revStore.get(`${componentKey}:${revisionId}`) ?? null,
+          saveRevision: () => saveRevision,
+          publishComponent: () => publishComponent,
           getSite: () => async () => currentSite,
           updateSite: () => updateSite,
+          getKV:
+            () =>
+            async ({ namespace, key }) =>
+              (kvStore.get(`${namespace}:${key}`) as never) ?? null,
+          putKV:
+            () =>
+            async ({ namespace, key, value }) => {
+              kvStore.set(`${namespace}:${key}`, value)
+            },
         },
       })
 
-      return { plugin, store, updateComponent, updateSite, getSite: () => currentSite }
+      return { plugin, store, revStore, kvStore, saveRevision, publishComponent, updateSite }
     }
 
     it("reports component transform versions, plugin versions, and pending migrations in getConfig", async () => {
@@ -555,7 +642,7 @@ describe(
 
     it("returns no pending migrations when Site state is current or empty", async () => {
       const addTitle = (props: Record<string, unknown>) => ({ ...props, title: "default" })
-      const { plugin, updateComponent, updateSite } = createMemoryMigrationPlugin({
+      const { plugin, saveRevision, updateSite } = createMemoryMigrationPlugin({
         site: {
           version: 1,
           components: { Hero: 1 },
@@ -588,7 +675,7 @@ describe(
           total: 0,
         },
       ])
-      expect(updateComponent).not.toHaveBeenCalled()
+      expect(saveRevision).not.toHaveBeenCalled()
       expect(updateSite).not.toHaveBeenCalled()
     })
 
@@ -604,26 +691,42 @@ describe(
         touched: true,
       })
 
+      const initialData = {
+        content: [
+          { type: "Hero", props: { id: "hero-1", title: "Hi" } },
+          { type: "Current", props: { id: "current-1", label: "Keep" } },
+        ],
+        root: { props: { title: "Home" } },
+      }
+      const now = new Date("2025-01-01T00:00:00Z")
+
       const { plugin, store, updateSite } = createMemoryMigrationPlugin({
         site: {
           version: 1,
           components: { Hero: 1, Current: 1 },
-          updatedAt: new Date("2025-01-01T00:00:00Z"),
+          updatedAt: now,
           updatedBy: "system",
         },
         components: [
           {
-            key: "/home",
+            key: "page-home",
             type: "page",
-            data: {
-              content: [
-                { type: "Hero", props: { id: "hero-1", title: "Hi" } },
-                { type: "Current", props: { id: "current-1", label: "Keep" } },
-              ],
-              root: { props: { title: "Home" } },
-            },
-            updatedAt: new Date("2025-01-01T00:00:00Z"),
+            latestRevisionId: rev1,
+            publishedRevisionId: rev1,
+            publishedData: initialData,
+            updatedAt: now,
             updatedBy: "author@example.com",
+            publishedAt: now,
+            publishedBy: "author@example.com",
+          },
+        ],
+        revisions: [
+          {
+            componentKey: "page-home",
+            revisionId: rev1,
+            data: initialData,
+            createdAt: now,
+            createdBy: "author@example.com",
           },
         ],
       })
@@ -642,23 +745,23 @@ describe(
       const chunks = await collectMigrationChunks(adapter)
 
       expect(chunks).toEqual([
-        { type: "transform", key: "/home", status: "success" },
-        { type: "summary", total: 1, success: ["/home"], error: [] },
+        { type: "transform", key: "page-home", status: "success" },
+        { type: "summary", total: 1, success: ["page-home"], error: [] },
       ])
 
-      expect(store.get("/home")).toMatchObject({
-        key: "/home",
+      expect(store.get("page-home")).toMatchObject({
+        key: "page-home",
         updatedBy: "migration",
-        updatedAt: expect.any(Date),
-        data: {
+        publishedBy: "migration",
+        publishedData: {
           content: [
             { type: "Hero", props: { id: "hero-1", title: "Hi", b: 2, c: 3 } },
             { type: "Current", props: { id: "current-1", label: "Keep" } },
           ],
         },
       })
-      expect(store.get("/home")?.data.content[0]?.props).not.toHaveProperty("a")
-      expect(store.get("/home")?.data.content[1]?.props).not.toHaveProperty("touched")
+      expect(store.get("page-home")?.publishedData?.content[0]?.props).not.toHaveProperty("a")
+      expect(store.get("page-home")?.publishedData?.content[1]?.props).not.toHaveProperty("touched")
 
       expect(updateSite).toHaveBeenCalledExactlyOnceWith({
         version: 1,
@@ -671,38 +774,50 @@ describe(
     it("handles missing components and isolates per-component migration errors", async () => {
       const consoleError = vi.spyOn(console, "error").mockImplementation(() => {})
       const addFlag = (props: Record<string, unknown>) => ({ ...props, migrated: true })
+      const now = new Date()
 
-      const { plugin, updateComponent } = createMemoryMigrationPlugin({
+      const goodData = {
+        content: [{ type: "Hero", props: { id: "hero-1" } }],
+        root: { props: { title: "Good" } },
+      }
+      const failData = {
+        content: [{ type: "Hero", props: { id: "hero-2" } }],
+        root: { props: { title: "Failing" } },
+      }
+
+      const { plugin, saveRevision } = createMemoryMigrationPlugin({
         site: {
           version: 1,
           components: { Hero: 0 },
-          updatedAt: new Date(),
+          updatedAt: now,
           updatedBy: "system",
         },
         components: [
           {
-            key: "/a-good",
+            key: "a-good",
             type: "page",
-            data: {
-              content: [{ type: "Hero", props: { id: "hero-1" } }],
-              root: { props: { title: "Good" } },
-            },
-            updatedAt: new Date(),
+            latestRevisionId: rev1,
+            publishedRevisionId: rev1,
+            publishedData: goodData,
+            updatedAt: now,
             updatedBy: "author@example.com",
+            publishedAt: now,
+            publishedBy: "author@example.com",
           },
           {
-            key: "/b-failing",
+            key: "b-failing",
             type: "page",
-            data: {
-              content: [{ type: "Hero", props: { id: "hero-2" } }],
-              root: { props: { title: "Failing" } },
-            },
-            updatedAt: new Date(),
+            latestRevisionId: rev1,
+            publishedRevisionId: rev1,
+            publishedData: failData,
+            updatedAt: now,
             updatedBy: "author@example.com",
+            publishedAt: now,
+            publishedBy: "author@example.com",
           },
         ],
-        onUpdateComponent: (component) => {
-          if (component.key === "/b-failing") {
+        onSaveRevision: (rev) => {
+          if (rev.componentKey === "b-failing") {
             throw new Error("storage failure")
           }
         },
@@ -716,10 +831,14 @@ describe(
             async (type) => [
               ...(await next(type)),
               {
-                key: "/c-missing",
+                key: "c-missing",
                 type: "page",
-                updatedAt: new Date(),
+                latestRevisionId: rev1,
+                publishedRevisionId: rev1,
+                updatedAt: now,
                 updatedBy: "system",
+                publishedAt: now,
+                publishedBy: "system",
               },
             ],
         },
@@ -741,14 +860,371 @@ describe(
       expect(summary).toEqual({
         type: "summary",
         total: 3,
-        success: expect.arrayContaining(["/a-good", "/c-missing"]),
-        error: ["/b-failing"],
+        success: expect.arrayContaining(["a-good", "c-missing"]),
+        error: ["b-failing"],
       })
       expect(summary?.success).toHaveLength(2)
-      expect(updateComponent).toHaveBeenCalledTimes(2)
+      expect(saveRevision).toHaveBeenCalledTimes(2)
       expect(consoleError).toHaveBeenCalledOnce()
 
       consoleError.mockRestore()
     })
+
+    it("lazily transforms pre-migration historical Revisions on restore without publishing", async () => {
+      const addFlag = (props: Record<string, unknown>) => ({ ...props, migrated: true })
+      const historicalDate = new Date("2025-01-01T00:00:00Z")
+      const migrationDate = new Date("2025-02-01T00:00:00Z")
+      const historicalData = {
+        content: [{ type: "Hero", props: { id: "hero-1", title: "Old" } }],
+        root: { props: { title: "Old Page" } },
+      }
+      const publishedData = {
+        content: [{ type: "Hero", props: { id: "hero-1", title: "Current", migrated: true } }],
+        root: { props: { title: "Current Page" } },
+      }
+      const rev2 = "01900000-0000-7000-8000-000000000002"
+
+      const { plugin, store, revStore, publishComponent } = createMemoryMigrationPlugin({
+        site: {
+          version: 1,
+          components: { Hero: 1 },
+          updatedAt: migrationDate,
+          updatedBy: "admin@example.com",
+        },
+        components: [
+          {
+            key: "page-home",
+            type: "page",
+            latestRevisionId: rev2,
+            publishedRevisionId: rev2,
+            publishedData,
+            updatedAt: migrationDate,
+            updatedBy: "admin@example.com",
+            publishedAt: migrationDate,
+            publishedBy: "admin@example.com",
+          },
+        ],
+        revisions: [
+          {
+            componentKey: "page-home",
+            revisionId: rev1,
+            data: historicalData,
+            createdAt: historicalDate,
+            createdBy: "author@example.com",
+          },
+          {
+            componentKey: "page-home",
+            revisionId: rev2,
+            data: publishedData,
+            createdAt: migrationDate,
+            createdBy: "admin@example.com",
+          },
+        ],
+      })
+
+      const adapter = initAdapter({
+        client: fromPartial<OberonClientConfig>({
+          version: 1,
+          components: {
+            Hero: { transforms: [addFlag] },
+          },
+        }),
+        plugins: [plugin],
+      })
+
+      const restored = await adapter.restoreRevision({
+        componentKey: "page-home",
+        revisionId: rev1,
+        createdBy: "editor@example.com",
+      })
+
+      expect(restored.revisionId).not.toBe(rev1)
+      expect(restored.data).toMatchObject({
+        content: [{ type: "Hero", props: { id: "hero-1", title: "Old", migrated: true } }],
+        root: { props: { title: "Old Page" } },
+      })
+      expect(revStore.get(`page-home:${rev1}`)?.data).toEqual(historicalData)
+      expect(publishComponent).not.toHaveBeenCalled()
+      expect(store.get("page-home")?.publishedRevisionId).toBe(rev2)
+      expect(store.get("page-home")?.latestRevisionId).toBe(restored.revisionId)
+    })
+
+    it("applies only subsequent non-idempotent transforms on restore and skips unmigrated transforms", async () => {
+      const increment = (props: Record<string, unknown>) => ({
+        ...props,
+        count: Number(props.count ?? 0) + 1,
+      })
+      const double = (props: Record<string, unknown>) => ({
+        ...props,
+        count: Number(props.count ?? 0) * 2,
+      })
+      const unmigratedTriple = (props: Record<string, unknown>) => ({
+        ...props,
+        count: Number(props.count ?? 0) * 3,
+      })
+
+      const revV0 = "01900000-0000-7000-8000-000000000010"
+      const revV1 = "01900000-0000-7000-8000-000000000020"
+      const t0 = new Date("2025-01-01T00:00:00Z")
+
+      const dataV0 = {
+        content: [
+          { type: "Hero", props: { id: "hero-1", count: 5 } },
+          { type: "Card", props: { id: "card-1", count: 10 } },
+        ],
+        root: { props: { title: "V0" } },
+      }
+
+      const { plugin, store, revStore } = createMemoryMigrationPlugin({
+        site: {
+          version: 1,
+          components: { Hero: 0, Card: 1 },
+          updatedAt: t0,
+          updatedBy: "system",
+        },
+        components: [
+          {
+            key: "page-home",
+            type: "page",
+            latestRevisionId: revV0,
+            publishedRevisionId: revV0,
+            publishedData: dataV0,
+            updatedAt: t0,
+            updatedBy: "author@example.com",
+            publishedAt: t0,
+            publishedBy: "author@example.com",
+          },
+        ],
+        revisions: [
+          {
+            componentKey: "page-home",
+            revisionId: revV0,
+            data: dataV0,
+            createdAt: t0,
+            createdBy: "author@example.com",
+          },
+        ],
+      })
+
+      const adapterV1 = initAdapter({
+        client: fromPartial<OberonClientConfig>({
+          version: 1,
+          components: {
+            Hero: { transforms: [increment] },
+            Card: { transforms: [increment] },
+          },
+        }),
+        plugins: [plugin],
+      })
+      await collectMigrationChunks(adapterV1)
+
+      const dataV1 = {
+        content: [
+          { type: "Hero", props: { id: "hero-1", count: 6 } },
+          { type: "Card", props: { id: "card-1", count: 10 } },
+        ],
+        root: { props: { title: "V1" } },
+      }
+      await adapterV1.saveRevision({
+        componentKey: "page-home",
+        revisionId: revV1,
+        data: dataV1,
+        createdAt: new Date(Date.now() + 10),
+        createdBy: "author@example.com",
+      })
+
+      await new Promise((resolve) => setTimeout(resolve, 20))
+
+      const adapterV2 = initAdapter({
+        client: fromPartial<OberonClientConfig>({
+          version: 1,
+          components: {
+            Hero: { transforms: [increment, double] },
+            Card: { transforms: [increment] },
+          },
+        }),
+        plugins: [plugin],
+      })
+      await collectMigrationChunks(adapterV2)
+      const revAfterM2 = store.get("page-home")!.latestRevisionId
+
+      const adapterV3Unmigrated = initAdapter({
+        client: fromPartial<OberonClientConfig>({
+          version: 1,
+          components: {
+            Hero: { transforms: [increment, double, unmigratedTriple] },
+            Card: { transforms: [increment] },
+          },
+        }),
+        plugins: [plugin],
+      })
+
+      const restoredV0 = await adapterV3Unmigrated.restoreRevision({
+        componentKey: "page-home",
+        revisionId: revV0,
+        createdBy: "editor@example.com",
+      })
+      expect(restoredV0.data.content).toEqual([
+        { type: "Hero", props: { id: "hero-1", count: 12 } },
+        { type: "Card", props: { id: "card-1", count: 10 } },
+      ])
+
+      const restoredV1 = await adapterV3Unmigrated.restoreRevision({
+        componentKey: "page-home",
+        revisionId: revV1,
+        createdBy: "editor@example.com",
+      })
+      expect(restoredV1.data.content).toEqual([
+        { type: "Hero", props: { id: "hero-1", count: 12 } },
+        { type: "Card", props: { id: "card-1", count: 10 } },
+      ])
+
+      const restoredM2 = await adapterV3Unmigrated.restoreRevision({
+        componentKey: "page-home",
+        revisionId: revAfterM2,
+        createdBy: "editor@example.com",
+      })
+      expect(restoredM2.data).toEqual(revStore.get(`page-home:${revAfterM2}`)?.data)
+    })
   },
 )
+
+describe("release preview mode", { tags: ["ai", "feature-runtime-composition"] }, () => {
+  it("overlays staged revisions, renames, and unpublishes in resolvePath for authorized editors only", async () => {
+    const now = new Date()
+    const liveData = {
+      root: { props: { title: "Live" } },
+      content: [],
+      zones: {},
+    }
+    const stagedData = {
+      root: { props: { title: "Staged" } },
+      content: [],
+      zones: {},
+    }
+    const rev2 = "01900000-0000-7000-8000-000000000002"
+    let currentUser: OberonUser | null = {
+      id: "user-1",
+      email: "editor@example.com",
+      role: "user",
+    }
+    let cookieHeader = "oberon_release_preview=rel-1"
+    const missing = new Error("not-found")
+
+    const plugin: OberonPlugin = () => ({
+      name: "release-preview-test",
+      adapter: {
+        getCurrentUser: () => async () => currentUser,
+        getRequestHeaders: () => async () =>
+          new Headers(cookieHeader ? { cookie: cookieHeader } : {}),
+        notFound: () => () => {
+          throw missing
+        },
+        getPageByPath:
+          () =>
+          async ({ path }) =>
+            path === "/about" ? { path: "/about", componentKey: "page-about" } : null,
+        listPages: () => async () => [
+          { path: "/about", componentKey: "page-about" },
+          { path: "/retiring", componentKey: "page-retiring" },
+        ],
+        getPublishedComponent:
+          () =>
+          async ({ key }) =>
+            key === "page-about"
+              ? {
+                  key,
+                  type: "page",
+                  publishedRevisionId: rev1,
+                  publishedData: liveData,
+                  publishedAt: now,
+                  publishedBy: "editor@example.com",
+                }
+              : null,
+        getComponent:
+          () =>
+          async ({ key }) =>
+            key === "page-about" || key === "page-retiring"
+              ? {
+                  key,
+                  type: "page",
+                  latestRevisionId: rev2,
+                  publishedRevisionId: rev1,
+                  publishedData: liveData,
+                  updatedAt: now,
+                  updatedBy: "editor@example.com",
+                  publishedAt: now,
+                  publishedBy: "editor@example.com",
+                }
+              : null,
+        getRevision:
+          () =>
+          async ({ componentKey, revisionId }) =>
+            componentKey === "page-about" && revisionId === rev2
+              ? {
+                  componentKey,
+                  revisionId,
+                  data: stagedData,
+                  createdAt: now,
+                  createdBy: "editor@example.com",
+                }
+              : null,
+        getRelease:
+          () =>
+          async ({ id }) =>
+            id === "rel-1"
+              ? {
+                  id: "rel-1",
+                  title: "Launch",
+                  status: "open",
+                  previewSecret: null,
+                  entries: {
+                    "page-about": {
+                      path: "/company",
+                      publication: { action: "publish", revisionId: rev2 },
+                    },
+                    "page-retiring": {
+                      publication: { action: "unpublish" },
+                    },
+                  },
+                  createdAt: now,
+                  createdBy: "editor@example.com",
+                  updatedAt: now,
+                  updatedBy: "editor@example.com",
+                  publishedAt: null,
+                  publishedBy: null,
+                }
+              : null,
+      },
+    })
+
+    const adapter = initAdapter({
+      client: fromPartial<OberonClientConfig>({ version: 1, components: {} }),
+      plugins: [plugin],
+    })
+    const actionHandler = createActionHandler(adapter)
+
+    await expect(actionHandler.resolvePath({ path: "/company" })).resolves.toEqual({
+      path: "/company",
+      data: stagedData,
+    })
+    await expect(actionHandler.resolvePath({ path: "/about" })).rejects.toBe(missing)
+    await expect(actionHandler.resolvePath({ path: "/retiring" })).rejects.toBe(missing)
+
+    // Unauthenticated visitors ignore the preview cookie and see live content
+    currentUser = null
+    await expect(actionHandler.resolvePath({ path: "/about" })).resolves.toEqual({
+      path: "/about",
+      data: liveData,
+    })
+    await expect(actionHandler.resolvePath({ path: "/company" })).rejects.toBe(missing)
+
+    // Clearing the cookie also returns to live content
+    currentUser = { id: "user-1", email: "editor@example.com", role: "user" }
+    cookieHeader = ""
+    await expect(actionHandler.resolvePath({ path: "/about" })).resolves.toEqual({
+      path: "/about",
+      data: liveData,
+    })
+  })
+})

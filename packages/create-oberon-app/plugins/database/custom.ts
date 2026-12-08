@@ -1,24 +1,42 @@
-import { USE_DEVELOPMENT_DATABASE_PLUGIN, notImplemented, type OberonPlugin } from "@oberoncms/core"
+import "server-cli-only"
+import {
+  USE_DEVELOPMENT_DATABASE_PLUGIN,
+  notImplemented,
+  type OberonDatabasePlugin,
+} from "@oberoncms/core"
 
-export const databasePlugin: OberonPlugin = () => ({
+export const plugin: OberonDatabasePlugin = () => ({
   name: "Custom Database Plugin",
   disabled: USE_DEVELOPMENT_DATABASE_PLUGIN,
   adapter: {
-    // OberonBaseAdapter
-    addImage: () => notImplemented("addImage"),
-    addComponent: () => notImplemented("addComponent"),
-    deleteImage: () => notImplemented("deleteImage"),
+    getAuthDatabase: () => notImplemented("getAuthDatabase"),
+    getPageByPath: () => notImplemented("getPageByPath"),
+    listPages: () => notImplemented("listPages"),
+    renamePage: () => notImplemented("renamePage"),
+    createComponent: () => notImplemented("createComponent"),
+    getComponent: () => notImplemented("getComponent"),
+    getPublishedComponent: () => notImplemented("getPublishedComponent"),
+    listComponents: () => notImplemented("listComponents"),
+    saveRevision: () => notImplemented("saveRevision"),
+    publishComponent: () => notImplemented("publishComponent"),
+    unpublishComponent: () => notImplemented("unpublishComponent"),
     deleteComponent: () => notImplemented("deleteComponent"),
+    getRevision: () => notImplemented("getRevision"),
+    listRevisions: () => notImplemented("listRevisions"),
+    createRelease: () => notImplemented("createRelease"),
+    getRelease: () => notImplemented("getRelease"),
+    listReleases: () => notImplemented("listReleases"),
+    updateRelease: () => notImplemented("updateRelease"),
+    deleteRelease: () => notImplemented("deleteRelease"),
+    publishRelease: () => notImplemented("publishRelease"),
+    addImage: () => notImplemented("addImage"),
+    deleteImage: () => notImplemented("deleteImage"),
     deleteKV: () => notImplemented("deleteKV"),
     getAllImages: () => notImplemented("getAllImages"),
-    listComponents: () => notImplemented("listComponents"),
-    getComponent: () => notImplemented("getComponent"),
     getKV: () => notImplemented("getKV"),
     getSite: () => notImplemented("getSite"),
     putKV: () => notImplemented("putKV"),
-    updateComponent: () => notImplemented("updateComponent"),
     updateSite: () => notImplemented("updateSite"),
-    // OberonAuthAdapter
     addUser: () => notImplemented("addUser"),
     changeRole: () => notImplemented("changeRole"),
     deleteUser: () => notImplemented("deleteUser"),

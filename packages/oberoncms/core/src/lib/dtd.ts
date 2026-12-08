@@ -117,6 +117,7 @@ export const clientActions = [
   "images",
   "pages",
   "library",
+  "releases",
   "site",
   "login",
 ] as const
@@ -171,11 +172,11 @@ export type SharedExposure = z.infer<typeof SharedExposureSchema>
 
 export type SharedComponentLibrary = Record<string, PageData>
 
-const SharedKeySchema = z
+export const SharedKeySchema = z
   .string()
   .regex(/^\/_shared\/[0-9a-zA-Z_-]+$/u, "Shared component key must start with /_shared/")
 
-const PageKeySchema = z
+export const PagePathSchema = z
   .string()
   .regex(/^[0-9a-zA-Z_./-]+$/u, "Valid characters: 0-9 a-z A-Z -_./")
   .regex(/^(\/|\/[^/]+(\/[^/]+)*)$/u, "Route segments cannot be empty")
@@ -184,65 +185,192 @@ const PageKeySchema = z
     "Page path cannot start with /_shared",
   )
 
-export const PageSchema = z.object({
-  key: PageKeySchema,
-  data: PuckDataSchema,
-  updatedAt: z.date(),
-  updatedBy: z.string(),
-})
-
 export const ComponentTypeSchema = z.enum(["page", "shared"])
 export type ComponentType = z.infer<typeof ComponentTypeSchema>
 
-const ComponentKeySchema = z.string().min(1, "Component key cannot be empty")
+export const ComponentKeySchema = z.string().min(1, "Component key cannot be empty")
+export const RevisionIdSchema = z.string().min(1, "Revision id cannot be empty")
+export const ReleaseIdSchema = z.string().min(1, "Release id cannot be empty")
 
-const PageComponentSchema = z.object({
-  key: PageKeySchema,
-  type: z.literal("page"),
-  data: PuckDataSchema,
+export const PageMappingSchema = z.object({
+  path: PagePathSchema,
+  componentKey: ComponentKeySchema,
 })
-const SharedComponentSchema = z.object({
-  key: SharedKeySchema,
-  type: z.literal("shared"),
-  data: PuckDataSchema,
-})
-const PublicationSchema = PageSchema.pick({ updatedAt: true, updatedBy: true })
 
-export const ComponentRecordSchema = z.discriminatedUnion("type", [
-  PageComponentSchema.extend({ key: ComponentKeySchema }).extend(PublicationSchema.shape),
-  SharedComponentSchema.extend({ key: ComponentKeySchema }).extend(PublicationSchema.shape),
-])
+export type OberonPageMapping = z.infer<typeof PageMappingSchema>
+
+export const RenamePageSchema = z.object({
+  oldPath: PagePathSchema,
+  newPath: PagePathSchema,
+})
+
+export const ComponentRecordSchema = z.object({
+  key: ComponentKeySchema,
+  type: ComponentTypeSchema,
+  latestRevisionId: RevisionIdSchema,
+  publishedRevisionId: RevisionIdSchema.nullable(),
+  publishedData: PuckDataSchema.nullable(),
+  updatedAt: z.date(),
+  updatedBy: z.string(),
+  publishedAt: z.date().nullable(),
+  publishedBy: z.string().nullable(),
+})
+
+export const PublishedComponentSchema = z.object({
+  key: ComponentKeySchema,
+  type: ComponentTypeSchema,
+  publishedRevisionId: RevisionIdSchema,
+  publishedData: PuckDataSchema,
+  publishedAt: z.date(),
+  publishedBy: z.string(),
+})
 
 export const AddComponentSchema = z.discriminatedUnion("type", [
-  PageComponentSchema.extend({ data: PuckDataSchema.optional() }),
-  SharedComponentSchema,
+  z.object({
+    type: z.literal("page"),
+    path: PagePathSchema,
+    data: PuckDataSchema.optional(),
+  }),
+  z.object({
+    type: z.literal("shared"),
+    key: SharedKeySchema,
+    data: PuckDataSchema,
+  }),
 ])
 
 export const GetComponentSchema = z.object({ key: ComponentKeySchema })
 
 export const DeleteComponentSchema = GetComponentSchema
 
-export const PublishComponentSchema = z.discriminatedUnion("type", [
-  PageComponentSchema,
-  SharedComponentSchema,
-])
+export const SaveRevisionSchema = z.object({
+  componentKey: ComponentKeySchema,
+  data: PuckDataSchema,
+})
+
+export const PublishComponentSchema = z.object({
+  key: ComponentKeySchema,
+  revisionId: RevisionIdSchema.optional(),
+  data: PuckDataSchema.optional(),
+})
+
+export const UnpublishComponentSchema = z.object({
+  key: ComponentKeySchema,
+})
+
+export const GetRevisionSchema = z.object({
+  componentKey: ComponentKeySchema,
+  revisionId: RevisionIdSchema,
+})
+
+export const ListRevisionsSchema = z.object({
+  componentKey: ComponentKeySchema,
+})
+
+export const RestoreRevisionSchema = z.object({
+  componentKey: ComponentKeySchema,
+  revisionId: RevisionIdSchema,
+})
 
 export const ComponentMetaSchema = z.object({
   key: ComponentKeySchema,
   type: ComponentTypeSchema,
-  ...PublicationSchema.shape,
+  latestRevisionId: RevisionIdSchema,
+  publishedRevisionId: RevisionIdSchema.nullable(),
+  updatedAt: z.date(),
+  updatedBy: z.string(),
+  publishedAt: z.date().nullable(),
+  publishedBy: z.string().nullable(),
 })
 
+export const RevisionSchema = z.object({
+  componentKey: ComponentKeySchema,
+  revisionId: RevisionIdSchema,
+  data: PuckDataSchema,
+  createdAt: z.date(),
+  createdBy: z.string(),
+})
+
+export const RevisionMetaSchema = RevisionSchema.omit({ data: true })
+
+export const ReleasePublicationSchema = z.discriminatedUnion("action", [
+  z.object({
+    action: z.literal("publish"),
+    revisionId: RevisionIdSchema,
+  }),
+  z.object({
+    action: z.literal("unpublish"),
+  }),
+])
+
+export const ReleaseEntrySchema = z.object({
+  publication: ReleasePublicationSchema.optional(),
+  path: PagePathSchema.optional(),
+})
+
+export const ReleaseStatusSchema = z.enum(["open", "published"])
+
+export const ReleaseSchema = z.object({
+  id: ReleaseIdSchema,
+  title: z.string().trim().min(1, "Release title cannot be empty"),
+  status: ReleaseStatusSchema,
+  previewSecret: z.string().nullable(),
+  entries: z.record(ComponentKeySchema, ReleaseEntrySchema),
+  createdAt: z.date(),
+  createdBy: z.string(),
+  updatedAt: z.date(),
+  updatedBy: z.string(),
+  publishedAt: z.date().nullable(),
+  publishedBy: z.string().nullable(),
+})
+
+export const CreateReleaseSchema = z.object({
+  title: z.string().trim().min(1, "Release title cannot be empty"),
+})
+
+export const GetReleaseSchema = z.object({
+  id: ReleaseIdSchema,
+})
+
+export const UpdateReleaseSchema = z.object({
+  id: ReleaseIdSchema,
+  title: z.string().trim().min(1, "Release title cannot be empty").optional(),
+  entries: z.record(ComponentKeySchema, ReleaseEntrySchema).optional(),
+})
+
+export const DeleteReleaseSchema = GetReleaseSchema
+export const PublishReleaseSchema = GetReleaseSchema
+
 export type OberonComponentRecord = z.infer<typeof ComponentRecordSchema>
-
-export type OberonSharedComponentRecord = Extract<OberonComponentRecord, { type: "shared" }>
-
+export type OberonPublishedComponent = z.infer<typeof PublishedComponentSchema>
 export type OberonComponentMeta = MaybeOptimistic<z.infer<typeof ComponentMetaSchema>>
+export type OberonRevision = z.infer<typeof RevisionSchema>
+export type OberonRevisionMeta = z.infer<typeof RevisionMetaSchema>
+export type OberonReleaseEntry = z.infer<typeof ReleaseEntrySchema>
+export type OberonReleaseStatus = z.infer<typeof ReleaseStatusSchema>
+export type OberonRelease = MaybeOptimistic<z.infer<typeof ReleaseSchema>>
 
-// Cannot infer from zod because we need nextjs to understand Page keys are valid Routes.
+export type PublishedReleaseResult = {
+  release: OberonRelease
+  publishedComponents: Array<{ key: string; type: ComponentType; data: PageData }>
+  unpublishedComponents: Array<{ key: string; type: ComponentType }>
+  renamedPages: Array<{ componentKey: string; oldPath: string; newPath: string }>
+}
+
+export type OberonSharedComponentRecord = OberonComponentRecord & {
+  type: "shared"
+  data: PageData
+}
+
+export type OberonEditorComponent = OberonComponentRecord & {
+  data: PageData
+  revisionId: string
+  path?: string
+}
+
+// Cannot infer from zod because we need nextjs to understand Page paths are valid Routes.
 export type OberonPageMeta = MaybeOptimistic<
   z.infer<typeof ComponentMetaSchema> & {
-    key: OberonRoute
+    path: OberonRoute
     type: "page"
   }
 >
@@ -331,7 +459,7 @@ export type OberonSite = z.infer<typeof SiteSchema>
  * Adapter
  */
 
-export type OberonCanAdapter = {
+export type OberonAuthAdapter = {
   getCurrentUser: () => Promise<OberonUser | null>
   hasPermission: (props: {
     user?: OberonUser | null
@@ -340,33 +468,78 @@ export type OberonCanAdapter = {
   }) => boolean
   signIn: (data: { email: string }) => Promise<void>
   signOut: () => Promise<void>
+  getAuthPlugins: () => NonNullable<BetterAuthOptions["plugins"]>
 }
 
 export type OberonRoutingAdapter = {
   redirect: (data: { href: string }) => never
   notFound: () => never
   getRequestHeaders: () => Promise<Headers>
-}
-
-export type OberonAuthAdapter = {
-  getAuthDatabase: () => BetterAuthOptions["database"]
-  getAuthPlugins: () => NonNullable<BetterAuthOptions["plugins"]>
+  getPreview: () => Promise<string | null>
+  setPreview: (releaseId: string | null) => Promise<void>
 }
 
 export type OberonDatabaseAdapter = {
-  addComponent: (component: OberonComponentRecord) => Promise<void>
-  addImage: (data: z.infer<typeof ImageSchema>) => Promise<void>
+  getAuthDatabase: () => BetterAuthOptions["database"]
+  getPageByPath: (data: { path: string }) => Promise<OberonPageMapping | null>
+  listPages: () => Promise<OberonPageMapping[]>
+  renamePage: (data: z.infer<typeof RenamePageSchema>) => Promise<OberonPageMapping>
+  createComponent: (data: {
+    key: string
+    type: ComponentType
+    revisionId: string
+    data: PageData
+    path?: string
+    publish?: boolean
+    createdAt: Date
+    createdBy: string
+  }) => Promise<OberonComponentRecord>
+  getComponent: (data: z.infer<typeof GetComponentSchema>) => Promise<OberonComponentRecord | null>
+  getPublishedComponent: (
+    data: z.infer<typeof GetComponentSchema>,
+  ) => Promise<OberonPublishedComponent | null>
+  listComponents: (type?: ComponentType) => Promise<OberonComponentMeta[]>
+  saveRevision: (data: {
+    componentKey: string
+    revisionId: string
+    data: PageData
+    createdAt: Date
+    createdBy: string
+  }) => Promise<OberonRevision>
+  publishComponent: (data: {
+    key: string
+    revisionId: string
+    publishedAt: Date
+    publishedBy: string
+  }) => Promise<OberonPublishedComponent>
+  unpublishComponent: (data: { key: string; updatedAt: Date; updatedBy: string }) => Promise<void>
   deleteComponent: (data: z.infer<typeof DeleteComponentSchema>) => Promise<void>
+  getRevision: (data: z.infer<typeof GetRevisionSchema>) => Promise<OberonRevision | null>
+  listRevisions: (data: z.infer<typeof ListRevisionsSchema>) => Promise<OberonRevisionMeta[]>
+  createRelease: (release: OberonRelease) => Promise<OberonRelease>
+  getRelease: (data: z.infer<typeof GetReleaseSchema>) => Promise<OberonRelease | null>
+  listReleases: () => Promise<OberonRelease[]>
+  updateRelease: (data: {
+    id: string
+    title?: string
+    entries?: Record<string, OberonReleaseEntry>
+    updatedAt: Date
+    updatedBy: string
+  }) => Promise<OberonRelease>
+  deleteRelease: (data: z.infer<typeof DeleteReleaseSchema>) => Promise<void>
+  publishRelease: (data: {
+    id: string
+    publishedAt: Date
+    publishedBy: string
+  }) => Promise<PublishedReleaseResult>
+  addImage: (data: z.infer<typeof ImageSchema>) => Promise<void>
   // TODO uploadthing
   deleteImage: (data: z.infer<typeof DeleteImageSchema>) => Promise<void>
   deleteKV: (data: { namespace: string; key: string }) => Promise<void>
   getAllImages: () => Promise<OberonImage[]>
-  listComponents: (type?: ComponentType) => Promise<OberonComponentMeta[]>
-  getComponent: (data: z.infer<typeof GetComponentSchema>) => Promise<OberonComponentRecord | null>
   getKV: (data: { namespace: string; key: string }) => Promise<JsonValue | null>
   getSite: () => Promise<OberonSite | undefined>
   putKV: (data: { namespace: string; key: string; value: JsonValue }) => Promise<void>
-  updateComponent: (data: OberonComponentRecord) => Promise<void>
   updateSite: (data: z.infer<typeof SiteSchema>) => Promise<void>
   addUser: (data: z.infer<typeof AddUserSchema>) => Promise<OberonUser>
   deleteUser: (data: z.infer<typeof DeleteUserSchema>) => Promise<void>
@@ -379,9 +552,8 @@ export type OberonSendAdapter = {
 }
 
 export type OberonPluginAdapter = OberonDatabaseAdapter &
-  OberonCanAdapter &
-  OberonSendAdapter &
   OberonAuthAdapter &
+  OberonSendAdapter &
   OberonRoutingAdapter
 
 export type OberonMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
@@ -390,13 +562,7 @@ export type OberonHandler = {
   [key in OberonMethod]?: (req: Request) => Promise<Response> | Response
 }
 
-export type OberonAdapter = Omit<OberonPluginAdapter, "addComponent" | "updateComponent"> & {
-  addComponent: (
-    component: z.infer<typeof PublishComponentSchema> & Pick<OberonComponentRecord, "updatedBy">,
-  ) => Promise<void>
-  updateComponent: (
-    data: z.infer<typeof PublishComponentSchema> & Pick<OberonComponentRecord, "updatedBy">,
-  ) => Promise<void>
+export type OberonAdapter = OberonPluginAdapter & {
   can: (data: z.infer<typeof CanSchema>) => Promise<boolean>
   handleRequest: (
     request: Request,
@@ -410,6 +576,11 @@ export type OberonAdapter = Omit<OberonPluginAdapter, "addComponent" | "updateCo
   getAllPaths: () => Promise<Array<{ path: string[] }>>
   getConfig: () => Promise<OberonSiteConfig>
   migrateData: (user: OberonUser) => Promise<StreamResponseChunk<TransformResult | MigrationResult>>
+  restoreRevision: (data: {
+    componentKey: string
+    revisionId: string
+    createdBy: string
+  }) => Promise<OberonRevision>
 }
 
 export type OberonPluginPhase = "bootstrap" | "runtime"
@@ -419,20 +590,44 @@ export type OberonPluginAdapterHook<Key extends keyof OberonPluginAdapter> = (co
   next: OberonPluginAdapter[Key]
 }) => OberonPluginAdapter[Key]
 
-export type OberonPluginAdapterHooks = {
-  [Key in keyof OberonPluginAdapter]?: OberonPluginAdapterHook<Key>
+type AdapterHooks<T extends Partial<OberonPluginAdapter>> = {
+  [Key in keyof T & keyof OberonPluginAdapter]: OberonPluginAdapterHook<Key>
 }
 
-export type OberonPlugin = (context: {
+export type OberonDatabaseHooks = AdapterHooks<OberonDatabaseAdapter>
+export type OberonAuthHooks = AdapterHooks<OberonAuthAdapter>
+export type OberonRoutingHooks = AdapterHooks<OberonRoutingAdapter>
+export type OberonSendHooks = AdapterHooks<OberonSendAdapter>
+
+export type OberonPluginAdapterHooks = {
+  [
+    Key in keyof (OberonDatabaseHooks & OberonAuthHooks & OberonRoutingHooks & OberonSendHooks)
+  ]?: OberonPluginAdapterHook<Key>
+}
+
+type OberonPluginContext = {
   getAdapter: () => OberonAdapter
   phase: OberonPluginPhase
-}) => {
+}
+
+type OberonPluginBase = {
   name: string
   version?: string
   disabled?: boolean
   handlers?: Record<string, (adapter: OberonAdapter) => OberonHandler>
-  adapter?: OberonPluginAdapterHooks
   bootstrap?: () => Promise<void>
+}
+
+export type OberonDatabasePlugin = (context: OberonPluginContext) => OberonPluginBase & {
+  adapter: OberonDatabaseHooks & OberonPluginAdapterHooks
+}
+
+export type OberonSendPlugin = (context: OberonPluginContext) => OberonPluginBase & {
+  adapter: OberonSendHooks & OberonPluginAdapterHooks
+}
+
+export type OberonPlugin = (context: OberonPluginContext) => OberonPluginBase & {
+  adapter?: OberonPluginAdapterHooks
 }
 
 export type OberonResponse<T = unknown> = Promise<
@@ -449,17 +644,22 @@ export type OberonResponse<T = unknown> = Promise<
 
 export const GetAllImagesSchema = z.undefined()
 export const ListComponentsSchema = z.object({ type: ComponentTypeSchema })
+export const ListReleasesSchema = z.undefined()
 export const GetAllPathsSchema = z.undefined()
 export const GetAllUsersSchema = z.undefined()
 export const GetConfigSchema = z.undefined()
 export const MigrateDataSchema = z.undefined()
 export const SignOutSchema = z.undefined()
 
-export const ResolvePathSchema = z.object({ key: z.string() })
+export const ResolvePathSchema = z.object({ path: z.string() })
 
 export type OberonServerActions = {
-  resolvePath: (data: z.infer<typeof ResolvePathSchema>) => Promise<{ key: string; data: PageData }>
-  addComponent: (component: z.infer<typeof AddComponentSchema>) => OberonResponse<void>
+  resolvePath: (
+    data: z.infer<typeof ResolvePathSchema>,
+  ) => Promise<{ path: string; data: PageData }>
+  addComponent: (
+    component: z.infer<typeof AddComponentSchema>,
+  ) => OberonResponse<OberonComponentRecord>
   addImage: (data: OberonImage) => OberonResponse<OberonImage[]>
   addUser: (data: z.infer<typeof AddUserSchema>) => OberonResponse<OberonUser | null>
   deleteComponent: (data: z.infer<typeof DeleteComponentSchema>) => OberonResponse<void>
@@ -483,12 +683,26 @@ export type OberonServerActions = {
   getComponent: (
     data: z.infer<typeof GetComponentSchema>,
   ) => OberonResponse<OberonComponentRecord | null>
+  getRevision: (data: z.infer<typeof GetRevisionSchema>) => OberonResponse<OberonRevision | null>
+  listRevisions: (data: z.infer<typeof ListRevisionsSchema>) => OberonResponse<OberonRevisionMeta[]>
+  saveRevision: (data: z.infer<typeof SaveRevisionSchema>) => OberonResponse<OberonRevision>
+  restoreRevision: (data: z.infer<typeof RestoreRevisionSchema>) => OberonResponse<OberonRevision>
+  renamePage: (data: z.infer<typeof RenamePageSchema>) => OberonResponse<OberonPageMapping>
   migrateData: (
     data?: z.infer<typeof MigrateDataSchema>,
   ) => OberonResponse<StreamResponseChunk<TransformResult | MigrationResult>>
   publishComponent: (
     data: z.infer<typeof PublishComponentSchema>,
-  ) => OberonResponse<{ key: string }>
+  ) => OberonResponse<{ key: string; revisionId: string }>
+  unpublishComponent: (data: z.infer<typeof UnpublishComponentSchema>) => OberonResponse<void>
+  createRelease: (data: z.infer<typeof CreateReleaseSchema>) => OberonResponse<OberonRelease>
+  getRelease: (data: z.infer<typeof GetReleaseSchema>) => OberonResponse<OberonRelease | null>
+  listReleases: (data?: z.infer<typeof ListReleasesSchema>) => OberonResponse<OberonRelease[]>
+  updateRelease: (data: z.infer<typeof UpdateReleaseSchema>) => OberonResponse<OberonRelease>
+  deleteRelease: (data: z.infer<typeof DeleteReleaseSchema>) => OberonResponse<void>
+  publishRelease: (
+    data: z.infer<typeof PublishReleaseSchema>,
+  ) => OberonResponse<PublishedReleaseResult>
   signIn: (data: z.infer<typeof SignInSchema>) => OberonResponse<void>
   signOut: (data?: z.infer<typeof SignOutSchema>) => OberonResponse<void>
 }
@@ -497,22 +711,30 @@ export type OberonServerActions = {
  * Context
  */
 
+export type ReleaseListContextData = {
+  releases: OberonRelease[]
+  pages: OberonPageMeta[]
+  sharedComponents: OberonSharedComponentRecord[]
+}
+
 type DescriminatedContext =
   | {
       action: "edit"
-      data: OberonComponentRecord
+      data: OberonEditorComponent
       sharedComponents: SharedComponentLibrary
+      revisions: OberonRevisionMeta[]
       returnTo: string | null
     }
   | {
       action: "preview"
-      data: OberonComponentRecord
+      data: OberonEditorComponent
       sharedComponents: SharedComponentLibrary
     }
   | { action: "users"; data: OberonUser[] }
   | { action: "images"; data: OberonImage[] }
-  | { action: "pages"; data: OberonComponentMeta[] }
+  | { action: "pages"; data: OberonPageMeta[] }
   | { action: "library"; data: OberonSharedComponentRecord[] }
+  | { action: "releases"; data: ReleaseListContextData }
   | { action: "site"; data: OberonSiteConfig }
   | {
       action: "login"

@@ -1,6 +1,5 @@
 import { Render as PuckRender } from "@puckeditor/core"
-import { DynamicTailwind } from "@tohuhono/ui/theme"
-import type { PropsWithChildren } from "react"
+import { createElement, Fragment, type PropsWithChildren } from "react"
 
 import { Editor } from "./components/editor"
 import { Images } from "./components/images"
@@ -8,6 +7,7 @@ import { Login } from "./components/login"
 import { Menu } from "./components/menu"
 import { Pages } from "./components/pages"
 import { Preview } from "./components/preview"
+import { Releases } from "./components/releases"
 import { SharedComponents } from "./components/shared-components"
 import { withSharedComponents } from "./components/shared-components/render"
 import { Site } from "./components/site"
@@ -20,12 +20,7 @@ export { useOberonImages } from "./hooks/use-oberon-images"
 
 const previewConfig = {
   root: {
-    render: ({ children }: PropsWithChildren) => (
-      <>
-        <DynamicTailwind />
-        {children}
-      </>
-    ),
+    render: ({ children }: PropsWithChildren) => createElement(Fragment, null, children),
   },
 }
 
@@ -42,6 +37,7 @@ export function OberonClient({ config }: { config: OberonClientConfig }) {
     return (
       <Editor
         component={data}
+        revisions={context.revisions}
         config={withSharedComponents(config, context.sharedComponents, PuckRender, {
           mode: "edit",
           componentType: data.type,
@@ -67,6 +63,10 @@ export function OberonClient({ config }: { config: OberonClientConfig }) {
 
   if (action === "library") {
     return <SharedComponents sharedComponents={data} config={config} />
+  }
+
+  if (action === "releases") {
+    return <Releases data={data} />
   }
 
   if (["users", "images", "pages", "site"].includes(action)) {

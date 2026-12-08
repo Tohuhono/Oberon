@@ -99,6 +99,10 @@ test.describe("CMS Pages Actions", { tag: "@cms" }, () => {
     await cms.goto("/cms/pages")
 
     await cms.getByRole("button", { name: `Delete ${cmsSeededPageKey}`, exact: true }).click()
+    await cms
+      .getByRole("dialog", { name: "Delete Page?" })
+      .getByRole("button", { name: "Delete", exact: true })
+      .click()
 
     await expect(cms.getByRole("link", { name: cmsSeededPageKey, exact: true })).not.toBeVisible()
   })
@@ -128,6 +132,10 @@ test.describe("CMS Pages Actions", { tag: "@cms" }, () => {
       await expect(preview.getByText(text, { exact: true })).toBeVisible()
       await cms.goto("/cms/pages")
       await cms.getByRole("button", { name: `Delete ${cmsSeededPageKey}`, exact: true }).click()
+      await cms
+        .getByRole("dialog", { name: "Delete Page?" })
+        .getByRole("button", { name: "Delete", exact: true })
+        .click()
       await expect(cms.getByRole("link", { name: cmsSeededPageKey, exact: true })).toBeHidden()
       const deleted = await page.reload()
       expect(deleted?.status()).toBe(404)
@@ -136,16 +144,20 @@ test.describe("CMS Pages Actions", { tag: "@cms" }, () => {
       await cms.getByLabel("Page path", { exact: true }).fill(cmsSeededPageKey)
       await cms.getByRole("button", { name: "Add Page", exact: true }).click()
       await expectCmsPagePersisted(cms, cmsSeededPageKey)
-      const recreated = await request.get(cmsSeededPageKey, { headers: htmlHeaders })
-      expect(recreated.status()).toBe(200)
-      expect(await recreated.text()).not.toContain(text)
-      await page.reload()
-      await expect(page.getByText(text, { exact: true })).toBeHidden()
+      const recreatedUnpublished = await request.get(cmsSeededPageKey, { headers: htmlHeaders })
+      expect(recreatedUnpublished.status()).toBe(404)
 
       await cms.goto(`/cms/edit${cmsSeededPageKey}`)
       await expect(cms.locator("iframe#preview-frame")).toBeVisible()
       await expect(preview.getByTestId("dropzone:root:default-zone")).toBeVisible()
       await expect(preview.getByText(text, { exact: true })).toHaveCount(0)
+      await cms.getByRole("button", { name: "Publish", exact: true }).click()
+      await expect(
+        cms.getByText(`Successfully published ${cmsSeededPageKey}`, { exact: true }),
+      ).toBeVisible()
+      const recreated = await request.get(cmsSeededPageKey, { headers: htmlHeaders })
+      expect(recreated.status()).toBe(200)
+      expect(await recreated.text()).not.toContain(text)
     },
   )
 })

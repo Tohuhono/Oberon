@@ -4,20 +4,32 @@ import {
   AddUserSchema,
   CanSchema,
   ChangeRoleSchema,
+  CreateReleaseSchema,
   DeleteImageSchema,
   DeleteComponentSchema,
+  DeleteReleaseSchema,
   DeleteUserSchema,
   GetAllImagesSchema,
   ListComponentsSchema,
+  ListReleasesSchema,
+  ListRevisionsSchema,
   GetAllPathsSchema,
   GetAllUsersSchema,
   GetConfigSchema,
   GetComponentSchema,
+  GetReleaseSchema,
+  GetRevisionSchema,
   MigrateDataSchema,
   PublishComponentSchema,
+  PublishReleaseSchema,
+  RenamePageSchema,
   ResolvePathSchema,
+  RestoreRevisionSchema,
+  SaveRevisionSchema,
   SignInSchema,
   SignOutSchema,
+  UnpublishComponentSchema,
+  UpdateReleaseSchema,
   type OberonServerActions,
 } from "@oberoncms/core"
 import { createActionHandler } from "@oberoncms/core/adapter"
@@ -87,6 +99,26 @@ export const actions = {
     "use server"
     return actionHandler.getComponent(GetComponentSchema.parse(data))
   },
+  getRevision: async (data) => {
+    "use server"
+    return actionHandler.getRevision(GetRevisionSchema.parse(data))
+  },
+  listRevisions: async (data) => {
+    "use server"
+    return actionHandler.listRevisions(ListRevisionsSchema.parse(data))
+  },
+  saveRevision: async (data) => {
+    "use server"
+    return actionHandler.saveRevision(SaveRevisionSchema.parse(data))
+  },
+  restoreRevision: async (data) => {
+    "use server"
+    return actionHandler.restoreRevision(RestoreRevisionSchema.parse(data))
+  },
+  renamePage: async (data) => {
+    "use server"
+    return actionHandler.renamePage(RenamePageSchema.parse(data))
+  },
   migrateData: async (data) => {
     "use server"
     return actionHandler.migrateData(MigrateDataSchema.parse(data))
@@ -94,6 +126,34 @@ export const actions = {
   publishComponent: async (data) => {
     "use server"
     return actionHandler.publishComponent(PublishComponentSchema.parse(data))
+  },
+  unpublishComponent: async (data) => {
+    "use server"
+    return actionHandler.unpublishComponent(UnpublishComponentSchema.parse(data))
+  },
+  createRelease: async (data) => {
+    "use server"
+    return actionHandler.createRelease(CreateReleaseSchema.parse(data))
+  },
+  getRelease: async (data) => {
+    "use server"
+    return actionHandler.getRelease(GetReleaseSchema.parse(data))
+  },
+  listReleases: async (data) => {
+    "use server"
+    return actionHandler.listReleases(ListReleasesSchema.parse(data))
+  },
+  updateRelease: async (data) => {
+    "use server"
+    return actionHandler.updateRelease(UpdateReleaseSchema.parse(data))
+  },
+  deleteRelease: async (data) => {
+    "use server"
+    return actionHandler.deleteRelease(DeleteReleaseSchema.parse(data))
+  },
+  publishRelease: async (data) => {
+    "use server"
+    return actionHandler.publishRelease(PublishReleaseSchema.parse(data))
   },
   signIn: async (data) => {
     "use server"

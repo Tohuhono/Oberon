@@ -16,13 +16,24 @@ server cannot protect private content on a cache hit.
 
 ## Invalidation
 
-The custom Plugin uses `componentTag` from `@oberoncms/core` to create a stable cache tag for each
-Component key. It tags every Component read by Component key, including missing Components and
+The custom Plugin uses `pathTag` and `componentTag` from `@oberoncms/core` to create stable cache
+tags for Page paths and Component keys. It tags every `getPageByPath` lookup by path and every
+`getPublishedComponent` read by Component key, including missing Pages, unpublished Components, and
 Shared components read during Page rendering.
 
-Component writes and deletions invalidate that Component tag. Vercel marks matching cached responses
-as stale and can serve stale content while it generates a new response. The Plugin logs invalidation
-errors after the write.
+Publication writes invalidate the matching tags:
+
+- `createComponent` invalidates `pathTag` for new Pages and `componentTag` when the Component is
+  created published.
+- `publishComponent` and `unpublishComponent` invalidate `componentTag` for the Component key.
+- `deleteComponent` invalidates `componentTag` and, for Pages, `pathTag`.
+- `renamePage` invalidates `pathTag` for both the old path and the new path.
+- `publishRelease` invalidates `componentTag` for every published or unpublished Component and
+  `pathTag` for every renamed Page path in the Release.
+
+Draft `saveRevision` writes do not invalidate public CDN cache tags. Vercel marks matching cached
+responses as stale and can serve stale content while it generates a new response. The Plugin logs
+invalidation errors after the write.
 
 The [Tailwind Plugin](/docs/plugins/tailwind) keeps previous stylesheet URLs available, so cached
 Pages can continue to use them.

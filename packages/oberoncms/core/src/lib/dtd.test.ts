@@ -7,7 +7,7 @@ import {
   AddComponentSchema,
   AddUserSchema,
   defineOberonComponent,
-  PageSchema,
+  PuckDataSchema,
   PublishComponentSchema,
   SignInSchema,
   UserSchema,
@@ -37,29 +37,17 @@ describe("CMS input schemas", { tags: ["ai", "issue-323"] }, () => {
   )
 
   it("preserves arbitrary page data fields", () => {
-    const page = {
-      key: "/test",
-      data: {
-        content: [{ type: "Heading", props: { id: "heading", title: "Test" } }],
-        root: { props: { title: "Test page" } },
-        custom: { enabled: true, values: [1, null, "value"] },
-      },
-      updatedAt: new Date("2026-10-13T00:00:00Z"),
-      updatedBy: "editor",
+    const data = {
+      content: [{ type: "Heading", props: { id: "heading", title: "Test" } }],
+      root: { props: { title: "Test page" } },
+      custom: { enabled: true, values: [1, null, "value"] },
     }
 
-    expect(PageSchema.parse(page)).toEqual(page)
+    expect(PuckDataSchema.parse(data)).toEqual(data)
   })
 
   it.each([null, [], "content", 123])("rejects non-object page data %s", (data) => {
-    expect(
-      PageSchema.safeParse({
-        key: "/test",
-        data,
-        updatedAt: new Date(),
-        updatedBy: "editor",
-      }).success,
-    ).toBe(false)
+    expect(PuckDataSchema.safeParse(data).success).toBe(false)
   })
 })
 
@@ -143,23 +131,25 @@ describe("Component input schemas", { tags: ["ai", "feature-shared-components"] 
   const data = { content: [], root: { props: { title: "Article", exposures: [] } } }
 
   it("enforces key namespaces and requires data for Shared components", () => {
-    expect(AddComponentSchema.parse({ key: "/articles/first-article", type: "page" })).toEqual({
-      key: "/articles/first-article",
+    expect(AddComponentSchema.parse({ path: "/articles/first-article", type: "page" })).toEqual({
+      path: "/articles/first-article",
       type: "page",
     })
     expect(
-      AddComponentSchema.parse({ key: "/articles/first-article", type: "page", data }),
+      AddComponentSchema.parse({ path: "/articles/first-article", type: "page", data }),
     ).toEqual({
-      key: "/articles/first-article",
+      path: "/articles/first-article",
       type: "page",
       data,
     })
-    expect(AddComponentSchema.safeParse({ key: "Article", type: "page", data }).success).toBe(false)
-    expect(AddComponentSchema.safeParse({ key: "/_shared", type: "page", data }).success).toBe(
+    expect(AddComponentSchema.safeParse({ path: "Article", type: "page", data }).success).toBe(
+      false,
+    )
+    expect(AddComponentSchema.safeParse({ path: "/_shared", type: "page", data }).success).toBe(
       false,
     )
     expect(
-      AddComponentSchema.safeParse({ key: "/_shared/article", type: "page", data }).success,
+      AddComponentSchema.safeParse({ path: "/_shared/article", type: "page", data }).success,
     ).toBe(false)
 
     expect(AddComponentSchema.parse({ key: "/_shared/article-1", type: "shared", data })).toEqual({
@@ -178,10 +168,12 @@ describe("Component input schemas", { tags: ["ai", "feature-shared-components"] 
     ).toBe(false)
   })
 
-  it("requires data when publishing a Component", () => {
-    expect(PublishComponentSchema.safeParse({ key: "/test", type: "page" }).success).toBe(false)
-    expect(
-      PublishComponentSchema.safeParse({ key: "/_shared/article-1", type: "shared" }).success,
-    ).toBe(false)
+  it("accepts key with optional revisionId or data when publishing a Component", () => {
+    expect(PublishComponentSchema.parse({ key: "page-1" })).toEqual({ key: "page-1" })
+    expect(PublishComponentSchema.parse({ key: "page-1", revisionId: "rev-1" })).toEqual({
+      key: "page-1",
+      revisionId: "rev-1",
+    })
+    expect(PublishComponentSchema.safeParse({ key: "" }).success).toBe(false)
   })
 })

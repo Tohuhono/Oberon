@@ -29,6 +29,14 @@ function useInvalidatingServerActions(serverActions: OberonServerActions) {
       deleteComponent: invalidateAfter(serverActions.deleteComponent),
       deleteUser: invalidateAfter(serverActions.deleteUser),
       publishComponent: invalidateAfter(serverActions.publishComponent),
+      unpublishComponent: invalidateAfter(serverActions.unpublishComponent),
+      saveRevision: invalidateAfter(serverActions.saveRevision),
+      restoreRevision: invalidateAfter(serverActions.restoreRevision),
+      renamePage: invalidateAfter(serverActions.renamePage),
+      createRelease: invalidateAfter(serverActions.createRelease),
+      updateRelease: invalidateAfter(serverActions.updateRelease),
+      deleteRelease: invalidateAfter(serverActions.deleteRelease),
+      publishRelease: invalidateAfter(serverActions.publishRelease),
     } satisfies OberonServerActions
   }, [serverActions, router])
 }
