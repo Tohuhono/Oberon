@@ -1,10 +1,10 @@
 import { mkdir, rm } from "fs/promises"
 import { dirname, resolve } from "path"
 
-import { fromPartial } from "@dev/vitest"
 import { createClient } from "@libsql/client"
-import type { OberonPluginAdapter } from "@oberoncms/core"
-import { getAdapter, migrate } from "@oberoncms/sqlite/adapter"
+import type { OberonAdapter } from "@oberoncms/core"
+import { initAdapter } from "@oberoncms/core/adapter"
+import { getDatabaseAdapter, migrate } from "@oberoncms/sqlite/adapter"
 import { drizzle } from "drizzle-orm/libsql"
 
 type OnCleanup = (callback: () => Promise<void>) => void
@@ -15,7 +15,7 @@ const migrationsFolder = resolve(
 )
 
 export function createStorageAdapterFactory({ sqliteFile }: { sqliteFile: string }) {
-  return async (onCleanup: OnCleanup): Promise<OberonPluginAdapter> => {
+  return async (onCleanup: OnCleanup): Promise<OberonAdapter> => {
     await mkdir(dirname(sqliteFile), { recursive: true })
     await rm(sqliteFile, { force: true })
 
@@ -29,8 +29,9 @@ export function createStorageAdapterFactory({ sqliteFile }: { sqliteFile: string
       await rm(sqliteFile, { force: true })
     })
 
-    return fromPartial({
-      ...getAdapter(() => db),
+    return initAdapter({
+      client: { version: 1, components: {} },
+      plugins: [() => ({ name: "sqlite", adapter: getDatabaseAdapter(() => db) })],
     })
   }
 }

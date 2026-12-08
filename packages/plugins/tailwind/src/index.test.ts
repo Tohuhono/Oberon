@@ -49,20 +49,16 @@ async function getStylesheetPath(adapter: Pick<OberonPluginAdapter, "getKV">) {
 
 async function requestStylesheet(
   plugin: ReturnType<typeof tailwindPlugin>,
-  adapter: OberonPluginAdapter,
+  adapter: OberonAdapter,
   path: string | null,
 ) {
   if (!path) throw new Error("Expected a published stylesheet")
-  return plugin.handlers!.tailwind!(asFinalAdapter(adapter)).GET!(
-    new Request(`https://oberon.invalid${path}`),
-  )
+  return plugin.handlers!.tailwind!(adapter).GET!(new Request(`https://oberon.invalid${path}`))
 }
 
 const createAdapter = createStorageAdapterFactory({
   sqliteFile,
 })
-
-const asFinalAdapter = (adapter: OberonPluginAdapter) => fromPartial<OberonAdapter>(adapter)
 
 const tailwindTest = createPluginTest(test)
   .extend(
@@ -74,23 +70,23 @@ const tailwindTest = createPluginTest(test)
     },
   )
   .extend("plugin", { scope: "worker" }, async ({ adapter }) => {
-    return tailwindPlugin({ getAdapter: () => asFinalAdapter(adapter), phase: "runtime" })
+    return tailwindPlugin({ getAdapter: () => adapter, phase: "runtime" })
   })
   .extend("create", async ({ adapter, plugin }) =>
     plugin.adapter!.createComponent!({
-      getAdapter: () => asFinalAdapter(adapter),
+      getAdapter: () => adapter,
       next: adapter.createComponent,
     }),
   )
   .extend("publish", async ({ adapter, plugin }) =>
     plugin.adapter!.publishComponent!({
-      getAdapter: () => asFinalAdapter(adapter),
+      getAdapter: () => adapter,
       next: adapter.publishComponent,
     }),
   )
   .extend("publishRelease", async ({ adapter, plugin }) =>
     plugin.adapter!.publishRelease!({
-      getAdapter: () => asFinalAdapter(adapter),
+      getAdapter: () => adapter,
       next: adapter.publishRelease,
     }),
   )
@@ -198,7 +194,7 @@ tailwindTest.describe("tailwind plugin", { tags: ["ai", "issue-314", "issue-407"
       await plugin.bootstrap?.()
       const baselinePath = await getStylesheetPath(adapter)
 
-      const noScanAdapter = fromPartial<OberonAdapter>({
+      const noScanAdapter: OberonAdapter = {
         ...adapter,
         listComponents: async () => {
           throw new Error("listComponents should not run during runtime writes")
@@ -206,7 +202,7 @@ tailwindTest.describe("tailwind plugin", { tags: ["ai", "issue-314", "issue-407"
         getPublishedComponent: async () => {
           throw new Error("getPublishedComponent should not run during runtime writes")
         },
-      })
+      }
 
       const publish = plugin.adapter!.publishComponent!({
         getAdapter: () => noScanAdapter,
@@ -454,12 +450,12 @@ tailwindTest.describe("tailwind plugin", { tags: ["ai", "issue-314", "issue-407"
         createdBy: "test@oberon.invalid",
       })
 
-      const failingAdapter = fromPartial<OberonAdapter>({
+      const failingAdapter: OberonAdapter = {
         ...adapter,
         putKV: async () => {
           throw new Error("boom")
         },
-      })
+      }
 
       await expect(
         plugin.adapter?.publishComponent?.({

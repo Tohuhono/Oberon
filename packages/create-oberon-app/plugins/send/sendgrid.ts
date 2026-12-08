@@ -1,11 +1,11 @@
 import "server-cli-only"
-import { USE_DEVELOPMENT_SEND_PLUGIN, type OberonPlugin } from "@oberoncms/core"
+import { USE_DEVELOPMENT_SEND_PLUGIN, type OberonSendPlugin } from "@oberoncms/core"
 import { setApiKey, send } from "@sendgrid/mail"
 
 const EMAIL_FROM = process.env.EMAIL_FROM
 const SENDGRID_API_KEY = process.env.SENDGRID_API_KEY || process.env.SEND_SECRET
 
-export const plugin: OberonPlugin = () => ({
+export const plugin: OberonSendPlugin = () => ({
   name: "Sendgrid",
   disabled: USE_DEVELOPMENT_SEND_PLUGIN,
   adapter: {
