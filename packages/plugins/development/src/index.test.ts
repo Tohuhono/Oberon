@@ -2,9 +2,9 @@ import { rm } from "fs/promises"
 import { resolve } from "path"
 
 import { expect, test, fromPartial, vi } from "@dev/vitest"
-import { createTimeOrderedId, INITIAL_DATA, type OberonPluginAdapter } from "@oberoncms/core"
+import { createTimeOrderedId, INITIAL_DATA, type OberonAdapter } from "@oberoncms/core"
 import { initAdapter } from "@oberoncms/core/adapter"
-import { getAdapter } from "@oberoncms/sqlite/adapter"
+import { getDatabaseAdapter } from "@oberoncms/sqlite/adapter"
 import { createAdapterTest, createAdapterTests } from "@oberoncms/testing"
 
 const rootDirectory = resolve(import.meta.dirname, "../../../../")
@@ -30,7 +30,7 @@ const sqliteUrl = `file:${sqliteFile}`
 
 async function getDevelopmentAdapter(
   onCleanup: (callback: () => Promise<void>) => void,
-): Promise<OberonPluginAdapter> {
+): Promise<OberonAdapter> {
   vi.stubEnv("USE_DEVELOPMENT_SEND", "true")
   vi.stubEnv("USE_DEVELOPMENT_DATABASE", "true")
   vi.stubEnv("SQLITE_FILE", sqliteUrl)
@@ -60,7 +60,7 @@ async function getDevelopmentAdapter(
   const { getClient } = await import("./db/client")
   return initAdapter({
     client: { version: 1, components: {} },
-    plugins: [() => ({ name: "development", adapter: getAdapter(getClient) })],
+    plugins: [() => ({ name: "development", adapter: getDatabaseAdapter(getClient) })],
   })
 }
 
@@ -89,6 +89,7 @@ developmentAdapterTest.describe(
         const pageKey = "migration-page-key"
         const sharedKey = "/_shared/migration-shared"
 
+        const { getClient } = await import("./db/client")
         const adapter = initAdapter({
           client: fromPartial({
             version: 1,
@@ -102,20 +103,7 @@ developmentAdapterTest.describe(
               },
             },
           }),
-          plugins: [
-            () => ({
-              name: "component-storage",
-              adapter: {
-                listComponents: () => storage.listComponents,
-                getComponent: () => storage.getComponent,
-                getRevision: () => storage.getRevision,
-                saveRevision: () => storage.saveRevision,
-                publishComponent: () => storage.publishComponent,
-                getSite: () => storage.getSite,
-                updateSite: () => storage.updateSite,
-              },
-            }),
-          ],
+          plugins: [() => ({ name: "component-storage", adapter: getDatabaseAdapter(getClient) })],
         })
 
         await storage.updateSite({

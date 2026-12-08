@@ -3,9 +3,9 @@ import { dirname, resolve } from "path"
 
 import { fromPartial, test, vi } from "@dev/vitest"
 import { createClient, type Client } from "@libsql/client"
-import type { OberonPluginAdapter } from "@oberoncms/core"
+import type { OberonAdapter } from "@oberoncms/core"
 import { initAdapter } from "@oberoncms/core/adapter"
-import { getAdapter } from "@oberoncms/sqlite/adapter"
+import { getDatabaseAdapter } from "@oberoncms/sqlite/adapter"
 import { createAdapterTests } from "@oberoncms/testing"
 import { drizzle } from "drizzle-orm/libsql"
 
@@ -15,7 +15,7 @@ const sqliteFile = resolve(rootDirectory, ".tmp/turso-plugin-unit-tests.db")
 
 async function getTursoAdapter(
   onCleanup: (callback: () => Promise<void>) => void,
-): Promise<OberonPluginAdapter> {
+): Promise<OberonAdapter> {
   await mkdir(dirname(sqliteFile), { recursive: true })
   await rm(sqliteFile, { force: true })
 
@@ -44,7 +44,7 @@ async function getTursoAdapter(
 
   return initAdapter({
     client: { version: 1, components: {} },
-    plugins: [() => ({ name: "turso", adapter: getAdapter(() => db) })],
+    plugins: [() => ({ name: "turso", adapter: getDatabaseAdapter(() => db) })],
   })
 }
 
