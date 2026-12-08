@@ -9,17 +9,35 @@ export async function Render({
   data,
   config,
   sharedComponents = {},
+  previewRelease,
 }: {
   data: PageData
   config: OberonClientConfig
   sharedComponents?: SharedComponentLibrary
+  previewRelease?: { title: string }
 }) {
   const sharedConfig = withSharedComponents(config, sharedComponents, ResolvedPuckTree)
 
-  return ResolvedPuckTree({
-    data,
-    config: sharedConfig,
-  })
+  return (
+    <>
+      {previewRelease && (
+        <div
+          className="
+            flex flex-wrap items-center justify-between gap-2 border-b bg-muted px-4 py-2 text-sm
+          "
+        >
+          <span className="font-medium">Previewing Release: {previewRelease.title}</span>
+          <a
+            href="/cms/api/release-preview?exit=1"
+            className="rounded border bg-background px-3 py-1 text-xs font-medium hover:bg-accent"
+          >
+            Exit preview
+          </a>
+        </div>
+      )}
+      <ResolvedPuckTree data={data} config={sharedConfig} />
+    </>
+  )
 }
 
 async function ResolvedPuckTree({

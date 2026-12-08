@@ -52,7 +52,6 @@ export function OberonClient({ config }: { config: OberonClientConfig }) {
     return (
       <Preview
         component={data}
-        release={context.release}
         config={withSharedComponents(config, context.sharedComponents, PuckRender, {
           mode: "preview",
           componentType: data.type,

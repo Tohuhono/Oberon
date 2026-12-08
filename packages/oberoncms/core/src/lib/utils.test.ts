@@ -32,13 +32,11 @@ describe("componentTag and pathTag", { tags: ["ai", "issue-381"] }, () => {
     expect(new Set(ids).size).toBe(ids.length)
   })
 
-  it("builds preview URLs for root, nested paths, revisions, and releases", () => {
+  it("builds preview URLs for root, nested paths, and revisions", () => {
     expect(previewUrl({ path: "/" })).toBe("/cms/preview")
     expect(previewUrl({ path: "/about" })).toBe("/cms/preview/about")
     expect(previewUrl({ path: "/about", revisionId: "rev-1" })).toBe(
       "/cms/preview/about?revision=rev-1",
     )
-    expect(previewUrl({ path: "/", releaseId: "rel 1" })).toBe("/cms/preview?release=rel+1")
-    expect(previewUrl({ releaseId: "rel-2" })).toBe("/cms/preview?release=rel-2")
   })
 })

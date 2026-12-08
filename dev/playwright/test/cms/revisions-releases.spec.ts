@@ -125,15 +125,20 @@ test.describe("CMS Revisions, Unpublish, Rename, and Releases", { tag: "@cms" },
       const previewLink = releaseCard.getByRole("link", { name: "Preview Release", exact: true })
       await expect(previewLink).toHaveAttribute(
         "href",
-        new RegExp(`/cms/preview${movedPath}\\?`, "u"),
+        new RegExp(
+          `/cms/api/release-preview\\?release=.*&to=${encodeURIComponent(movedPath)}`,
+          "u",
+        ),
       )
       await previewLink.click()
+      await expect(cms).toHaveURL(new RegExp(`${movedPath}$`, "u"))
       await expect(cms.getByText(`Previewing Release: ${releaseTitle}`)).toBeVisible()
       await expect(cms.getByText(stagedText, { exact: true })).toBeVisible()
 
       expect((await request.get(movedPath, { headers: htmlHeaders })).status()).toBe(404)
 
-      await cms.getByRole("link", { name: "Back to Releases", exact: true }).click()
+      await cms.getByRole("link", { name: "Exit preview", exact: true }).click()
+      await expect(cms).toHaveURL(/\/cms\/releases$/u)
       await releaseCard.getByRole("button", { name: "Publish Release", exact: true }).click()
       await expect(
         cms.getByText(`Successfully published release ${releaseTitle}`, { exact: true }),

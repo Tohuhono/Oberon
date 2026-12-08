@@ -1088,3 +1088,143 @@ describe(
     })
   },
 )
+
+describe("release preview mode", { tags: ["ai", "feature-runtime-composition"] }, () => {
+  it("overlays staged revisions, renames, and unpublishes in resolvePath for authorized editors only", async () => {
+    const now = new Date()
+    const liveData = {
+      root: { props: { title: "Live" } },
+      content: [],
+      zones: {},
+    }
+    const stagedData = {
+      root: { props: { title: "Staged" } },
+      content: [],
+      zones: {},
+    }
+    const rev2 = "01900000-0000-7000-8000-000000000002"
+    let currentUser: OberonUser | null = {
+      id: "user-1",
+      email: "editor@example.com",
+      role: "user",
+    }
+    let cookieHeader = "oberon_release_preview=rel-1"
+    const missing = new Error("not-found")
+
+    const plugin: OberonPlugin = () => ({
+      name: "release-preview-test",
+      adapter: {
+        getCurrentUser: () => async () => currentUser,
+        getRequestHeaders: () => async () =>
+          new Headers(cookieHeader ? { cookie: cookieHeader } : {}),
+        notFound: () => () => {
+          throw missing
+        },
+        getPageByPath:
+          () =>
+          async ({ path }) =>
+            path === "/about" ? { path: "/about", componentKey: "page-about" } : null,
+        listPages: () => async () => [
+          { path: "/about", componentKey: "page-about" },
+          { path: "/retiring", componentKey: "page-retiring" },
+        ],
+        getPublishedComponent:
+          () =>
+          async ({ key }) =>
+            key === "page-about"
+              ? {
+                  key,
+                  type: "page",
+                  publishedRevisionId: rev1,
+                  publishedData: liveData,
+                  publishedAt: now,
+                  publishedBy: "editor@example.com",
+                }
+              : null,
+        getComponent:
+          () =>
+          async ({ key }) =>
+            key === "page-about" || key === "page-retiring"
+              ? {
+                  key,
+                  type: "page",
+                  latestRevisionId: rev2,
+                  publishedRevisionId: rev1,
+                  publishedData: liveData,
+                  updatedAt: now,
+                  updatedBy: "editor@example.com",
+                  publishedAt: now,
+                  publishedBy: "editor@example.com",
+                }
+              : null,
+        getRevision:
+          () =>
+          async ({ componentKey, revisionId }) =>
+            componentKey === "page-about" && revisionId === rev2
+              ? {
+                  componentKey,
+                  revisionId,
+                  data: stagedData,
+                  createdAt: now,
+                  createdBy: "editor@example.com",
+                }
+              : null,
+        getRelease:
+          () =>
+          async ({ id }) =>
+            id === "rel-1"
+              ? {
+                  id: "rel-1",
+                  title: "Launch",
+                  status: "open",
+                  previewSecret: null,
+                  entries: {
+                    "page-about": {
+                      path: "/company",
+                      publication: { action: "publish", revisionId: rev2 },
+                    },
+                    "page-retiring": {
+                      publication: { action: "unpublish" },
+                    },
+                  },
+                  createdAt: now,
+                  createdBy: "editor@example.com",
+                  updatedAt: now,
+                  updatedBy: "editor@example.com",
+                  publishedAt: null,
+                  publishedBy: null,
+                }
+              : null,
+      },
+    })
+
+    const adapter = initAdapter({
+      client: fromPartial<OberonClientConfig>({ version: 1, components: {} }),
+      plugins: [plugin],
+    })
+    const actionHandler = createActionHandler(adapter)
+
+    await expect(actionHandler.resolvePath({ path: "/company" })).resolves.toEqual({
+      path: "/company",
+      data: stagedData,
+    })
+    await expect(actionHandler.resolvePath({ path: "/about" })).rejects.toBe(missing)
+    await expect(actionHandler.resolvePath({ path: "/retiring" })).rejects.toBe(missing)
+
+    // Unauthenticated visitors ignore the preview cookie and see live content
+    currentUser = null
+    await expect(actionHandler.resolvePath({ path: "/about" })).resolves.toEqual({
+      path: "/about",
+      data: liveData,
+    })
+    await expect(actionHandler.resolvePath({ path: "/company" })).rejects.toBe(missing)
+
+    // Clearing the cookie also returns to live content
+    currentUser = { id: "user-1", email: "editor@example.com", role: "user" }
+    cookieHeader = ""
+    await expect(actionHandler.resolvePath({ path: "/about" })).resolves.toEqual({
+      path: "/about",
+      data: liveData,
+    })
+  })
+})

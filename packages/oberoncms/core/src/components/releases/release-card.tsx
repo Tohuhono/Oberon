@@ -2,16 +2,11 @@
 
 import { Button, buttonVariants } from "@tohuhono/ui/button"
 import { LocalDate } from "@tohuhono/ui/date"
-import { Link } from "@tohuhono/ui/link"
 
 import { useAsyncAction } from "../../hooks/use-async-action"
 import { useOberonActions, useOberonNavigation } from "../../hooks/use-oberon"
 import type { OberonPageMeta, OberonRelease, OberonSharedComponentRecord } from "../../lib/dtd"
-import {
-  getReleaseComponentLabel,
-  getReleasePreviewHref,
-  hasIndependentPublishConflict,
-} from "../../lib/releases"
+import { getReleaseComponentLabel, getReleasePreviewHref } from "../../lib/releases"
 import { ConfirmDialog } from "../confirm-dialog"
 import { StatusBadge } from "../status-badge"
 import { ReleaseEntryForm } from "./release-entry-form"
@@ -71,6 +66,7 @@ export function ReleaseCard({
 
   const isOpen = release.status === "open"
   const entries = Object.entries(release.entries)
+  const previewHref = isOpen ? getReleasePreviewHref(release, pagesByKey) : null
 
   return (
     <article className="space-y-4 rounded-lg border bg-card p-4 text-card-foreground">
@@ -95,13 +91,15 @@ export function ReleaseCard({
         </div>
         {isOpen && (
           <div className="flex flex-wrap items-center gap-2">
-            <Link
-              className={buttonVariants({ variant: "outline", size: "sm" })}
-              href={getReleasePreviewHref(release, pagesByKey)}
-              prefetch={false}
-            >
-              Preview Release
-            </Link>
+            {previewHref ? (
+              <a className={buttonVariants({ variant: "outline", size: "sm" })} href={previewHref}>
+                Preview Release
+              </a>
+            ) : (
+              <Button variant="outline" size="sm" disabled>
+                Preview Release
+              </Button>
+            )}
             <Button
               size="sm"
               disabled={isPending || entries.length === 0}
@@ -131,45 +129,35 @@ export function ReleaseCard({
 
       {entries.length > 0 ? (
         <ul className="space-y-2">
-          {entries.map(([componentKey, entry]) => {
-            const conflict =
-              isOpen &&
-              hasIndependentPublishConflict(release, componentKey, entry, pagesByKey, sharedByKey)
-            return (
-              <li
-                key={componentKey}
-                className="flex flex-wrap items-center justify-between gap-2 rounded border p-2 text-sm"
-              >
-                <div className="space-y-0.5">
-                  <div className="font-medium">
-                    {getReleaseComponentLabel(componentKey, pagesByKey, sharedByKey)}
-                  </div>
-                  <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
-                    {entry.publication?.action === "publish" && (
-                      <span>Publish revision {entry.publication.revisionId.slice(0, 8)}</span>
-                    )}
-                    {entry.publication?.action === "unpublish" && <span>Unpublish</span>}
-                    {entry.path && <span>Rename path → {entry.path}</span>}
-                    {conflict && (
-                      <span className="text-amber-600 dark:text-amber-400">
-                        Published independently since staged (last publish wins)
-                      </span>
-                    )}
-                  </div>
+          {entries.map(([componentKey, entry]) => (
+            <li
+              key={componentKey}
+              className="flex flex-wrap items-center justify-between gap-2 rounded border p-2 text-sm"
+            >
+              <div className="space-y-0.5">
+                <div className="font-medium">
+                  {getReleaseComponentLabel(componentKey, pagesByKey, sharedByKey)}
                 </div>
-                {isOpen && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={isPending}
-                    onClick={() => handleRemoveEntry(componentKey)}
-                  >
-                    Remove
-                  </Button>
-                )}
-              </li>
-            )
-          })}
+                <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
+                  {entry.publication?.action === "publish" && (
+                    <span>Publish revision {entry.publication.revisionId.slice(0, 8)}</span>
+                  )}
+                  {entry.publication?.action === "unpublish" && <span>Unpublish</span>}
+                  {entry.path && <span>Rename path → {entry.path}</span>}
+                </div>
+              </div>
+              {isOpen && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={isPending}
+                  onClick={() => handleRemoveEntry(componentKey)}
+                >
+                  Remove
+                </Button>
+              )}
+            </li>
+          ))}
         </ul>
       ) : (
         <p className="text-sm text-muted-foreground">No changes staged in this Release yet.</p>

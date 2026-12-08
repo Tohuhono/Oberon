@@ -23,6 +23,12 @@ import {
   NotImplementedError,
   ResponseError,
 } from "../lib/dtd"
+import {
+  createReleasePreviewHandler,
+  getActivePreviewRelease,
+  getReleasePreviewSharedComponents,
+  readReleasePreviewCookie,
+} from "../lib/releases"
 import { getSharedComponentLibrary } from "../lib/shared-components"
 import { createTimeOrderedId, notImplemented } from "../lib/utils"
 import { Render as BaseRender } from "../render"
@@ -81,6 +87,8 @@ const baseAdapter: OberonPluginAdapter = {
   redirect: notImplemented("redirect"),
   notFound: notImplemented("notFound"),
   getRequestHeaders: notImplemented("getRequestHeaders"),
+  getPreview: async () => null,
+  setPreview: async () => {},
   sendVerificationRequest: notImplemented("sendVerificationRequest"),
   getPageByPath: notImplemented("getPageByPath"),
   listPages: notImplemented("listPages"),
@@ -119,23 +127,37 @@ function composePluginHook<Key extends keyof OberonPluginAdapter>(
   plugins: ReturnType<OberonPlugin>[],
   getAdapter: () => OberonAdapter,
   key: Key,
+  initial: OberonPluginAdapter[Key],
 ) {
   return plugins.reduce<OberonPluginAdapter[Key]>((next, plugin) => {
     const hook = plugin.adapter?.[key]
     return hook ? hook({ getAdapter, next }) : next
-  }, baseAdapter[key])
+  }, initial)
 }
 
 function composePluginAdapter(
   plugins: ReturnType<OberonPlugin>[],
   getAdapter: () => OberonAdapter,
 ): OberonPluginAdapter {
-  return (Object.keys(baseAdapter) as Array<keyof OberonPluginAdapter>).reduce(
+  const runtimeBaseAdapter: OberonPluginAdapter = {
+    ...baseAdapter,
+    getPreview: async () => {
+      try {
+        return readReleasePreviewCookie(await getAdapter().getRequestHeaders())
+      } catch (error) {
+        if (error instanceof NotImplementedError) {
+          return null
+        }
+        throw error
+      }
+    },
+  }
+  return (Object.keys(runtimeBaseAdapter) as Array<keyof OberonPluginAdapter>).reduce(
     (adapter, key) => ({
       ...adapter,
-      [key]: composePluginHook(plugins, getAdapter, key),
+      [key]: composePluginHook(plugins, getAdapter, key, runtimeBaseAdapter[key]),
     }),
-    baseAdapter,
+    runtimeBaseAdapter,
   )
 }
 
@@ -359,7 +381,7 @@ export function composeAdapter(
       ...accumulator,
       ...(phase === "runtime" ? plugin.handlers : {}),
     }),
-    {},
+    phase === "runtime" ? { "release-preview": createReleasePreviewHandler } : {},
   )
   const versions: PluginVersion[] = definitions.map(
     ({ name, disabled, version: pluginVersion }) => ({
@@ -569,8 +591,16 @@ export function initOberon(config: OberonConfig) {
   const adapter = initAdapter(config)
 
   async function Render({ data }: { data: PageData }) {
-    const sharedComponents = await getSharedComponentLibrary(adapter)
-    return createElement(BaseRender, { data, config: config.client, sharedComponents })
+    const previewRelease = await getActivePreviewRelease(adapter)
+    const sharedComponents = previewRelease
+      ? await getReleasePreviewSharedComponents(adapter, previewRelease)
+      : await getSharedComponentLibrary(adapter)
+    return createElement(BaseRender, {
+      data,
+      config: config.client,
+      sharedComponents,
+      previewRelease: previewRelease ? { title: previewRelease.title } : undefined,
+    })
   }
 
   return { adapter, Render }
