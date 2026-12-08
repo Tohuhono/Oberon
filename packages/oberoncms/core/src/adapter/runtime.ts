@@ -45,7 +45,7 @@ const DEFAULT_PERMISSIONS: OberonPermissions = {
 
 const baseAdapter: OberonPluginAdapter = {
   getAuthDatabase: notImplemented("getAuthDatabase"),
-  getAuthPlugins: notImplemented("getAuthPlugins"),
+  getAuthPlugins: () => [],
   getCurrentUser: notImplemented("getCurrentUser"),
   hasPermission: ({ user, action, permission }) => {
     const role = user?.role || ("unauthenticated" as const)

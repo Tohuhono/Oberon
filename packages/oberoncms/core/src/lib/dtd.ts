@@ -467,7 +467,7 @@ export type OberonSite = z.infer<typeof SiteSchema>
  * Adapter
  */
 
-export type OberonCanAdapter = {
+export type OberonAuthAdapter = {
   getCurrentUser: () => Promise<OberonUser | null>
   hasPermission: (props: {
     user?: OberonUser | null
@@ -476,6 +476,7 @@ export type OberonCanAdapter = {
   }) => boolean
   signIn: (data: { email: string }) => Promise<void>
   signOut: () => Promise<void>
+  getAuthPlugins: () => NonNullable<BetterAuthOptions["plugins"]>
 }
 
 export type OberonRoutingAdapter = {
@@ -484,12 +485,8 @@ export type OberonRoutingAdapter = {
   getRequestHeaders: () => Promise<Headers>
 }
 
-export type OberonAuthAdapter = {
-  getAuthDatabase: () => BetterAuthOptions["database"]
-  getAuthPlugins: () => NonNullable<BetterAuthOptions["plugins"]>
-}
-
 export type OberonDatabaseAdapter = {
+  getAuthDatabase: () => BetterAuthOptions["database"]
   getPageByPath: (data: { path: string }) => Promise<OberonPageRoute | null>
   listPages: () => Promise<OberonPageRoute[]>
   renamePage: (data: z.infer<typeof RenamePageSchema>) => Promise<OberonPageRoute>
@@ -561,9 +558,8 @@ export type OberonSendAdapter = {
 }
 
 export type OberonPluginAdapter = OberonDatabaseAdapter &
-  OberonCanAdapter &
-  OberonSendAdapter &
   OberonAuthAdapter &
+  OberonSendAdapter &
   OberonRoutingAdapter
 
 export type OberonMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
@@ -600,20 +596,44 @@ export type OberonPluginAdapterHook<Key extends keyof OberonPluginAdapter> = (co
   next: OberonPluginAdapter[Key]
 }) => OberonPluginAdapter[Key]
 
-export type OberonPluginAdapterHooks = {
-  [Key in keyof OberonPluginAdapter]?: OberonPluginAdapterHook<Key>
+type AdapterHooks<T extends Partial<OberonPluginAdapter>> = {
+  [Key in keyof T & keyof OberonPluginAdapter]: OberonPluginAdapterHook<Key>
 }
 
-export type OberonPlugin = (context: {
+export type OberonDatabaseHooks = AdapterHooks<OberonDatabaseAdapter>
+export type OberonAuthHooks = AdapterHooks<OberonAuthAdapter>
+export type OberonRoutingHooks = AdapterHooks<OberonRoutingAdapter>
+export type OberonSendHooks = AdapterHooks<OberonSendAdapter>
+
+export type OberonPluginAdapterHooks = {
+  [
+    Key in keyof (OberonDatabaseHooks & OberonAuthHooks & OberonRoutingHooks & OberonSendHooks)
+  ]?: OberonPluginAdapterHook<Key>
+}
+
+type OberonPluginContext = {
   getAdapter: () => OberonAdapter
   phase: OberonPluginPhase
-}) => {
+}
+
+type OberonPluginBase = {
   name: string
   version?: string
   disabled?: boolean
   handlers?: Record<string, (adapter: OberonAdapter) => OberonHandler>
-  adapter?: OberonPluginAdapterHooks
   bootstrap?: () => Promise<void>
+}
+
+export type OberonDatabasePlugin = (context: OberonPluginContext) => OberonPluginBase & {
+  adapter: OberonDatabaseHooks & OberonPluginAdapterHooks
+}
+
+export type OberonSendPlugin = (context: OberonPluginContext) => OberonPluginBase & {
+  adapter: OberonSendHooks & OberonPluginAdapterHooks
+}
+
+export type OberonPlugin = (context: OberonPluginContext) => OberonPluginBase & {
+  adapter?: OberonPluginAdapterHooks
 }
 
 export type OberonResponse<T = unknown> = Promise<

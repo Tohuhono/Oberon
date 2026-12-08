@@ -1,4 +1,5 @@
-import { fromPartial, inject, test } from "@dev/vitest"
+import { inject, test } from "@dev/vitest"
+import { initAdapter } from "@oberoncms/core/adapter"
 import { createAdapterTests } from "@oberoncms/testing"
 import { drizzle } from "drizzle-orm/node-postgres"
 import { Pool } from "pg"
@@ -25,6 +26,9 @@ createAdapterTests({
     })
 
     const db = drizzle({ client: pool })
-    return fromPartial(getDatabaseAdapter(() => db))
+    return initAdapter({
+      client: { version: 1, components: {} },
+      plugins: [() => ({ name: "pgsql", adapter: getDatabaseAdapter(() => db) })],
+    })
   },
 })
