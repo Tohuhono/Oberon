@@ -25,6 +25,7 @@ create-oberon-app script
 # Potential Follow-up docs
 
 - [coding style rules and guidelines](.agents/CODESTYLE.md)
+- [UX and UI rules for CMS views and @tohuhono/ui](.agents/UX.md)
 - [testing strategy and scope](.agents/TESTING.md)
 - [architecture references](.agents/ARCHITECTURE.md)
 - [git and github metadata](.agents/METADATA.md)
