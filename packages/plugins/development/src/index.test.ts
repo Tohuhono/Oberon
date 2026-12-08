@@ -1,4 +1,4 @@
-import { rm } from "fs/promises"
+import { mkdir, rm } from "fs/promises"
 import { resolve } from "path"
 
 import { expect, test, fromPartial, vi } from "@dev/vitest"
@@ -6,6 +6,7 @@ import { createTimeOrderedId, INITIAL_DATA, type OberonAdapter } from "@oberoncm
 import { initAdapter } from "@oberoncms/core/adapter"
 import { getDatabaseAdapter } from "@oberoncms/sqlite/adapter"
 import { createAdapterTest, createAdapterTests } from "@oberoncms/testing"
+import { sql } from "drizzle-orm/sql"
 
 const rootDirectory = resolve(import.meta.dirname, "../../../../")
 
@@ -187,3 +188,27 @@ developmentAdapterTest.describe(
     )
   },
 )
+
+test.describe("runtime SQLite client", { tags: ["ai"] }, () => {
+  test("sets busy_timeout on fresh runtime connections without calling initialise", async () => {
+    const clientDirectory = resolve(rootDirectory, ".tmp/development-plugin-client-tests")
+    const clientFile = resolve(clientDirectory, "oberon.db")
+
+    vi.stubEnv("SQLITE_FILE", `file:${clientFile}`)
+    await rm(clientDirectory, { recursive: true, force: true })
+    await mkdir(clientDirectory, { recursive: true })
+    await closeDevelopmentClient()
+    vi.resetModules()
+
+    try {
+      const { getClient } = await import("./db/client")
+      const result = await getClient().run(sql`PRAGMA busy_timeout;`)
+
+      expect(result.rows[0]?.[0]).toBe(5000)
+    } finally {
+      vi.unstubAllEnvs()
+      await closeDevelopmentClient()
+      await rm(clientDirectory, { recursive: true, force: true })
+    }
+  })
+})

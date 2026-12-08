@@ -7,6 +7,7 @@ export function initTestConfig() {
         reporters: ["default", ["github-actions", { jobSummary: { enabled: false } }]],
       }),
       cache: false,
+      maxWorkers: 2,
       include: ["src/**/*.test.ts"],
       passWithNoTests: true,
       strictTags: false,
