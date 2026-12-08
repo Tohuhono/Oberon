@@ -16,7 +16,7 @@ const databasePath = url.startsWith("file:") ? url.slice("file:".length) : undef
 
 // ensure there is only one database client
 const getGlobalClient: () => Client = () =>
-  globalThis.oberonDb || (globalThis.oberonDb = createClient({ url }))
+  globalThis.oberonDb || (globalThis.oberonDb = createClient({ url, timeout: 5000 }))
 
 export const getClient = () => drizzle({ client: getGlobalClient() })
 

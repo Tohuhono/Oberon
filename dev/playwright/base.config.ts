@@ -36,7 +36,7 @@ export const base = defineConfig({
   forbidOnly: !!process.env.CI,
   respectGitIgnore: true,
   retries: process.env.CI ? 1 : 0,
-  workers: process.env.CI ? 1 : 3,
+  workers: 1,
   reporter: process.env.CI
     ? [["github"], ["html", { open: "never", outputFolder: ".playwright/report" }]]
     : "line",
