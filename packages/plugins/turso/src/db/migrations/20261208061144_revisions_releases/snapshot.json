@@ -1,8 +1,8 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "835d924b-485e-47e0-9e0d-1edcee70f146",
-  "prevIds": ["79704cca-055d-4e39-a08d-afa16b256d77"],
+  "id": "146fa6ce-e8c0-482b-8d7c-a6d14a0f6154",
+  "prevIds": ["690140ac-8b8a-432f-8f48-6a3016c120c9"],
   "ddl": [
     {
       "name": "account",
@@ -971,7 +971,7 @@
     },
     {
       "table": "components",
-      "name": "pages_pk",
+      "name": "components_pk",
       "columns": ["key"],
       "nameExplicit": false,
       "entityType": "pks"
