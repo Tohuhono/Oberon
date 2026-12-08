@@ -5,7 +5,10 @@ import { fileURLToPath } from "url"
 import {
   USE_DEVELOPMENT_DATABASE_PLUGIN,
   USE_DEVELOPMENT_SEND_PLUGIN,
+  type OberonAuthHooks,
+  type OberonDatabaseHooks,
   type OberonPlugin,
+  type OberonSendHooks,
 } from "@oberoncms/core"
 import { getAdapter, migrate } from "@oberoncms/sqlite/adapter"
 
@@ -43,52 +46,54 @@ export const plugin: OberonPlugin = () => {
       }
     },
     adapter: {
-      ...(USE_DEVELOPMENT_SEND_PLUGIN && {
-        sendVerificationRequest:
-          () =>
-          async ({ email, url, token }) => {
-            console.log(`sendVerificationRequest not sent in development`, {
-              email,
-              url,
-              token,
-            })
-          },
-      }),
-      ...(USE_DEVELOPMENT_DATABASE_PLUGIN && {
-        getAuthDatabase: () => adapter.getAuthDatabase,
-        getAuthPlugins: () => adapter.getAuthPlugins,
-        getPageByPath: () => adapter.getPageByPath,
-        listPages: () => adapter.listPages,
-        renamePage: () => adapter.renamePage,
-        createComponent: () => adapter.createComponent,
-        getComponent: () => adapter.getComponent,
-        getPublishedComponent: () => adapter.getPublishedComponent,
-        listComponents: () => adapter.listComponents,
-        saveRevision: () => adapter.saveRevision,
-        publishComponent: () => adapter.publishComponent,
-        unpublishComponent: () => adapter.unpublishComponent,
-        deleteComponent: () => adapter.deleteComponent,
-        getRevision: () => adapter.getRevision,
-        listRevisions: () => adapter.listRevisions,
-        createRelease: () => adapter.createRelease,
-        getRelease: () => adapter.getRelease,
-        listReleases: () => adapter.listReleases,
-        updateRelease: () => adapter.updateRelease,
-        deleteRelease: () => adapter.deleteRelease,
-        publishRelease: () => adapter.publishRelease,
-        addImage: () => adapter.addImage,
-        deleteImage: () => adapter.deleteImage,
-        deleteKV: () => adapter.deleteKV,
-        getAllImages: () => adapter.getAllImages,
-        getKV: () => adapter.getKV,
-        getSite: () => adapter.getSite,
-        putKV: () => adapter.putKV,
-        updateSite: () => adapter.updateSite,
-        addUser: () => adapter.addUser,
-        deleteUser: () => adapter.deleteUser,
-        changeRole: () => adapter.changeRole,
-        getAllUsers: () => adapter.getAllUsers,
-      }),
+      ...(USE_DEVELOPMENT_SEND_PLUGIN &&
+        ({
+          sendVerificationRequest:
+            () =>
+            async ({ email, url, token }) => {
+              console.log(`sendVerificationRequest not sent in development`, {
+                email,
+                url,
+                token,
+              })
+            },
+        } satisfies OberonSendHooks)),
+      ...(USE_DEVELOPMENT_DATABASE_PLUGIN &&
+        ({
+          getAuthDatabase: () => adapter.getAuthDatabase,
+          getAuthPlugins: () => adapter.getAuthPlugins,
+          getPageByPath: () => adapter.getPageByPath,
+          listPages: () => adapter.listPages,
+          renamePage: () => adapter.renamePage,
+          createComponent: () => adapter.createComponent,
+          getComponent: () => adapter.getComponent,
+          getPublishedComponent: () => adapter.getPublishedComponent,
+          listComponents: () => adapter.listComponents,
+          saveRevision: () => adapter.saveRevision,
+          publishComponent: () => adapter.publishComponent,
+          unpublishComponent: () => adapter.unpublishComponent,
+          deleteComponent: () => adapter.deleteComponent,
+          getRevision: () => adapter.getRevision,
+          listRevisions: () => adapter.listRevisions,
+          createRelease: () => adapter.createRelease,
+          getRelease: () => adapter.getRelease,
+          listReleases: () => adapter.listReleases,
+          updateRelease: () => adapter.updateRelease,
+          deleteRelease: () => adapter.deleteRelease,
+          publishRelease: () => adapter.publishRelease,
+          addImage: () => adapter.addImage,
+          deleteImage: () => adapter.deleteImage,
+          deleteKV: () => adapter.deleteKV,
+          getAllImages: () => adapter.getAllImages,
+          getKV: () => adapter.getKV,
+          getSite: () => adapter.getSite,
+          putKV: () => adapter.putKV,
+          updateSite: () => adapter.updateSite,
+          addUser: () => adapter.addUser,
+          deleteUser: () => adapter.deleteUser,
+          changeRole: () => adapter.changeRole,
+          getAllUsers: () => adapter.getAllUsers,
+        } satisfies OberonDatabaseHooks & OberonAuthHooks)),
     },
   }
 }

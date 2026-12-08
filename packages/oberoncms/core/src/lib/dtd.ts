@@ -600,20 +600,49 @@ export type OberonPluginAdapterHook<Key extends keyof OberonPluginAdapter> = (co
   next: OberonPluginAdapter[Key]
 }) => OberonPluginAdapter[Key]
 
-export type OberonPluginAdapterHooks = {
-  [Key in keyof OberonPluginAdapter]?: OberonPluginAdapterHook<Key>
+type AdapterHooks<T extends Partial<OberonPluginAdapter>> = {
+  [Key in keyof T & keyof OberonPluginAdapter]: OberonPluginAdapterHook<Key>
 }
 
-export type OberonPlugin = (context: {
+export type OberonDatabaseHooks = AdapterHooks<OberonDatabaseAdapter>
+export type OberonAuthHooks = AdapterHooks<OberonAuthAdapter>
+export type OberonCanHooks = AdapterHooks<OberonCanAdapter>
+export type OberonRoutingHooks = AdapterHooks<OberonRoutingAdapter>
+export type OberonSendHooks = AdapterHooks<OberonSendAdapter>
+
+export type OberonPluginAdapterHooks = {
+  [
+    Key in keyof (OberonDatabaseHooks &
+      OberonAuthHooks &
+      OberonCanHooks &
+      OberonRoutingHooks &
+      OberonSendHooks)
+  ]?: OberonPluginAdapterHook<Key>
+}
+
+type OberonPluginContext = {
   getAdapter: () => OberonAdapter
   phase: OberonPluginPhase
-}) => {
+}
+
+type OberonPluginBase = {
   name: string
   version?: string
   disabled?: boolean
   handlers?: Record<string, (adapter: OberonAdapter) => OberonHandler>
-  adapter?: OberonPluginAdapterHooks
   bootstrap?: () => Promise<void>
+}
+
+export type OberonDatabasePlugin = (context: OberonPluginContext) => OberonPluginBase & {
+  adapter: OberonDatabaseHooks & OberonAuthHooks & OberonPluginAdapterHooks
+}
+
+export type OberonSendPlugin = (context: OberonPluginContext) => OberonPluginBase & {
+  adapter: OberonSendHooks & OberonPluginAdapterHooks
+}
+
+export type OberonPlugin = (context: OberonPluginContext) => OberonPluginBase & {
+  adapter?: OberonPluginAdapterHooks
 }
 
 export type OberonResponse<T = unknown> = Promise<

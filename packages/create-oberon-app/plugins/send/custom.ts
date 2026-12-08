@@ -1,10 +1,10 @@
 import "server-cli-only"
-import { USE_DEVELOPMENT_SEND_PLUGIN, notImplemented, type OberonPlugin } from "@oberoncms/core"
+import { USE_DEVELOPMENT_SEND_PLUGIN, notImplemented, type OberonSendPlugin } from "@oberoncms/core"
 
 const EMAIL_FROM = process.env.EMAIL_FROM
 const SEND_SECRET = process.env.SEND_SECRET
 
-export const plugin: OberonPlugin = () => ({
+export const plugin: OberonSendPlugin = () => ({
   name: "Custom Send Plugin",
   disabled: USE_DEVELOPMENT_SEND_PLUGIN,
   adapter: {
