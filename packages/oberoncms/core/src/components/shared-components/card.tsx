@@ -5,21 +5,20 @@ import { Button, buttonVariants } from "@tohuhono/ui/button"
 import { LocalDate } from "@tohuhono/ui/date"
 import { Link } from "@tohuhono/ui/link"
 
-import { useAsyncAction } from "../hooks/use-async-action"
-import { clearLocalData } from "../hooks/use-local-data"
-import { useOberonActions, useOberonNavigation } from "../hooks/use-oberon"
-import type { OberonSharedComponentRecord } from "../lib/dtd"
+import { useAsyncAction } from "../../hooks/use-async-action"
+import { useOberonActions, useOberonNavigation } from "../../hooks/use-oberon"
+import type { OberonSharedComponentRecord } from "../../lib/dtd"
 import {
   getSharedComponentExposures,
   getSharedComponentTitle,
   sharedComponentEditorUrl,
-} from "../lib/shared-components"
-import { getPublicationStatusLabel } from "../lib/utils"
-import { ConfirmDialog } from "./confirm-dialog"
-import { StatusBadge } from "./status-badge"
+} from "../../lib/shared-components"
+import { getPublicationStatusLabel } from "../../lib/utils"
+import { StatusBadge } from "../status-badge"
+import { DeleteSharedComponentDialog } from "./delete-dialog"
 
-function useSharedComponentCard(componentKey: string) {
-  const { unpublishComponent, deleteComponent } = useOberonActions()
+function useUnpublishSharedComponent(componentKey: string) {
+  const { unpublishComponent } = useOberonActions()
   const { refresh } = useOberonNavigation()
   const { isPending: isUnpublishing, run } = useAsyncAction()
 
@@ -30,13 +29,7 @@ function useSharedComponentCard(componentKey: string) {
     })
   }
 
-  const handleDelete = async () => {
-    await deleteComponent({ key: componentKey })
-    clearLocalData(componentKey)
-    refresh()
-  }
-
-  return { isUnpublishing, handleUnpublish, handleDelete }
+  return { isUnpublishing, handleUnpublish }
 }
 
 export function SharedComponentCard({
@@ -48,9 +41,7 @@ export function SharedComponentCard({
   canWrite: boolean
   nestedInCount: number
 }) {
-  const { isUnpublishing, handleUnpublish, handleDelete } = useSharedComponentCard(
-    sharedComponent.key,
-  )
+  const { isUnpublishing, handleUnpublish } = useUnpublishSharedComponent(sharedComponent.key)
   const labels = getSharedComponentExposures(sharedComponent.data).map(({ label }) => label)
   const componentTypes = [...new Set(sharedComponent.data.content.map(({ type }) => type))]
   const componentUrl = sharedComponentEditorUrl(sharedComponent.key)
@@ -105,16 +96,7 @@ export function SharedComponentCard({
             Unpublish
           </Button>
         )}
-        {canWrite && (
-          <ConfirmDialog
-            trigger={<Button size="sm" variant="destructive" />}
-            triggerLabel="Delete"
-            title="Delete Shared component?"
-            description="Published Pages and other Shared components will omit this content. Deleting a Shared component does not check browser drafts."
-            confirmLabel="Delete"
-            onConfirm={handleDelete}
-          />
-        )}
+        {canWrite && <DeleteSharedComponentDialog componentKey={sharedComponent.key} />}
         {canWrite && (
           <Link className={buttonVariants({ size: "sm" })} href={componentUrl}>
             Edit source

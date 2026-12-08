@@ -8,9 +8,9 @@ import { useOberonActions, useOberonNavigation } from "../hooks/use-oberon"
 import type { OberonEditorComponent, OberonRevisionMeta, SharedComponentLibrary } from "../lib/dtd"
 import { Header } from "./editor/header"
 import { RevisionHistoryDialog } from "./editor/revision-history-dialog"
+import { SharedExposurePanel } from "./editor/shared-exposure-panel"
+import { SharedInstancePanel } from "./editor/shared-instance-panel"
 import { EditorWorkspace } from "./editor/workspace"
-import { SharedExposurePanel } from "./shared-exposure-panel"
-import { SharedInstancePanel } from "./shared-instance-panel"
 
 function useEditorLifecycle(component: OberonEditorComponent, config: Config) {
   const { publishComponent, saveRevision, unpublishComponent, restoreRevision } = useOberonActions()
