@@ -10,15 +10,10 @@ import { z } from "zod"
 
 import { useAsyncAction } from "../../hooks/use-async-action"
 import { useOberonActions, useOberonNavigation } from "../../hooks/use-oberon"
-import {
-  PagePathSchema,
-  type OberonPageMeta,
-  type OberonRelease,
-  type OberonReleaseEntry,
-  type OberonSharedComponentRecord,
-} from "../../lib/dtd"
+import { PagePathSchema, type OberonRelease, type OberonReleaseEntry } from "../../lib/dtd"
 import { getSharedComponentTitle } from "../../lib/shared-components"
 import { parsePagePath } from "../../lib/utils"
+import type { ReleaseComponentCatalog } from "./release-card"
 
 const PUBLICATION_ACTION_LABELS = {
   publish: "Publish latest",
@@ -44,16 +39,10 @@ const StageEntrySchema = z
 
 function useReleaseEntryForm({
   release,
-  pages,
-  sharedComponents,
-  pagesByKey,
-  sharedByKey,
+  catalog: { pages, sharedComponents, pagesByKey, sharedByKey },
 }: {
   release: OberonRelease
-  pages: OberonPageMeta[]
-  sharedComponents: OberonSharedComponentRecord[]
-  pagesByKey: Map<string, OberonPageMeta>
-  sharedByKey: Map<string, OberonSharedComponentRecord>
+  catalog: ReleaseComponentCatalog
 }) {
   const { updateRelease } = useOberonActions()
   const { refresh } = useOberonNavigation()
@@ -137,19 +126,14 @@ function useReleaseEntryForm({
 
 export function ReleaseEntryForm({
   release,
-  pages,
-  sharedComponents,
-  pagesByKey,
-  sharedByKey,
+  catalog,
 }: {
   release: OberonRelease
-  pages: OberonPageMeta[]
-  sharedComponents: OberonSharedComponentRecord[]
-  pagesByKey: Map<string, OberonPageMeta>
-  sharedByKey: Map<string, OberonSharedComponentRecord>
+  catalog: ReleaseComponentCatalog
 }) {
+  const { pages, sharedComponents } = catalog
   const { form, isPending, effectiveKey, selectedPage, getOptionLabel, onSubmit } =
-    useReleaseEntryForm({ release, pages, sharedComponents, pagesByKey, sharedByKey })
+    useReleaseEntryForm({ release, catalog })
 
   return (
     <div className="space-y-2 rounded border border-dashed p-3">

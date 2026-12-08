@@ -65,7 +65,7 @@ function ComponentEditor({
 }: Parameters<typeof Editor>[0]) {
   const { editorData, setLocalData, onSave, onPublish, onUnpublish, onRestore } =
     useEditorLifecycle(component, config)
-  const routePath = component.path ?? component.key
+  const componentPath = component.path ?? component.key
 
   return (
     <EditorWorkspace
@@ -76,13 +76,13 @@ function ComponentEditor({
       onPublish={onPublish}
       header={
         <Header
-          routePath={routePath}
+          path={componentPath}
           type={component.type}
           isPublished={component.publishedRevisionId !== null}
           returnTo={returnTo}
           historySlot={
             <RevisionHistoryDialog
-              routePath={routePath}
+              path={componentPath}
               latestRevisionId={component.latestRevisionId}
               publishedRevisionId={component.publishedRevisionId}
               revisions={revisions}
@@ -98,7 +98,7 @@ function ComponentEditor({
         component.type === "shared" ? (
           <SharedExposurePanel />
         ) : (
-          <SharedInstancePanel path={routePath} library={sharedComponents} />
+          <SharedInstancePanel path={componentPath} library={sharedComponents} />
         )
       }
     />

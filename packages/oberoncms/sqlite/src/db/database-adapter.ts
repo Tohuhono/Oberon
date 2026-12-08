@@ -3,7 +3,7 @@ import { randomUUID } from "crypto"
 import {
   ComponentRecordSchema,
   JsonValueSchema,
-  PageRouteSchema,
+  PageMappingSchema,
   PublishedComponentSchema,
   ReleaseSchema,
   ResponseError,
@@ -11,6 +11,7 @@ import {
   UserSchema,
   type ComponentType,
   type OberonDatabaseHooks,
+  type OberonRelease,
   type OberonReleaseEntry,
   type PageData,
 } from "@oberoncms/core"
@@ -92,11 +93,11 @@ export const getDatabaseAdapter = (db: () => DatabaseClient): OberonDatabaseHook
       () =>
       async ({ path }) => {
         const [row] = await db().select().from(pages).where(eq(pages.path, path)).execute()
-        return row ? PageRouteSchema.parse(row) : null
+        return row ? PageMappingSchema.parse(row) : null
       },
     listPages: () => async () => {
       const rows = await db().select().from(pages).execute()
-      return rows.map((row) => PageRouteSchema.parse(row))
+      return rows.map((row) => PageMappingSchema.parse(row))
     },
     renamePage:
       () =>
@@ -107,7 +108,7 @@ export const getDatabaseAdapter = (db: () => DatabaseClient): OberonDatabaseHook
             throw new ResponseError(`Page not found: ${oldPath}`)
           }
           if (oldPath === newPath) {
-            return PageRouteSchema.parse(existing)
+            return PageMappingSchema.parse(existing)
           }
           const [conflict] = await tx.select().from(pages).where(eq(pages.path, newPath)).execute()
           if (conflict) {
@@ -118,7 +119,7 @@ export const getDatabaseAdapter = (db: () => DatabaseClient): OberonDatabaseHook
             .insert(pages)
             .values({ path: newPath, componentKey: existing.componentKey })
             .execute()
-          return PageRouteSchema.parse({ path: newPath, componentKey: existing.componentKey })
+          return { path: newPath, componentKey: existing.componentKey }
         })
       },
     createComponent:
@@ -173,7 +174,7 @@ export const getDatabaseAdapter = (db: () => DatabaseClient): OberonDatabaseHook
           }
 
           await tx.insert(components).values(record).execute()
-          return ComponentRecordSchema.parse(record)
+          return record
         })
       },
     getComponent:
@@ -254,7 +255,7 @@ export const getDatabaseAdapter = (db: () => DatabaseClient): OberonDatabaseHook
             .where(eq(components.key, componentKey))
             .execute()
 
-          return RevisionSchema.parse(revision)
+          return revision
         })
       },
     publishComponent:
@@ -358,7 +359,7 @@ export const getDatabaseAdapter = (db: () => DatabaseClient): OberonDatabaseHook
       },
     createRelease: () => async (release) => {
       await db().insert(releases).values(release).execute()
-      return ReleaseSchema.parse(release)
+      return release
     },
     getRelease:
       () =>
@@ -374,14 +375,19 @@ export const getDatabaseAdapter = (db: () => DatabaseClient): OberonDatabaseHook
       () =>
       async ({ id, title, entries, updatedAt, updatedBy }) => {
         return transaction(async (tx) => {
-          const [existing] = await tx.select().from(releases).where(eq(releases.id, id)).execute()
-          if (!existing) {
+          const [existingRow] = await tx
+            .select()
+            .from(releases)
+            .where(eq(releases.id, id))
+            .execute()
+          if (!existingRow) {
             throw new ResponseError(`Release not found: ${id}`)
           }
+          const existing = ReleaseSchema.parse(existingRow)
           if (existing.status !== "open") {
             throw new ResponseError("Published Releases cannot be modified")
           }
-          const next = {
+          const next: OberonRelease = {
             ...existing,
             title: title ?? existing.title,
             entries: entries ?? existing.entries,
@@ -398,7 +404,7 @@ export const getDatabaseAdapter = (db: () => DatabaseClient): OberonDatabaseHook
             })
             .where(eq(releases.id, id))
             .execute()
-          return ReleaseSchema.parse(next)
+          return next
         })
       },
     deleteRelease:
@@ -417,10 +423,15 @@ export const getDatabaseAdapter = (db: () => DatabaseClient): OberonDatabaseHook
       () =>
       async ({ id, publishedAt, publishedBy }) => {
         return transaction(async (tx) => {
-          const [existing] = await tx.select().from(releases).where(eq(releases.id, id)).execute()
-          if (!existing) {
+          const [existingRow] = await tx
+            .select()
+            .from(releases)
+            .where(eq(releases.id, id))
+            .execute()
+          if (!existingRow) {
             throw new ResponseError(`Release not found: ${id}`)
           }
+          const existing = ReleaseSchema.parse(existingRow)
           if (existing.status !== "open") {
             throw new ResponseError("Release is already published")
           }
@@ -541,7 +552,7 @@ export const getDatabaseAdapter = (db: () => DatabaseClient): OberonDatabaseHook
             }
           }
 
-          const publishedRelease = ReleaseSchema.parse({
+          const publishedRelease: OberonRelease = {
             ...existing,
             status: "published",
             previewSecret: null,
@@ -550,7 +561,7 @@ export const getDatabaseAdapter = (db: () => DatabaseClient): OberonDatabaseHook
             updatedBy: publishedBy,
             publishedAt,
             publishedBy,
-          })
+          }
 
           await tx
             .update(releases)

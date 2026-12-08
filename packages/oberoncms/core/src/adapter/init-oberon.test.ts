@@ -157,8 +157,8 @@ describe("adapter handlers", { tags: ["ai", "feature-runtime-composition"] }, ()
       plugins: [plugin],
     })
 
-    await expect(createActionHandler(adapter).resolvePath({ key: path })).resolves.toEqual({
-      key: path,
+    await expect(createActionHandler(adapter).resolvePath({ path })).resolves.toEqual({
+      path,
       data: page.data,
     })
     expect(getPageByPath).toHaveBeenCalledExactlyOnceWith({ path })
@@ -182,7 +182,7 @@ describe("adapter handlers", { tags: ["ai", "feature-runtime-composition"] }, ()
       plugins: [plugin],
     })
 
-    await expect(createActionHandler(adapter).resolvePath({ key: "/missing" })).rejects.toBe(
+    await expect(createActionHandler(adapter).resolvePath({ path: "/missing" })).rejects.toBe(
       missing,
     )
     expect(notFound).toHaveBeenCalledOnce()
@@ -203,7 +203,7 @@ describe("adapter handlers", { tags: ["ai", "feature-runtime-composition"] }, ()
       plugins: [plugin],
     })
 
-    await expect(createActionHandler(adapter).resolvePath({ key: "/private" })).rejects.toThrow(
+    await expect(createActionHandler(adapter).resolvePath({ path: "/private" })).rejects.toThrow(
       "You do not have permission to perform this action",
     )
     expect(getPageByPath).not.toHaveBeenCalled()
@@ -509,6 +509,7 @@ describe(
       const revStore = new Map(
         revisions.map((rev) => [`${rev.componentKey}:${rev.revisionId}`, rev]),
       )
+      const kvStore = new Map<string, unknown>()
       let currentSite = site
       const saveRevision = vi.fn(async (rev: OberonRevision) => {
         await onSaveRevision?.(rev)
@@ -579,10 +580,19 @@ describe(
           publishComponent: () => publishComponent,
           getSite: () => async () => currentSite,
           updateSite: () => updateSite,
+          getKV:
+            () =>
+            async ({ namespace, key }) =>
+              (kvStore.get(`${namespace}:${key}`) as never) ?? null,
+          putKV:
+            () =>
+            async ({ namespace, key, value }) => {
+              kvStore.set(`${namespace}:${key}`, value)
+            },
         },
       })
 
-      return { plugin, store, revStore, saveRevision, publishComponent, updateSite }
+      return { plugin, store, revStore, kvStore, saveRevision, publishComponent, updateSite }
     }
 
     it("reports component transform versions, plugin versions, and pending migrations in getConfig", async () => {
@@ -937,6 +947,144 @@ describe(
       expect(publishComponent).not.toHaveBeenCalled()
       expect(store.get("page-home")?.publishedRevisionId).toBe(rev2)
       expect(store.get("page-home")?.latestRevisionId).toBe(restored.revisionId)
+    })
+
+    it("applies only subsequent non-idempotent transforms on restore and skips unmigrated transforms", async () => {
+      const increment = (props: Record<string, unknown>) => ({
+        ...props,
+        count: Number(props.count ?? 0) + 1,
+      })
+      const double = (props: Record<string, unknown>) => ({
+        ...props,
+        count: Number(props.count ?? 0) * 2,
+      })
+      const unmigratedTriple = (props: Record<string, unknown>) => ({
+        ...props,
+        count: Number(props.count ?? 0) * 3,
+      })
+
+      const revV0 = "01900000-0000-7000-8000-000000000010"
+      const revV1 = "01900000-0000-7000-8000-000000000020"
+      const t0 = new Date("2025-01-01T00:00:00Z")
+
+      const dataV0 = {
+        content: [
+          { type: "Hero", props: { id: "hero-1", count: 5 } },
+          { type: "Card", props: { id: "card-1", count: 10 } },
+        ],
+        root: { props: { title: "V0" } },
+      }
+
+      const { plugin, store, revStore } = createMemoryMigrationPlugin({
+        site: {
+          version: 1,
+          components: { Hero: 0, Card: 1 },
+          updatedAt: t0,
+          updatedBy: "system",
+        },
+        components: [
+          {
+            key: "page-home",
+            type: "page",
+            latestRevisionId: revV0,
+            publishedRevisionId: revV0,
+            publishedData: dataV0,
+            updatedAt: t0,
+            updatedBy: "author@example.com",
+            publishedAt: t0,
+            publishedBy: "author@example.com",
+          },
+        ],
+        revisions: [
+          {
+            componentKey: "page-home",
+            revisionId: revV0,
+            data: dataV0,
+            createdAt: t0,
+            createdBy: "author@example.com",
+          },
+        ],
+      })
+
+      const adapterV1 = initAdapter({
+        client: fromPartial<OberonClientConfig>({
+          version: 1,
+          components: {
+            Hero: { transforms: [increment] },
+            Card: { transforms: [increment] },
+          },
+        }),
+        plugins: [plugin],
+      })
+      await collectMigrationChunks(adapterV1)
+
+      const dataV1 = {
+        content: [
+          { type: "Hero", props: { id: "hero-1", count: 6 } },
+          { type: "Card", props: { id: "card-1", count: 10 } },
+        ],
+        root: { props: { title: "V1" } },
+      }
+      await adapterV1.saveRevision({
+        componentKey: "page-home",
+        revisionId: revV1,
+        data: dataV1,
+        createdAt: new Date(Date.now() + 10),
+        createdBy: "author@example.com",
+      })
+
+      await new Promise((resolve) => setTimeout(resolve, 20))
+
+      const adapterV2 = initAdapter({
+        client: fromPartial<OberonClientConfig>({
+          version: 1,
+          components: {
+            Hero: { transforms: [increment, double] },
+            Card: { transforms: [increment] },
+          },
+        }),
+        plugins: [plugin],
+      })
+      await collectMigrationChunks(adapterV2)
+      const revAfterM2 = store.get("page-home")!.latestRevisionId
+
+      const adapterV3Unmigrated = initAdapter({
+        client: fromPartial<OberonClientConfig>({
+          version: 1,
+          components: {
+            Hero: { transforms: [increment, double, unmigratedTriple] },
+            Card: { transforms: [increment] },
+          },
+        }),
+        plugins: [plugin],
+      })
+
+      const restoredV0 = await adapterV3Unmigrated.restoreRevision({
+        componentKey: "page-home",
+        revisionId: revV0,
+        createdBy: "editor@example.com",
+      })
+      expect(restoredV0.data.content).toEqual([
+        { type: "Hero", props: { id: "hero-1", count: 12 } },
+        { type: "Card", props: { id: "card-1", count: 10 } },
+      ])
+
+      const restoredV1 = await adapterV3Unmigrated.restoreRevision({
+        componentKey: "page-home",
+        revisionId: revV1,
+        createdBy: "editor@example.com",
+      })
+      expect(restoredV1.data.content).toEqual([
+        { type: "Hero", props: { id: "hero-1", count: 12 } },
+        { type: "Card", props: { id: "card-1", count: 10 } },
+      ])
+
+      const restoredM2 = await adapterV3Unmigrated.restoreRevision({
+        componentKey: "page-home",
+        revisionId: revAfterM2,
+        createdBy: "editor@example.com",
+      })
+      expect(restoredM2.data).toEqual(revStore.get(`page-home:${revAfterM2}`)?.data)
     })
   },
 )

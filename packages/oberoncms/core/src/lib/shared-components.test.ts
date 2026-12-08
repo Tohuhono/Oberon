@@ -1,4 +1,4 @@
-import { describe, expect, fromPartial, it } from "@dev/vitest"
+import { describe, expect, fromPartial, it, vi } from "@dev/vitest"
 import { Render as PuckRender, type Config } from "@puckeditor/core"
 import { createElement, type ReactNode } from "react"
 import { renderToReadableStream } from "react-dom/server"
@@ -191,17 +191,18 @@ describe("Shared components domain module", { tags: ["ai", "feature-shared-compo
           : key === "/_shared/draft"
             ? unpublishedRecord
             : null,
-      getPublishedComponent: async ({ key }: { key: string }) =>
+      getPublishedComponent: vi.fn(async ({ key }: { key: string }) =>
         key === "/_shared/hero"
           ? {
               key: sharedRecord.key,
-              type: "shared",
+              type: "shared" as const,
               publishedRevisionId: revId,
               publishedData: sharedRecord.data,
               publishedAt: now,
               publishedBy: sharedRecord.updatedBy,
             }
           : null,
+      ),
       getRevision: async ({ componentKey }: { componentKey: string }) =>
         componentKey === "/_shared/draft"
           ? {
@@ -218,6 +219,9 @@ describe("Shared components domain module", { tags: ["ai", "feature-shared-compo
     await expect(getSharedComponentLibrary(adapter)).resolves.toEqual({
       "/_shared/hero": sharedRecord.data,
     })
+    expect(adapter.getPublishedComponent).toHaveBeenCalledWith({ key: "/_shared/hero" })
+    expect(adapter.getPublishedComponent).toHaveBeenCalledWith({ key: "/_shared/draft" })
+    expect(adapter.getPublishedComponent).toHaveBeenCalledWith({ key: "/_shared/missing" })
   })
 
   it("derives instance fields and defaults for authored, registered, empty, and slot exposures", () => {

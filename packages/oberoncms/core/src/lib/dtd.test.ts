@@ -7,7 +7,7 @@ import {
   AddComponentSchema,
   AddUserSchema,
   defineOberonComponent,
-  PageSchema,
+  PuckDataSchema,
   PublishComponentSchema,
   SignInSchema,
   UserSchema,
@@ -37,29 +37,17 @@ describe("CMS input schemas", { tags: ["ai", "issue-323"] }, () => {
   )
 
   it("preserves arbitrary page data fields", () => {
-    const page = {
-      key: "/test",
-      data: {
-        content: [{ type: "Heading", props: { id: "heading", title: "Test" } }],
-        root: { props: { title: "Test page" } },
-        custom: { enabled: true, values: [1, null, "value"] },
-      },
-      updatedAt: new Date("2026-10-13T00:00:00Z"),
-      updatedBy: "editor",
+    const data = {
+      content: [{ type: "Heading", props: { id: "heading", title: "Test" } }],
+      root: { props: { title: "Test page" } },
+      custom: { enabled: true, values: [1, null, "value"] },
     }
 
-    expect(PageSchema.parse(page)).toEqual(page)
+    expect(PuckDataSchema.parse(data)).toEqual(data)
   })
 
   it.each([null, [], "content", 123])("rejects non-object page data %s", (data) => {
-    expect(
-      PageSchema.safeParse({
-        key: "/test",
-        data,
-        updatedAt: new Date(),
-        updatedBy: "editor",
-      }).success,
-    ).toBe(false)
+    expect(PuckDataSchema.safeParse(data).success).toBe(false)
   })
 })
 

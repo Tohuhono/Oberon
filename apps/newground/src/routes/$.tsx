@@ -43,6 +43,6 @@ function Oberon() {
 
 export const Route = createFileRoute("/$")({
   server: { middleware: [applyCDNHeaders] },
-  loader: ({ params }) => getPage({ data: { key: `/${params._splat ?? ""}` } }),
+  loader: ({ params }) => getPage({ data: { path: `/${params._splat ?? ""}` } }),
   component: Oberon,
 })

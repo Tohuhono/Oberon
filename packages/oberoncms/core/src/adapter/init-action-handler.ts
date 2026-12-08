@@ -40,15 +40,15 @@ export async function transport<T>(
 
 export function createActionHandler(adapter: OberonAdapter): OberonServerActions {
   return {
-    resolvePath: async ({ key }) => {
+    resolvePath: async ({ path }) => {
       await adapter.will({ action: "pages", permission: "read" })
-      const page = await adapter.getPageByPath({ path: key })
+      const page = await adapter.getPageByPath({ path })
       if (!page) return adapter.notFound()
 
       const component = await adapter.getPublishedComponent({ key: page.componentKey })
       if (component?.type !== "page") return adapter.notFound()
 
-      return { key: page.path, data: component.publishedData }
+      return { path: page.path, data: component.publishedData }
     },
     addComponent: (component) =>
       transport(async () => {
@@ -57,7 +57,7 @@ export function createActionHandler(adapter: OberonAdapter): OberonServerActions
         const revisionId = createTimeOrderedId()
         if (component.type === "page") {
           return adapter.createComponent({
-            key: component.key ?? crypto.randomUUID(),
+            key: crypto.randomUUID(),
             type: "page",
             path: component.path,
             revisionId,

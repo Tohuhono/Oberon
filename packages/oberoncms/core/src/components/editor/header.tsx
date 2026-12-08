@@ -40,7 +40,7 @@ export function EditorHistory() {
 }
 
 export const Header = ({
-  routePath,
+  path,
   type,
   isPublished,
   returnTo,
@@ -49,7 +49,7 @@ export const Header = ({
   onPublish,
   onUnpublish,
 }: {
-  routePath: string
+  path: string
   type: ComponentType
   isPublished: boolean
   returnTo: string | null
@@ -62,13 +62,13 @@ export const Header = ({
   const title = usePuck((s) => {
     const propsTitle = s.appState.data.root.props?.title
     if (typeof propsTitle === "string" && propsTitle) return propsTitle
-    return s.appState.data.root.title || routePath
+    return s.appState.data.root.title || path
   })
   const getPuck = useGetPuck()
   const { isPending, run } = useAsyncAction()
 
   return (
-    <Menu title={title} path={type === "page" ? routePath : undefined}>
+    <Menu title={title} path={type === "page" ? path : undefined}>
       {type === "shared" && (
         <Button variant="outline" size="sm" onClick={() => navigate(returnTo ?? "/cms/library")}>
           {returnTo ? "Back to Page" : "Back to library"}
@@ -77,18 +77,14 @@ export const Header = ({
       <EditorHistory />
       {historySlot}
       <Button
-        onClick={() => window.open(previewUrl({ path: routePath }), "_blank")?.focus()}
+        onClick={() => window.open(previewUrl({ path }), "_blank")?.focus()}
         variant="outline"
         size="sm"
       >
         Preview
       </Button>
       {type === "page" && (
-        <Button
-          onClick={() => window.open(routePath, "_blank")?.focus()}
-          variant="outline"
-          size="sm"
-        >
+        <Button onClick={() => window.open(path, "_blank")?.focus()} variant="outline" size="sm">
           View
         </Button>
       )}
