@@ -3,7 +3,7 @@ import { dirname, resolve } from "path"
 import { fileURLToPath } from "url"
 
 import { USE_DEVELOPMENT_DATABASE_PLUGIN, type OberonDatabasePlugin } from "@oberoncms/core"
-import { getAdapterHooks, migrate } from "@oberoncms/sqlite/adapter"
+import { getAdapter, migrate } from "@oberoncms/sqlite/adapter"
 
 import { name, version } from "../package.json" with { type: "json" }
 import { getClient } from "./db/client"
@@ -31,5 +31,5 @@ export const plugin: OberonDatabasePlugin = () => ({
 
     console.log(`Database migration complete`)
   },
-  adapter: getAdapterHooks(getClient),
+  adapter: getAdapter(getClient),
 })

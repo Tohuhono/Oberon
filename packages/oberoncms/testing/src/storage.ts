@@ -1,9 +1,9 @@
 import { mkdir, rm } from "fs/promises"
 import { dirname, resolve } from "path"
 
-import { fromPartial } from "@dev/vitest"
 import { createClient } from "@libsql/client"
 import type { OberonPluginAdapter } from "@oberoncms/core"
+import { initAdapter } from "@oberoncms/core/adapter"
 import { getAdapter, migrate } from "@oberoncms/sqlite/adapter"
 import { drizzle } from "drizzle-orm/libsql"
 
@@ -29,8 +29,9 @@ export function createStorageAdapterFactory({ sqliteFile }: { sqliteFile: string
       await rm(sqliteFile, { force: true })
     })
 
-    return fromPartial({
-      ...getAdapter(() => db),
+    return initAdapter({
+      client: { version: 1, components: {} },
+      plugins: [() => ({ name: "sqlite", adapter: getAdapter(() => db) })],
     })
   }
 }

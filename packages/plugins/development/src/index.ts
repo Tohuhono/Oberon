@@ -8,7 +8,7 @@ import {
   type OberonPlugin,
   type OberonSendHooks,
 } from "@oberoncms/core"
-import { getAdapterHooks, migrate } from "@oberoncms/sqlite/adapter"
+import { getAdapter, migrate } from "@oberoncms/sqlite/adapter"
 
 import { name, version } from "../package.json" with { type: "json" }
 import { getClient, initialise } from "./db/client"
@@ -53,6 +53,6 @@ export const plugin: OberonPlugin = () => ({
             })
           },
       } satisfies OberonSendHooks)),
-    ...(USE_DEVELOPMENT_DATABASE_PLUGIN && getAdapterHooks(getClient)),
+    ...(USE_DEVELOPMENT_DATABASE_PLUGIN && getAdapter(getClient)),
   },
 })

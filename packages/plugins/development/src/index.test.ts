@@ -3,6 +3,7 @@ import { resolve } from "path"
 
 import { expect, test, fromPartial, vi } from "@dev/vitest"
 import { createTimeOrderedId, INITIAL_DATA, type OberonPluginAdapter } from "@oberoncms/core"
+import { initAdapter } from "@oberoncms/core/adapter"
 import { getAdapter } from "@oberoncms/sqlite/adapter"
 import { createAdapterTest, createAdapterTests } from "@oberoncms/testing"
 
@@ -56,7 +57,11 @@ async function getDevelopmentAdapter(
     await rm(sqliteDirectory, { recursive: true, force: true })
   })
 
-  return fromPartial(getAdapter((await import("./db/client")).getClient))
+  const { getClient } = await import("./db/client")
+  return initAdapter({
+    client: { version: 1, components: {} },
+    plugins: [() => ({ name: "development", adapter: getAdapter(getClient) })],
+  })
 }
 
 createAdapterTests({
@@ -79,7 +84,6 @@ developmentAdapterTest.describe(
     developmentAdapterTest(
       "migrates publishedData and latestRevisionId independently without publishing unpublished edits",
       async ({ adapter: storage }) => {
-        const { initAdapter } = await import("@oberoncms/core/adapter")
         const updatedAt = new Date()
         const user = { id: "editor", email: "editor@example.com", role: "admin" as const }
         const pageKey = "migration-page-key"
