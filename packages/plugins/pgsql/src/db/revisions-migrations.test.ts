@@ -9,24 +9,27 @@ import { migrate } from "drizzle-orm/pglite/migrator"
 const rootDirectory = resolve(import.meta.dirname, "../../../../../")
 const migrationsFolder = resolve(import.meta.dirname, "./migrations")
 const preMigrationsFolder = resolve(rootDirectory, ".tmp/pgsql-revisions-pre-migrations")
-const targetMigration = "20261208061201_revisions_releases"
+const componentStorageMigration = "20261127022632_component_storage"
+const revisionsMigration = "20261208110729_revisions_releases"
 const initialRevisionId = "00000000-0000-7000-8000-000000000000"
+
+async function preparePreMigrations(excluded: Set<string>) {
+  await rm(preMigrationsFolder, { recursive: true, force: true })
+  await mkdir(preMigrationsFolder, { recursive: true })
+
+  const entries = await readdir(migrationsFolder)
+  for (const entry of entries) {
+    if (excluded.has(entry)) continue
+    await cp(resolve(migrationsFolder, entry), resolve(preMigrationsFolder, entry), {
+      recursive: true,
+    })
+  }
+}
 
 describe("pgsql revisions migration", { tags: ["ai", "issue-389"] }, () => {
   let client: PGlite
 
-  beforeEach(async () => {
-    await rm(preMigrationsFolder, { recursive: true, force: true })
-    await mkdir(preMigrationsFolder, { recursive: true })
-
-    const entries = await readdir(migrationsFolder)
-    for (const entry of entries) {
-      if (entry === targetMigration) continue
-      await cp(resolve(migrationsFolder, entry), resolve(preMigrationsFolder, entry), {
-        recursive: true,
-      })
-    }
-
+  beforeEach(() => {
     client = new PGlite()
   })
 
@@ -36,24 +39,25 @@ describe("pgsql revisions migration", { tags: ["ai", "issue-389"] }, () => {
   })
 
   it(
-    "backfills pages, components, and revisions from legacy pages",
+    "backfills pages, components, and revisions from component_storage",
     { timeout: 30_000 },
     async () => {
+      await preparePreMigrations(new Set([revisionsMigration]))
       const db = drizzle({ client })
 
       await migrate(db, { migrationsFolder: preMigrationsFolder })
 
-      const homeData = { content: [], root: { props: { title: "Home" } }, zones: {} }
-      const aboutData = { content: [], root: { props: { title: "About" } }, zones: {} }
+      const pageData = { content: [], root: { props: { title: "About" } }, zones: {} }
+      const sharedData = { content: [], root: { props: { title: "Banner" } }, zones: {} }
       const updatedAt = "2026-12-01T10:00:00.000Z"
 
       await client.query(
-        `INSERT INTO "pages" ("key", "data", "updated_at", "updated_by") VALUES ($1, $2::jsonb, $3::timestamp, $4)`,
-        ["/", JSON.stringify(homeData), updatedAt, "editor@example.test"],
+        `INSERT INTO "components" ("key", "type", "data", "updated_at", "updated_by") VALUES ($1, $2, $3::jsonb, $4::timestamp, $5)`,
+        ["/about", "page", JSON.stringify(pageData), updatedAt, "editor@example.test"],
       )
       await client.query(
-        `INSERT INTO "pages" ("key", "data", "updated_at", "updated_by") VALUES ($1, $2::jsonb, $3::timestamp, $4)`,
-        ["/about", JSON.stringify(aboutData), updatedAt, "editor@example.test"],
+        `INSERT INTO "components" ("key", "type", "data", "updated_at", "updated_by") VALUES ($1, $2, $3::jsonb, $4::timestamp, $5)`,
+        ["/_shared/banner", "shared", JSON.stringify(sharedData), updatedAt, "editor@example.test"],
       )
 
       await migrate(db, { migrationsFolder })
@@ -62,10 +66,7 @@ describe("pgsql revisions migration", { tags: ["ai", "issue-389"] }, () => {
       const pagesResult = await client.query<{ path: string; component_key: string }>(
         `SELECT "path", "component_key" FROM "pages" ORDER BY "path"`,
       )
-      expect(pagesResult.rows).toEqual([
-        { path: "/", component_key: "/" },
-        { path: "/about", component_key: "/about" },
-      ])
+      expect(pagesResult.rows).toEqual([{ path: "/about", component_key: "/about" }])
 
       const componentsResult = await client.query<{
         key: string
@@ -80,11 +81,11 @@ describe("pgsql revisions migration", { tags: ["ai", "issue-389"] }, () => {
       )
       expect(componentsResult.rows).toEqual([
         {
-          key: "/",
-          type: "page",
+          key: "/_shared/banner",
+          type: "shared",
           latest_revision_id: initialRevisionId,
           published_revision_id: initialRevisionId,
-          published_data: homeData,
+          published_data: sharedData,
           updated_by: "editor@example.test",
           published_by: "editor@example.test",
         },
@@ -93,7 +94,7 @@ describe("pgsql revisions migration", { tags: ["ai", "issue-389"] }, () => {
           type: "page",
           latest_revision_id: initialRevisionId,
           published_revision_id: initialRevisionId,
-          published_data: aboutData,
+          published_data: pageData,
           updated_by: "editor@example.test",
           published_by: "editor@example.test",
         },
@@ -109,15 +110,56 @@ describe("pgsql revisions migration", { tags: ["ai", "issue-389"] }, () => {
       )
       expect(revisionsResult.rows).toEqual([
         {
-          component_key: "/",
+          component_key: "/_shared/banner",
           revision_id: initialRevisionId,
-          data: homeData,
+          data: sharedData,
           created_by: "editor@example.test",
         },
         {
           component_key: "/about",
           revision_id: initialRevisionId,
-          data: aboutData,
+          data: pageData,
+          created_by: "editor@example.test",
+        },
+      ])
+    },
+  )
+
+  it(
+    "upgrades legacy pages through component_storage and revisions_releases",
+    { timeout: 30_000 },
+    async () => {
+      await preparePreMigrations(new Set([componentStorageMigration, revisionsMigration]))
+      const db = drizzle({ client })
+
+      await migrate(db, { migrationsFolder: preMigrationsFolder })
+
+      const homeData = { content: [], root: { props: { title: "Home" } }, zones: {} }
+      const updatedAt = "2026-12-01T10:00:00.000Z"
+
+      await client.query(
+        `INSERT INTO "pages" ("key", "data", "updated_at", "updated_by") VALUES ($1, $2::jsonb, $3::timestamp, $4)`,
+        ["/", JSON.stringify(homeData), updatedAt, "editor@example.test"],
+      )
+
+      await migrate(db, { migrationsFolder })
+
+      const pagesResult = await client.query<{ path: string; component_key: string }>(
+        `SELECT "path", "component_key" FROM "pages" ORDER BY "path"`,
+      )
+      expect(pagesResult.rows).toEqual([{ path: "/", component_key: "/" }])
+
+      const revisionsResult = await client.query<{
+        component_key: string
+        revision_id: string
+        data: unknown
+        created_by: string
+      }>(`SELECT "component_key", "revision_id", "data", "created_by" FROM "revisions"`)
+      expect(revisionsResult.rows).toEqual([
+        {
+          component_key: "/",
+          revision_id: initialRevisionId,
+          data: homeData,
           created_by: "editor@example.test",
         },
       ])

@@ -31,8 +31,9 @@ Use [CONTEXT.md](CONTEXT.md) for domain names. Read relevant `.agents/adr/` deci
 The Development, Turso, and PostgreSQL Plugins each own the migration history in their
 `src/db/migrations` folder. The Development and Turso Plugins use the shared schema from
 `@oberoncms/sqlite/schema`. Run `pnpm generate:migrations` from the repository root. Turbo builds
-the Plugins' workspace dependencies before it runs Drizzle Kit. Regenerate unreleased schema
-migrations when the schema changes so Drizzle Kit's `snapshot.json` stays accurate. Add minimal
-structural SQL backfills to a generated `migration.sql` without editing `snapshot.json` when Drizzle
-Kit cannot infer how to preserve existing rows across table or column changes. Keep JSON blob and
-component prop migrations in bootstrap or application code rather than SQL.
+the Plugins' workspace dependencies before it runs Drizzle Kit. Regenerate unmerged schema
+migrations when the schema changes so Drizzle Kit's `snapshot.json` stays accurate. Never squash or
+edit migrations already merged to `main`, because production databases deploy from `main`. Add
+minimal structural SQL backfills to a generated `migration.sql` without editing `snapshot.json` when
+Drizzle Kit cannot infer how to preserve existing rows across table or column changes. Keep JSON
+blob and component prop migrations in bootstrap or application code rather than SQL.

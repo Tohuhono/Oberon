@@ -2,19 +2,19 @@
   "type": "diff",
   "version": "10",
   "dialect": "postgres",
-  "id": "418faaf7-7ce6-4aec-abb0-8231188a5ff8",
-  "prevIds": ["bd1852f6-9d5e-4865-8454-dc6c346e5e7c"],
+  "id": "26e61518-e9d3-41d3-b42e-6605d9c9eef8",
+  "prevIds": ["a9f8fd9f-bd37-4aea-af2c-64904850b7ff"],
   "footprints": [
     {
       "statementType": "create_table",
-      "statementTarget": ["table", "public", "components"],
+      "statementTarget": ["table", "public", "pages"],
       "writes": [
-        "s|tbl|public.components",
-        "n|tbl|public.components",
-        "e|tbl|public.components",
-        "n|rel|public.components",
-        "n|type|public.components",
-        "n|rel|public.components_pkey"
+        "s|tbl|public.pages",
+        "n|tbl|public.pages",
+        "e|tbl|public.pages",
+        "n|rel|public.pages",
+        "n|type|public.pages",
+        "n|rel|public.pages_pkey"
       ],
       "reads": ["n|sch|public"]
     },
@@ -46,81 +46,75 @@
     },
     {
       "statementType": "drop_index",
-      "statementTarget": ["index", "public", "pages", "pages_key_idx"],
+      "statementTarget": ["index", "public", "components", "components_key_idx"],
       "writes": [
-        "s|idx|public.pages_key_idx",
-        "n|idx|public.pages_key_idx",
-        "e|idx|public.pages_key_idx",
-        "n|rel|public.pages_key_idx"
+        "s|idx|public.components_key_idx",
+        "n|idx|public.components_key_idx",
+        "e|idx|public.components_key_idx",
+        "n|rel|public.components_key_idx"
       ],
-      "reads": ["n|tbl|public.pages", "n|sch|public", "e|col|public.pages.key"],
-      "sharedWrites": ["e|uniqueness|public.pages.key"]
+      "reads": ["n|tbl|public.components", "n|sch|public", "e|col|public.components.key"],
+      "sharedWrites": ["e|uniqueness|public.components.key"]
     },
     {
       "statementType": "add_column",
-      "statementTarget": ["column", "public", "pages", "path"],
-      "writes": ["s|col|public.pages.path", "n|col|public.pages.path", "e|col|public.pages.path"],
-      "reads": ["n|tbl|public.pages", "n|sch|public"]
+      "statementTarget": ["column", "public", "components", "latest_revision_id"],
+      "writes": [
+        "s|col|public.components.latest_revision_id",
+        "n|col|public.components.latest_revision_id",
+        "e|col|public.components.latest_revision_id"
+      ],
+      "reads": ["n|tbl|public.components", "n|sch|public"]
     },
     {
       "statementType": "add_column",
-      "statementTarget": ["column", "public", "pages", "component_key"],
+      "statementTarget": ["column", "public", "components", "published_revision_id"],
       "writes": [
-        "s|col|public.pages.component_key",
-        "n|col|public.pages.component_key",
-        "e|col|public.pages.component_key"
+        "s|col|public.components.published_revision_id",
+        "n|col|public.components.published_revision_id",
+        "e|col|public.components.published_revision_id"
       ],
-      "reads": ["n|tbl|public.pages", "n|sch|public"]
+      "reads": ["n|tbl|public.components", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "components", "published_data"],
+      "writes": [
+        "s|col|public.components.published_data",
+        "n|col|public.components.published_data",
+        "e|col|public.components.published_data"
+      ],
+      "reads": ["n|tbl|public.components", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "components", "published_at"],
+      "writes": [
+        "s|col|public.components.published_at",
+        "n|col|public.components.published_at",
+        "e|col|public.components.published_at"
+      ],
+      "reads": ["n|tbl|public.components", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "components", "published_by"],
+      "writes": [
+        "s|col|public.components.published_by",
+        "n|col|public.components.published_by",
+        "e|col|public.components.published_by"
+      ],
+      "reads": ["n|tbl|public.components", "n|sch|public"]
     },
     {
       "statementType": "drop_column",
-      "statementTarget": ["column", "public", "pages", "key"],
-      "writes": ["s|col|public.pages.key", "n|col|public.pages.key", "e|col|public.pages.key"],
-      "reads": ["n|tbl|public.pages", "n|sch|public"]
-    },
-    {
-      "statementType": "drop_column",
-      "statementTarget": ["column", "public", "pages", "data"],
-      "writes": ["s|col|public.pages.data", "n|col|public.pages.data", "e|col|public.pages.data"],
-      "reads": ["n|tbl|public.pages", "n|sch|public"]
-    },
-    {
-      "statementType": "drop_column",
-      "statementTarget": ["column", "public", "pages", "updated_at"],
+      "statementTarget": ["column", "public", "components", "data"],
       "writes": [
-        "s|col|public.pages.updated_at",
-        "n|col|public.pages.updated_at",
-        "e|col|public.pages.updated_at"
+        "s|col|public.components.data",
+        "n|col|public.components.data",
+        "e|col|public.components.data"
       ],
-      "reads": ["n|tbl|public.pages", "n|sch|public"]
-    },
-    {
-      "statementType": "drop_column",
-      "statementTarget": ["column", "public", "pages", "updated_by"],
-      "writes": [
-        "s|col|public.pages.updated_by",
-        "n|col|public.pages.updated_by",
-        "e|col|public.pages.updated_by"
-      ],
-      "reads": ["n|tbl|public.pages", "n|sch|public"]
-    },
-    {
-      "statementType": "alter_pk",
-      "statementTarget": ["table", "public", "pages"],
-      "writes": ["s|pk|public.pages"],
-      "reads": ["n|tbl|public.pages", "n|sch|public", "n|col|public.pages.path"],
-      "sharedWrites": ["e|uniqueness|public.pages.key"]
-    },
-    {
-      "statementType": "create_index",
-      "statementTarget": ["index", "public", "components", "components_type_idx"],
-      "writes": [
-        "s|idx|public.components_type_idx",
-        "n|idx|public.components_type_idx",
-        "e|idx|public.components_type_idx",
-        "n|rel|public.components_type_idx"
-      ],
-      "reads": ["n|tbl|public.components", "n|sch|public", "n|col|public.components.type"]
+      "reads": ["n|tbl|public.components", "n|sch|public"]
     },
     {
       "statementType": "create_index",
@@ -139,7 +133,7 @@
       "op": "create",
       "row": {
         "schema": "public",
-        "name": "components",
+        "name": "pages",
         "isRlsEnabled": false,
         "entityType": "tables"
       }
@@ -160,38 +154,6 @@
         "name": "revisions",
         "isRlsEnabled": false,
         "entityType": "tables"
-      }
-    },
-    {
-      "op": "create",
-      "row": {
-        "schema": "public",
-        "table": "components",
-        "name": "key",
-        "type": "text",
-        "typeSchema": null,
-        "notNull": true,
-        "dimensions": 0,
-        "default": null,
-        "generated": null,
-        "identity": null,
-        "entityType": "columns"
-      }
-    },
-    {
-      "op": "create",
-      "row": {
-        "schema": "public",
-        "table": "components",
-        "name": "type",
-        "type": "text",
-        "typeSchema": null,
-        "notNull": true,
-        "dimensions": 0,
-        "default": "'page'",
-        "generated": null,
-        "identity": null,
-        "entityType": "columns"
       }
     },
     {
@@ -235,38 +197,6 @@
         "type": "jsonb",
         "typeSchema": null,
         "notNull": false,
-        "dimensions": 0,
-        "default": null,
-        "generated": null,
-        "identity": null,
-        "entityType": "columns"
-      }
-    },
-    {
-      "op": "create",
-      "row": {
-        "schema": "public",
-        "table": "components",
-        "name": "updated_at",
-        "type": "timestamp",
-        "typeSchema": null,
-        "notNull": true,
-        "dimensions": 0,
-        "default": null,
-        "generated": null,
-        "identity": null,
-        "entityType": "columns"
-      }
-    },
-    {
-      "op": "create",
-      "row": {
-        "schema": "public",
-        "table": "components",
-        "name": "updated_by",
-        "type": "text",
-        "typeSchema": null,
-        "notNull": true,
         "dimensions": 0,
         "default": null,
         "generated": null,
@@ -598,29 +528,6 @@
       "op": "create",
       "row": {
         "schema": "public",
-        "table": "components",
-        "name": "components_type_idx",
-        "nameExplicit": true,
-        "columns": [
-          {
-            "value": "type",
-            "isExpression": false,
-            "asc": true,
-            "nullsFirst": false,
-            "opclass": null
-          }
-        ],
-        "isUnique": false,
-        "where": null,
-        "with": "",
-        "method": "btree",
-        "entityType": "indexes"
-      }
-    },
-    {
-      "op": "create",
-      "row": {
-        "schema": "public",
         "table": "pages",
         "name": "pages_component_key_idx",
         "nameExplicit": true,
@@ -655,9 +562,9 @@
       "op": "create",
       "row": {
         "schema": "public",
-        "table": "components",
-        "name": "components_pkey",
-        "columns": ["key"],
+        "table": "pages",
+        "name": "pages_pkey",
+        "columns": ["path"],
         "nameExplicit": false,
         "entityType": "pks"
       }
@@ -675,30 +582,11 @@
     },
     {
       "op": "drop",
-      "key": "columns\u0000[\"public\",\"pages\",\"key\"]"
+      "key": "columns\u0000[\"public\",\"components\",\"data\"]"
     },
     {
       "op": "drop",
-      "key": "columns\u0000[\"public\",\"pages\",\"data\"]"
-    },
-    {
-      "op": "drop",
-      "key": "columns\u0000[\"public\",\"pages\",\"updated_at\"]"
-    },
-    {
-      "op": "drop",
-      "key": "columns\u0000[\"public\",\"pages\",\"updated_by\"]"
-    },
-    {
-      "op": "drop",
-      "key": "indexes\u0000[\"public\",\"pages_key_idx\"]"
-    },
-    {
-      "op": "alter",
-      "key": "pks\u0000[\"public\",\"pages\",\"pages_pkey\"]",
-      "set": {
-        "columns": ["path"]
-      }
+      "key": "indexes\u0000[\"public\",\"components_key_idx\"]"
     }
   ]
 }
