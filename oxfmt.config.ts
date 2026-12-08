@@ -9,5 +9,6 @@ export default defineConfig({
   sortTailwindcss: {
     stylesheet: "./packages/tohuhono/ui/tailwind.css",
     functions: ["cn", "cva"],
+    preserveWhitespace: true,
   },
 })

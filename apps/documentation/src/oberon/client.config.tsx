@@ -12,7 +12,17 @@ export const clientConfig: OberonClientConfig = {
       defaultProps: {
         text: "Welcome to OberonCMS",
       },
-      render: ({ text }) => <div className="prose lg:prose-lg dark:prose-invert">{text}</div>,
+      render: ({ text }) => (
+        <div
+          className="
+            prose
+            lg:prose-lg
+            dark:prose-invert
+          "
+        >
+          {text}
+        </div>
+      ),
     },
   },
 }

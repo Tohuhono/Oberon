@@ -39,14 +39,12 @@ const DropdownMenuSubTrigger = ({
   className?: string
   inset?: boolean
 }) => (
-  <MenuPrimitive.SubmenuTrigger
-    className={cn(
-      `flex cursor-default items-center rounded-sm px-2 py-1.5 text-sm outline-none select-none focus:bg-accent data-popup-open:bg-accent`,
-      inset && "pl-8",
-      className,
-    )}
-    {...props}
-  >
+  <MenuPrimitive.SubmenuTrigger className={cn(`
+        flex cursor-default items-center rounded-sm px-2 py-1.5 text-sm
+        outline-none select-none
+        focus:bg-accent
+        data-popup-open:bg-accent
+      `, inset && "pl-8", className)} {...props}>
     {children}
     <svg viewBox="0 0 24 24" className="ml-auto size-4" aria-hidden="true">
       <path
@@ -70,17 +68,15 @@ const DropdownMenuSubContent = ({
   ...props
 }: CN<MenuPrimitive.Popup.Props> &
   Pick<MenuPrimitive.Positioner.Props, "align" | "alignOffset" | "side" | "sideOffset">) => (
-  <DropdownMenuContent
-    className={cn(
-      `min-w-32 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2`,
-      className,
-    )}
-    align={align}
-    alignOffset={alignOffset}
-    side={side}
-    sideOffset={sideOffset}
-    {...props}
-  />
+  <DropdownMenuContent className={cn(`
+        min-w-32
+        data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95
+        data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95
+        data-[side=bottom]:slide-in-from-top-2
+        data-[side=left]:slide-in-from-right-2
+        data-[side=right]:slide-in-from-left-2
+        data-[side=top]:slide-in-from-bottom-2
+      `, className)} align={align} alignOffset={alignOffset} side={side} sideOffset={sideOffset} {...props} />
 )
 
 const DropdownMenuContent = ({
@@ -100,14 +96,18 @@ const DropdownMenuContent = ({
       sideOffset={sideOffset}
       className="z-50"
     >
-      <MenuPrimitive.Popup
-        className={cn(
-          `z-50 min-w-32 overflow-hidden rounded-md border bg-popover p-1 text-popover-foreground shadow-md`,
-          `data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2`,
-          className,
-        )}
-        {...props}
-      />
+      <MenuPrimitive.Popup className={cn(`
+            z-50 min-w-32 overflow-hidden rounded-md border bg-popover p-1
+            text-popover-foreground shadow-md
+          `, `
+            data-closed:animate-out data-closed:fade-out-0
+            data-closed:zoom-out-95
+            data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95
+            data-[side=bottom]:slide-in-from-top-2
+            data-[side=left]:slide-in-from-right-2
+            data-[side=right]:slide-in-from-left-2
+            data-[side=top]:slide-in-from-bottom-2
+          `, className)} {...props} />
     </MenuPrimitive.Positioner>
   </MenuPrimitive.Portal>
 )
@@ -119,16 +119,13 @@ const DropdownMenuItem = ({
 }: Omit<MenuPrimitive.Item.Props, "className"> & {
   className?: string
   inset?: boolean
-}) => (
-  <MenuPrimitive.Item
-    className={cn(
-      `relative flex cursor-default items-center rounded-sm px-2 py-1.5 text-sm transition-colors outline-none select-none focus:bg-accent focus:text-accent-foreground aria-selected:bg-secondary aria-selected:text-secondary-foreground data-disabled:pointer-events-none data-disabled:opacity-50`,
-      inset && "pl-8",
-      className,
-    )}
-    {...props}
-  />
-)
+}) => <MenuPrimitive.Item className={cn(`
+        relative flex cursor-default items-center rounded-sm px-2 py-1.5 text-sm
+        transition-colors outline-none select-none
+        focus:bg-accent focus:text-accent-foreground
+        aria-selected:bg-secondary aria-selected:text-secondary-foreground
+        data-disabled:pointer-events-none data-disabled:opacity-50
+      `, inset && "pl-8", className)} {...props} />
 
 const DropdownMenuCheckboxItem = ({
   className,
@@ -136,14 +133,12 @@ const DropdownMenuCheckboxItem = ({
   checked,
   ...props
 }: CN<MenuPrimitive.CheckboxItem.Props>) => (
-  <MenuPrimitive.CheckboxItem
-    className={cn(
-      `relative flex cursor-default items-center rounded-sm py-1.5 pr-2 pl-8 text-sm transition-colors outline-none select-none focus:bg-accent focus:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50`,
-      className,
-    )}
-    checked={checked}
-    {...props}
-  >
+  <MenuPrimitive.CheckboxItem className={cn(`
+        relative flex cursor-default items-center rounded-sm py-1.5 pr-2 pl-8
+        text-sm transition-colors outline-none select-none
+        focus:bg-accent focus:text-accent-foreground
+        data-disabled:pointer-events-none data-disabled:opacity-50
+      `, className)} checked={checked} {...props}>
     <span className="absolute left-2 flex size-3.5 items-center justify-center">
       <MenuPrimitive.CheckboxItemIndicator>
         <svg viewBox="0 0 24 24" className="size-4" aria-hidden="true">
@@ -167,13 +162,12 @@ const DropdownMenuRadioItem = ({
   children,
   ...props
 }: CN<MenuPrimitive.RadioItem.Props>) => (
-  <MenuPrimitive.RadioItem
-    className={cn(
-      `relative flex cursor-default items-center rounded-sm py-1.5 pr-2 pl-8 text-sm transition-colors outline-none select-none focus:bg-accent focus:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50`,
-      className,
-    )}
-    {...props}
-  >
+  <MenuPrimitive.RadioItem className={cn(`
+        relative flex cursor-default items-center rounded-sm py-1.5 pr-2 pl-8
+        text-sm transition-colors outline-none select-none
+        focus:bg-accent focus:text-accent-foreground
+        data-disabled:pointer-events-none data-disabled:opacity-50
+      `, className)} {...props}>
     <span className="absolute left-2 flex size-3.5 items-center justify-center">
       <MenuPrimitive.RadioItemIndicator>
         <svg viewBox="0 0 24 24" className="size-3 fill-current" aria-hidden="true">

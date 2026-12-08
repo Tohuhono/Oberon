@@ -195,7 +195,10 @@ export const Preview = ({
     <div className={cn(className, "overflow-hidden")}>
       <div ref={ref} className="size-full">
         <div
-          className="mx-auto h-full origin-top-left overflow-hidden bg-background shadow-[0_0_3px_1px] shadow-foreground"
+          className="
+            mx-auto h-full origin-top-left overflow-hidden bg-background
+            shadow-[0_0_3px_1px] shadow-foreground
+          "
           style={{
             width: currentViewportWidth,
             height: scaledHeight,

@@ -106,15 +106,10 @@ export function CardsChat() {
         <CardContent>
           <div className="space-y-4">
             {messages.map((message, index) => (
-              <div
-                key={index}
-                className={cn(
-                  `flex w-max max-w-[75%] flex-col gap-2 rounded-lg px-3 py-2 text-sm`,
-                  message.role === "user"
-                    ? "ml-auto bg-primary text-primary-foreground"
-                    : "bg-muted",
-                )}
-              >
+              <div key={index} className={cn(`
+                    flex w-max max-w-[75%] flex-col gap-2 rounded-lg px-3 py-2
+                    text-sm
+                  `, message.role === "user" ? "ml-auto bg-primary text-primary-foreground" : "bg-muted")}>
                 {message.content}
               </div>
             ))}
@@ -197,7 +192,12 @@ export function CardsChat() {
               </CommandGroup>
             </CommandList>
           </Command>
-          <DialogFooter className="flex items-center border-t p-4 sm:justify-between">
+          <DialogFooter
+            className="
+              flex items-center border-t p-4
+              sm:justify-between
+            "
+          >
             {selectedUsers.length > 0 ? (
               <div className="flex -space-x-2 overflow-hidden">
                 {selectedUsers.map((user) => (

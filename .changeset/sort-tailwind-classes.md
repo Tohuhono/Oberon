@@ -1,6 +1,4 @@
 ---
-"@oberoncms/core": patch
-"@oberoncms/plugin-flydrive": patch
 "@tohuhono/puck-blocks": patch
 "@tohuhono/ui": patch
 ---
