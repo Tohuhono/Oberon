@@ -21,6 +21,7 @@ async function readNextjsLogs() {
 
 export default defineConfig({
   ...base,
+  workers: process.env.CI ? 1 : 2,
   webServer: {
     command: [
       `rm -rf '${APP_LOG_DIR}'`,
@@ -44,6 +45,6 @@ export default defineConfig({
   },
   projects: [
     { ...authProject, grepInvert: /@docs/u },
-    { ...authenticatedProject, grepInvert: /@docs|@smoke/u },
+    { ...authenticatedProject, grep: /@playground/u, grepInvert: /@docs|@smoke/u },
   ],
 })

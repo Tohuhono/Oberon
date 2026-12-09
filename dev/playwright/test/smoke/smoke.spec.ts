@@ -20,10 +20,16 @@ test.describe("Smoke Tests", { tag: "@smoke" }, () => {
 })
 
 test.describe("CMS Smoke Tests", { tag: ["@smoke", "@cms", "@playground"] }, () => {
-  test("cms homepage loads", async ({ page }) => {
-    const response = await page.goto("/")
-    expect(response?.status()).toBe(200)
-    await expect(page.getByRole("heading", { name: "Welcome to OberonCMS" })).toBeVisible()
+  test("cms homepage loads", async ({ browser }) => {
+    const context = await browser.newContext({ javaScriptEnabled: false })
+    const page = await context.newPage()
+    try {
+      const response = await page.goto("/")
+      expect(response?.status()).toBe(200)
+      await expect(page.getByRole("heading", { name: "Welcome to OberonCMS" })).toBeVisible()
+    } finally {
+      await context.close()
+    }
   })
 
   test("CMS route reaches the login flow", async ({ page }) => {

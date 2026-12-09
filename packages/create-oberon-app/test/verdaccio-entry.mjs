@@ -8,13 +8,17 @@ const storagePath = path.join(verdaccioRoot, "storage")
 const configPath = path.join(verdaccioRoot, "verdaccio.yaml")
 const logPath = "/logs/verdaccio.log"
 
-await rm(storagePath, { recursive: true, force: true })
 await mkdir(storagePath, { recursive: true })
+await Promise.all(
+  ["@oberoncms", "@tohuhono", "create-oberon-app", "next"].map((entry) =>
+    rm(path.join(storagePath, entry), { recursive: true, force: true }),
+  ),
+)
 
 const app = await runServer({
   configPath,
   storage: storagePath,
-  uplinks: { npmjs: { url: "https://registry.npmjs.org/" } },
+  uplinks: { npmjs: { url: "https://registry.npmjs.org/", maxage: "24h" } },
   packages: {
     "@oberoncms/*": { access: "$all", publish: "$all" },
     "@tohuhono/*": { access: "$all", publish: "$all" },

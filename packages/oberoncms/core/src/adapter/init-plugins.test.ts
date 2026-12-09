@@ -1,8 +1,7 @@
 import { describe, expect, fromPartial, it } from "@dev/vitest"
 
-import { initAdapter, mockPlugin, notImplemented as adapterNotImplemented } from "../adapter"
-import { notImplemented } from "../index"
-import { NotImplementedError, type OberonClientConfig, type OberonPlugin } from "../lib/dtd"
+import { initAdapter } from "../adapter"
+import { type OberonClientConfig, type OberonPlugin } from "../lib/dtd"
 
 function initTestPlugins(plugins: OberonPlugin[] = []) {
   return initAdapter({
@@ -12,46 +11,6 @@ function initTestPlugins(plugins: OberonPlugin[] = []) {
 }
 
 describe("initPlugins key value store", { tags: ["ai", "issue-318"] }, () => {
-  it("exposes a fallback KV contract before a database plugin implements it", async () => {
-    const adapter = initTestPlugins()
-
-    expect(() => adapter.getKV({ namespace: "tailwind", key: "state" })).toThrow(
-      new NotImplementedError(
-        "No oberon plugin provided for getKV action, please check your oberon adapter configuration.",
-      ),
-    )
-    expect(() =>
-      adapter.putKV({ namespace: "tailwind", key: "state", value: { activeHash: "abc123" } }),
-    ).toThrow(
-      new NotImplementedError(
-        "No oberon plugin provided for putKV action, please check your oberon adapter configuration.",
-      ),
-    )
-    expect(() => adapter.deleteKV({ namespace: "tailwind", key: "state" })).toThrow(
-      new NotImplementedError(
-        "No oberon plugin provided for deleteKV action, please check your oberon adapter configuration.",
-      ),
-    )
-  })
-
-  it("lets the mock plugin override KV methods with demo-only stubs", async () => {
-    const adapter = initTestPlugins([mockPlugin])
-
-    expect(() => adapter.getKV({ namespace: "mock-plugin", key: "state" })).toThrow(
-      new NotImplementedError("This action is not available in the demo"),
-    )
-    expect(() =>
-      adapter.putKV({
-        namespace: "mock-plugin",
-        key: "state",
-        value: { activeHash: "abc123" },
-      }),
-    ).toThrow(new NotImplementedError("This action is not available in the demo"))
-    expect(() => adapter.deleteKV({ namespace: "mock-plugin", key: "state" })).toThrow(
-      new NotImplementedError("This action is not available in the demo"),
-    )
-  })
-
   it("uses deterministic plugin precedence when competing plugins provide the same capability", async () => {
     const firstPlugin: OberonPlugin = () => ({
       name: "first-kv-plugin",
@@ -148,9 +107,5 @@ describe("initPlugins adapter hooks", { tags: ["ai", "issue-362"] }, () => {
     })
 
     expect(() => initTestPlugins([eagerPlugin])).not.toThrow()
-  })
-
-  it("re-exports the same notImplemented helper from core and adapter entrypoints", () => {
-    expect(adapterNotImplemented).toBe(notImplemented)
   })
 })

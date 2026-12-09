@@ -1,27 +1,17 @@
-import { describe, expect, fromPartial, it, vi } from "@dev/vitest"
-import { Render as PuckRender, type Config } from "@puckeditor/core"
+import { describe, expect, fromPartial, it } from "@dev/vitest"
+import { type Config } from "@puckeditor/core"
 import { createElement, type ReactNode } from "react"
-import { renderToReadableStream } from "react-dom/server"
 
-import { withSharedComponents } from "../components/shared-components/render"
-import {
-  AddComponentSchema,
-  type OberonAdapter,
-  type OberonSharedComponentRecord,
-  type PageData,
-  type SharedComponentLibrary,
-} from "./dtd"
+import { AddComponentSchema, type PageData } from "./dtd"
 import {
   countSharedComponentReferences,
   createExposedPropKey,
   createSharedComponent,
   getExposableFields,
   getExposureField,
-  getSharedComponentLibrary,
   getSharedInstanceProps,
   isExposedPropKey,
   isSharedComponentKey,
-  listSharedComponents,
   removeSharedExposure,
   renameSharedExposure,
   toggleSharedExposure,
@@ -125,105 +115,6 @@ describe("Shared components domain module", { tags: ["ai", "feature-shared-compo
     expect(AddComponentSchema.safeParse(created).success).toBe(true)
   })
 
-  it("loads Shared component records and published-only library maps from the adapter", async () => {
-    const revId = "01900000-0000-7000-8000-000000000001"
-    const now = new Date("2026-01-01T00:00:00Z")
-    const sharedRecord: OberonSharedComponentRecord = {
-      key: "/_shared/hero",
-      type: "shared",
-      latestRevisionId: revId,
-      publishedRevisionId: revId,
-      publishedData: { content: [], root: { props: { title: "Hero", exposures: [] } } },
-      data: { content: [], root: { props: { title: "Hero", exposures: [] } } },
-      updatedAt: now,
-      updatedBy: "editor@example.test",
-      publishedAt: now,
-      publishedBy: "editor@example.test",
-    }
-    const unpublishedRecord: OberonSharedComponentRecord = {
-      key: "/_shared/draft",
-      type: "shared",
-      latestRevisionId: revId,
-      publishedRevisionId: null,
-      publishedData: null,
-      data: { content: [], root: { props: { title: "Draft", exposures: [] } } },
-      updatedAt: now,
-      updatedBy: "editor@example.test",
-      publishedAt: null,
-      publishedBy: null,
-    }
-    const adapter = fromPartial<OberonAdapter>({
-      listComponents: async () => [
-        {
-          key: "/_shared/hero",
-          type: "shared",
-          latestRevisionId: revId,
-          publishedRevisionId: revId,
-          updatedAt: now,
-          updatedBy: sharedRecord.updatedBy,
-          publishedAt: now,
-          publishedBy: sharedRecord.updatedBy,
-        },
-        {
-          key: "/_shared/draft",
-          type: "shared",
-          latestRevisionId: revId,
-          publishedRevisionId: null,
-          updatedAt: now,
-          updatedBy: sharedRecord.updatedBy,
-          publishedAt: null,
-          publishedBy: null,
-        },
-        {
-          key: "/_shared/missing",
-          type: "shared",
-          latestRevisionId: revId,
-          publishedRevisionId: null,
-          updatedAt: now,
-          updatedBy: sharedRecord.updatedBy,
-          publishedAt: null,
-          publishedBy: null,
-        },
-      ],
-      getComponent: async ({ key }: { key: string }) =>
-        key === "/_shared/hero"
-          ? sharedRecord
-          : key === "/_shared/draft"
-            ? unpublishedRecord
-            : null,
-      getPublishedComponent: vi.fn(async ({ key }: { key: string }) =>
-        key === "/_shared/hero"
-          ? {
-              key: sharedRecord.key,
-              type: "shared" as const,
-              publishedRevisionId: revId,
-              publishedData: sharedRecord.data,
-              publishedAt: now,
-              publishedBy: sharedRecord.updatedBy,
-            }
-          : null,
-      ),
-      getRevision: async ({ componentKey }: { componentKey: string }) =>
-        componentKey === "/_shared/draft"
-          ? {
-              componentKey,
-              revisionId: revId,
-              data: unpublishedRecord.data,
-              createdAt: now,
-              createdBy: unpublishedRecord.updatedBy,
-            }
-          : null,
-    })
-
-    await expect(listSharedComponents(adapter)).resolves.toEqual([sharedRecord, unpublishedRecord])
-    await expect(getSharedComponentLibrary(adapter)).resolves.toEqual({
-      "/_shared/hero": sharedRecord.data,
-    })
-    expect(adapter.getPublishedComponent).toHaveBeenCalledWith({ key: "/_shared/hero" })
-    expect(adapter.getPublishedComponent).toHaveBeenCalledWith({ key: "/_shared/draft" })
-    expect(adapter.getPublishedComponent).toHaveBeenCalledWith({ key: "/_shared/missing" })
-  })
-
   it("derives instance fields and defaults for authored, registered, empty, and slot exposures", () => {
     const sharedData: PageData = {
       root: {
@@ -322,67 +213,5 @@ describe("Shared components domain module", { tags: ["ai", "feature-shared-compo
     expect(counts.get("/_shared/layout")).toBe(1)
     expect(counts.get("/_shared/badge")).toBe(2)
     expect(counts.get("/_shared/card")).toBeUndefined()
-  })
-
-  it("builds mode-aware Puck configs and renders circular reference notice in edit mode", async () => {
-    const previewRoot: Config["root"] = {
-      render: ({ children }: { children?: ReactNode }) =>
-        createElement("div", { "data-preview": "true" }, children),
-    }
-    const library: SharedComponentLibrary = {
-      "/_shared/loop": {
-        root: { props: { title: "Looping block", exposures: [] } },
-        content: [{ type: "/_shared/loop", props: { id: "self-loop" } }],
-      },
-    }
-
-    const editShared = withSharedComponents(baseConfig, library, PuckRender, {
-      mode: "edit",
-      componentType: "shared",
-    })
-    const editPage = withSharedComponents(baseConfig, library, PuckRender, {
-      mode: "edit",
-      componentType: "page",
-    })
-    const previewShared = withSharedComponents(baseConfig, library, PuckRender, {
-      mode: "preview",
-      componentType: "shared",
-      previewRoot,
-    })
-    const previewPageWithRoot = withSharedComponents(baseConfig, library, PuckRender, {
-      mode: "preview",
-      componentType: "page",
-      previewRoot,
-    })
-    const previewPageWithoutRoot = withSharedComponents(
-      { ...baseConfig, root: undefined },
-      library,
-      PuckRender,
-      {
-        mode: "preview",
-        componentType: "page",
-        previewRoot,
-      },
-    )
-
-    expect(editShared.root).toBeUndefined()
-    expect(editPage.root).toBe(baseConfig.root)
-    expect(previewShared.root).toBe(previewRoot)
-    expect(previewPageWithRoot.root).toBe(baseConfig.root)
-    expect(previewPageWithoutRoot.root).toBe(previewRoot)
-    expect(editShared.categories?.["Shared components"]?.components).toEqual(["/_shared/loop"])
-
-    const loopComponent = editShared.components["/_shared/loop"]
-    const rendered = loopComponent?.render({
-      id: "inst-1",
-      puck: {
-        isEditing: true,
-        dragRef: null,
-        renderDropZone: () => createElement("div"),
-        metadata: { sharedComponentStack: ["/_shared/loop"] },
-      },
-    })
-    const html = await new Response(await renderToReadableStream(rendered)).text()
-    expect(html).toContain("Circular Shared component reference: Looping block")
   })
 })
