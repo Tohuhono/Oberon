@@ -24,6 +24,7 @@
     "@oberoncms/plugin-tailwind": "workspace:*",
     "@oberoncms/plugin-uploadthing": "workspace:*",
     "@tohuhono/puck-blocks": "workspace:*",
+    "@tohuhono/ui": "workspace:*",
     "next": "^16.4.5",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

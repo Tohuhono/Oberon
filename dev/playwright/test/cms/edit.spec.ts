@@ -177,7 +177,7 @@ test.describe("CMS Edit Actions", { tag: "@cms" }, () => {
       await expect(preview.getByText(secondText, { exact: true })).toHaveCount(0)
       await insertTextComponent(cms)
       await cms.getByRole("textbox", { name: "text", exact: true }).fill(firstText)
-      await cms.getByRole("textbox", { name: "className", exact: true }).fill("p-1")
+      await cms.getByRole("combobox", { name: "Custom Classes", exact: true }).fill("p-1")
       await cms.getByRole("button", { name: "Publish", exact: true }).click()
       await expect(
         cms.getByText(`Successfully published ${cmsSeededPageKey}`, { exact: true }),
@@ -237,7 +237,10 @@ test.describe("CMS Edit Actions", { tag: "@cms" }, () => {
       await expect(textInput).toBeVisible()
       await textInput.fill("Welcome to OberonCMS")
 
-      const classNameInput = inspectorPanel.getByRole("textbox", { name: "className", exact: true })
+      const classNameInput = inspectorPanel.getByRole("combobox", {
+        name: "Custom Classes",
+        exact: true,
+      })
       await expect(classNameInput).toBeVisible()
       await classNameInput.fill("p-1")
 

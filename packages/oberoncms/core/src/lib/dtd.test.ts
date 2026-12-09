@@ -12,6 +12,7 @@ import {
   SignInSchema,
   UserSchema,
 } from "./dtd"
+import { tailwindClassField } from "./tailwind-class-field"
 
 describe("CMS input schemas", { tags: ["ai", "issue-323"] }, () => {
   it.each(["editor@example.com", "editor+cms@example.co.nz"])(
@@ -106,6 +107,26 @@ describe("defineOberonComponent", { tags: ["ai", "feature-component-typing"] }, 
         return createElement("div", undefined, body, text)
       },
     })
+  })
+
+  it("infers custom fields created with tailwindClassField as string", () => {
+    const field = tailwindClassField({ label: "Styles" })
+    expect(field.type).toBe("custom")
+    expect(field.label).toBe("Styles")
+
+    const component = defineOberonComponent({
+      fields: {
+        className: field,
+      },
+      render: ({ className }) => {
+        expectTypeOf(className).toEqualTypeOf<string | undefined>()
+
+        return createElement("div", { className })
+      },
+    })
+
+    type RenderProps = Parameters<typeof component.render>[0]
+    expectTypeOf<RenderProps["className"]>().toEqualTypeOf<string | undefined>()
   })
 
   it("lets render annotations override ambiguous field inference", () => {

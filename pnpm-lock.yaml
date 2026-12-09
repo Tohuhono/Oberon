@@ -316,6 +316,9 @@ importers:
       '@tohuhono/puck-blocks':
         specifier: workspace:*
         version: link:../../packages/tohuhono/puck-blocks
+      '@tohuhono/ui':
+        specifier: workspace:*
+        version: link:../../packages/tohuhono/ui
       next:
         specifier: ^16.4.5
         version: 16.4.5(@babel/core@7.29.13)(@playwright/test@1.65.0)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -1324,6 +1327,40 @@ importers:
         specifier: 7.0.2
         version: 7.0.2
 
+  packages/tohuhono/tailwind-class-editor:
+    dependencies:
+      tailwindcss:
+        specifier: ^4.3.5
+        version: 4.3.5
+    devDependencies:
+      '@dev/oxlint':
+        specifier: workspace:*
+        version: link:../../../dev/oxlint
+      '@dev/scripts':
+        specifier: workspace:*
+        version: link:../../../dev/scripts
+      '@dev/typescript':
+        specifier: workspace:*
+        version: link:../../../dev/typescript
+      '@dev/vite':
+        specifier: workspace:*
+        version: link:../../../dev/vite
+      '@dev/vitest':
+        specifier: workspace:*
+        version: link:../../../dev/vitest
+      '@types/node':
+        specifier: 26.6.6
+        version: 26.6.6
+      '@types/react':
+        specifier: 19.3.0
+        version: 19.3.0
+      react:
+        specifier: ^19.3.1
+        version: 19.3.1
+      typescript:
+        specifier: 7.0.2
+        version: 7.0.2
+
   packages/tohuhono/ui:
     dependencies:
       '@base-ui/react':
@@ -1335,6 +1372,9 @@ importers:
       '@tailwindcss/typography':
         specifier: ^0.5.20
         version: 0.5.20(tailwindcss@4.3.5)
+      '@tohuhono/tailwind-class-editor':
+        specifier: workspace:*
+        version: link:../tailwind-class-editor
       '@tohuhono/utils':
         specifier: workspace:*
         version: link:../utils

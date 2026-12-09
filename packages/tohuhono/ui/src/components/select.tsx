@@ -11,15 +11,16 @@ const SelectValue = SelectPrimitive.Value
 
 const SelectTrigger = ({ className, children, ...props }: CN<SelectPrimitive.Trigger.Props>) => (
   <SelectPrimitive.Trigger className={cn(`
-        flex h-9 w-full items-center justify-between rounded-md border
-        border-input bg-transparent px-3 py-2 text-sm shadow-sm
-        ring-offset-background
+        flex h-9 w-full items-center justify-between gap-1 rounded-md border
+        border-input bg-transparent px-3 py-2 text-sm whitespace-nowrap
+        shadow-sm ring-offset-background
         placeholder:text-muted-foreground
         focus:ring-1 focus:ring-ring focus:outline-none
         disabled:cursor-not-allowed disabled:opacity-50
+        [&>span]:truncate
       `, className)} {...props}>
     {children}
-    <SelectPrimitive.Icon>
+    <SelectPrimitive.Icon className="shrink-0">
       <svg viewBox="0 0 24 24" className="size-4 opacity-50" aria-hidden="true">
         <path
           d="m7 10 5 5 5-5"

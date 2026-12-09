@@ -1,4 +1,4 @@
-import { defineOberonComponent } from "@oberoncms/core"
+import { defineOberonComponent, tailwindClassField } from "@oberoncms/core"
 import type { OberonClientConfig } from "@oberoncms/core"
 
 import { Container } from "./blocks/container"
@@ -64,9 +64,7 @@ const Text = defineOberonComponent({
       type: "textarea",
       contentEditable: true,
     },
-    className: {
-      type: "text",
-    },
+    className: tailwindClassField(),
   },
   defaultProps: {
     className: "prose dark:prose-invert lg:prose-lg p-2",
