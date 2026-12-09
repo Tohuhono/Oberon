@@ -34,8 +34,7 @@ const NavigationMenuList = ({
 
 const NavigationMenuItem = NavigationMenuPrimitive.Item
 
-const navigationMenuTriggerStyle = cva(
-  `
+const navigationMenuTriggerStyle = cva(`
     group inline-flex h-9 w-max items-center justify-center rounded-md
     bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm
     transition-colors
@@ -44,8 +43,7 @@ const navigationMenuTriggerStyle = cva(
     disabled:pointer-events-none disabled:opacity-50
     data-active:bg-accent/50
     data-popup-open:bg-accent/50
-  `,
-)
+  `)
 
 const NavigationMenuTrigger = ({
   className,
@@ -82,10 +80,7 @@ const NavigationMenuContent = ({
   ...props
 }: Omit<ComponentPropsWithoutRef<typeof NavigationMenuPrimitive.Content>, "className"> & {
   className?: string
-}) => (
-  <NavigationMenuPrimitive.Content
-    className={cn(
-      `
+}) => <NavigationMenuPrimitive.Content className={cn(`
         top-0 left-0 w-full
         data-ending-style:animate-out data-ending-style:fade-out
         data-starting-style:animate-in data-starting-style:fade-in
@@ -94,12 +89,7 @@ const NavigationMenuContent = ({
         data-[activation-direction=right]:data-ending-style:slide-out-to-right-52
         data-[activation-direction=right]:data-starting-style:slide-in-from-right-52
         md:absolute md:w-auto
-      `,
-      className,
-    )}
-    {...props}
-  />
-)
+      `, className)} {...props} />
 
 const NavigationMenuLink = NavigationMenuPrimitive.Link
 
@@ -119,17 +109,13 @@ const NavigationMenuViewport = ({
       {...props}
     >
       <NavigationMenuPrimitive.Popup className="relative mt-1.5">
-        <NavigationMenuPrimitive.Viewport
-          className={cn(
-            `
+        <NavigationMenuPrimitive.Viewport className={cn(`
               h-(--height) w-full origin-top overflow-hidden rounded-md border
               bg-popover text-popover-foreground shadow-sm
               data-closed:animate-out data-closed:zoom-out-95
               data-open:animate-in data-open:zoom-in-90
               md:w-(--width)
-            `,
-          )}
-        />
+            `)} />
       </NavigationMenuPrimitive.Popup>
     </NavigationMenuPrimitive.Positioner>
   </NavigationMenuPrimitive.Portal>
@@ -141,17 +127,11 @@ const NavigationMenuIndicator = ({
 }: Omit<ComponentPropsWithoutRef<typeof NavigationMenuPrimitive.Icon>, "className"> & {
   className?: string
 }) => (
-  <NavigationMenuPrimitive.Icon
-    className={cn(
-      `
+  <NavigationMenuPrimitive.Icon className={cn(`
         top-full z-1 flex h-1.5 items-end justify-center overflow-hidden
         data-hidden:animate-out data-hidden:fade-out
         data-visible:animate-in data-visible:fade-in
-      `,
-      className,
-    )}
-    {...props}
-  >
+      `, className)} {...props}>
     <div
       className="
         relative top-[60%] size-2 rotate-45 rounded-tl-sm bg-border shadow-md

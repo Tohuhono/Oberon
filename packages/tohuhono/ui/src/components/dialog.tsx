@@ -13,25 +13,17 @@ const DialogPortal = DialogPrimitive.Portal
 const DialogClose = DialogPrimitive.Close
 
 const DialogOverlay = ({ className, ...props }: CN<DialogPrimitive.Backdrop.Props>) => (
-  <DialogPrimitive.Backdrop
-    className={cn(
-      `
+  <DialogPrimitive.Backdrop className={cn(`
         fixed inset-0 z-50 bg-black/80
         data-closed:animate-out data-closed:fade-out-0
         data-open:animate-in data-open:fade-in-0
-      `,
-      className,
-    )}
-    {...props}
-  />
+      `, className)} {...props} />
 )
 
 const DialogContent = ({ className, children, ...props }: CN<DialogPrimitive.Popup.Props>) => (
   <DialogPortal>
     <DialogOverlay />
-    <DialogPrimitive.Popup
-      className={cn(
-        `
+    <DialogPrimitive.Popup className={cn(`
           fixed top-[50%] left-[50%] z-50 grid w-full max-w-lg -translate-[50%]
           gap-4 border bg-background p-6 shadow-lg duration-200
           data-closed:animate-out data-closed:fade-out-0
@@ -41,11 +33,7 @@ const DialogContent = ({ className, children, ...props }: CN<DialogPrimitive.Pop
           data-open:slide-in-from-left-1/2 data-open:slide-in-from-top-[48%]
           data-open:zoom-in-95
           sm:rounded-lg
-        `,
-        className,
-      )}
-      {...props}
-    >
+        `, className)} {...props}>
       {children}
       <DialogPrimitive.Close
         className="
@@ -73,29 +61,17 @@ const DialogContent = ({ className, children, ...props }: CN<DialogPrimitive.Pop
 )
 
 const DialogHeader = ({ className, ...props }: HTMLAttributes<HTMLDivElement>) => (
-  <div
-    className={cn(
-      `
+  <div className={cn(`
         flex flex-col space-y-1.5 text-center
         sm:text-left
-      `,
-      className,
-    )}
-    {...props}
-  />
+      `, className)} {...props} />
 )
 
 const DialogFooter = ({ className, ...props }: HTMLAttributes<HTMLDivElement>) => (
-  <div
-    className={cn(
-      `
+  <div className={cn(`
         flex flex-col-reverse
         sm:flex-row sm:justify-end sm:space-x-2
-      `,
-      className,
-    )}
-    {...props}
-  />
+      `, className)} {...props} />
 )
 
 const DialogTitle = ({ className, ...props }: CN<DialogPrimitive.Title.Props>) => (

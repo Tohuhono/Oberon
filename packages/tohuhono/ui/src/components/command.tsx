@@ -7,16 +7,10 @@ import { type ComponentProps, type ComponentPropsWithRef, type ReactNode } from 
 import { Dialog, DialogContent } from "./dialog"
 
 const Command = ({ className, ...props }: ComponentPropsWithRef<typeof CommandPrimitive>) => (
-  <CommandPrimitive
-    className={cn(
-      `
+  <CommandPrimitive className={cn(`
         flex size-full flex-col overflow-hidden rounded-md bg-popover
         text-popover-foreground
-      `,
-      className,
-    )}
-    {...props}
-  />
+      `, className)} {...props} />
 )
 
 const CommandDialog = ({
@@ -62,17 +56,11 @@ const CommandInput = ({
         strokeLinecap="round"
       />
     </svg>
-    <CommandPrimitive.Input
-      className={cn(
-        `
+    <CommandPrimitive.Input className={cn(`
           flex h-10 w-full rounded-md bg-transparent py-3 text-sm outline-none
           placeholder:text-muted-foreground
           disabled:cursor-not-allowed disabled:opacity-50
-        `,
-        className,
-      )}
-      {...props}
-    />
+        `, className)} {...props} />
   </div>
 )
 
@@ -93,20 +81,12 @@ const CommandEmpty = (props: ComponentPropsWithRef<typeof CommandPrimitive.Empty
 const CommandGroup = ({
   className,
   ...props
-}: ComponentPropsWithRef<typeof CommandPrimitive.Group>) => (
-  <CommandPrimitive.Group
-    className={cn(
-      `
+}: ComponentPropsWithRef<typeof CommandPrimitive.Group>) => <CommandPrimitive.Group className={cn(`
         overflow-hidden p-1 text-foreground
         **:[[cmdk-group-heading]]:px-2 **:[[cmdk-group-heading]]:py-1.5
         **:[[cmdk-group-heading]]:text-xs **:[[cmdk-group-heading]]:font-medium
         **:[[cmdk-group-heading]]:text-muted-foreground
-      `,
-      className,
-    )}
-    {...props}
-  />
-)
+      `, className)} {...props} />
 
 const CommandSeparator = ({
   className,
@@ -118,21 +98,13 @@ const CommandSeparator = ({
 const CommandItem = ({
   className,
   ...props
-}: ComponentPropsWithRef<typeof CommandPrimitive.Item>) => (
-  <CommandPrimitive.Item
-    className={cn(
-      `
+}: ComponentPropsWithRef<typeof CommandPrimitive.Item>) => <CommandPrimitive.Item className={cn(`
         relative flex cursor-default items-center rounded-sm px-2 py-1.5 text-sm
         outline-none select-none
         data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50
         data-[selected=true]:bg-accent
         data-[selected=true]:text-accent-foreground
-      `,
-      className,
-    )}
-    {...props}
-  />
-)
+      `, className)} {...props} />
 
 const CommandShortcut = ({ className, ...props }: ComponentPropsWithRef<"span">) => {
   return (
