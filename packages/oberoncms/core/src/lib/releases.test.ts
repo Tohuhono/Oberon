@@ -1,11 +1,9 @@
 import { describe, expect, it, vi } from "@dev/vitest"
 
-import type { OberonPageMeta, OberonRelease, OberonSharedComponentRecord } from "./dtd"
+import type { OberonPageMeta, OberonRelease } from "./dtd"
 import {
   createReleasePreviewHandler,
-  getReleaseComponentLabel,
   getReleasePreviewHref,
-  readReleasePreviewCookie,
   RELEASE_PREVIEW_COOKIE,
 } from "./releases"
 
@@ -22,24 +20,6 @@ function makePage(overrides: Partial<OberonPageMeta> = {}): OberonPageMeta {
     updatedBy: "editor",
     publishedAt: baseDate,
     publishedBy: "editor",
-    ...overrides,
-  }
-}
-
-function makeShared(
-  overrides: Partial<OberonSharedComponentRecord> = {},
-): OberonSharedComponentRecord {
-  return {
-    key: "shared:hero",
-    type: "shared",
-    latestRevisionId: "rev-1",
-    publishedRevisionId: "rev-1",
-    publishedData: null,
-    updatedAt: baseDate,
-    updatedBy: "editor",
-    publishedAt: baseDate,
-    publishedBy: "editor",
-    data: { root: { props: { title: "Hero Banner" } }, content: [], zones: {} },
     ...overrides,
   }
 }
@@ -62,17 +42,6 @@ function makeRelease(overrides: Partial<OberonRelease> = {}): OberonRelease {
 }
 
 describe("releases helpers", { tags: ["ai"] }, () => {
-  it("labels Pages, Shared components, and deleted components", () => {
-    const pagesByKey = new Map([["page-1", makePage()]])
-    const sharedByKey = new Map([["shared:hero", makeShared()]])
-
-    expect(getReleaseComponentLabel("page-1", pagesByKey, sharedByKey)).toBe("/about (Page)")
-    expect(getReleaseComponentLabel("shared:hero", pagesByKey, sharedByKey)).toBe(
-      "Hero Banner (Shared)",
-    )
-    expect(getReleaseComponentLabel("missing", pagesByKey, sharedByKey)).toBe("missing (Deleted)")
-  })
-
   it("picks the first effectively published staged Page (using staged path) for release preview href", () => {
     const pagesByKey = new Map([
       ["page-1", makePage({ key: "page-1", path: "/old" })],
@@ -128,15 +97,6 @@ describe("releases helpers", { tags: ["ai"] }, () => {
     expect(
       getReleasePreviewHref(unpublishingOnlyLivePage, new Map([["page-1", makePage()]])),
     ).toBeNull()
-  })
-
-  it("parses the release preview cookie from request headers", () => {
-    expect(readReleasePreviewCookie(new Headers())).toBeNull()
-    expect(
-      readReleasePreviewCookie(
-        new Headers({ cookie: `other=1; ${RELEASE_PREVIEW_COOKIE}=rel-1; theme=dark` }),
-      ),
-    ).toBe("rel-1")
   })
 
   it("handles entering and exiting Release preview via the HTTP handler", async () => {

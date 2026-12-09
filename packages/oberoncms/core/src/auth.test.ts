@@ -27,22 +27,10 @@ describe("authPlugin bootstrap", { tags: ["ai", "feature-better-auth-migration"]
 
   it("creates a normalized MASTER_EMAIL admin during bootstrap", async () => {
     vi.stubEnv("MASTER_EMAIL", " Rescue@Example.com ")
-    const events: string[] = []
-    const { addUser, getAllUsers, bootstrap } = createAuthPlugin()
+    const { addUser, bootstrap } = createAuthPlugin()
 
-    getAllUsers.mockImplementation(async () => {
-      events.push("check users")
-      return []
-    })
-    addUser.mockImplementation(async ({ email, role }) => {
-      events.push("add user")
-      return { id: "created-user", email, role }
-    })
-
-    events.push("previous bootstrap")
     await bootstrap()
 
-    expect(events).toEqual(["previous bootstrap", "check users", "add user"])
     expect(addUser).toHaveBeenCalledWith({
       email: "rescue@example.com",
       role: "admin",

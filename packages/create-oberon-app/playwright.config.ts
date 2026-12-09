@@ -22,7 +22,7 @@ const TANSTACK_AUTH_STATE_PATH = path.resolve(
 
 export default defineConfig({
   ...base,
-  workers: 2,
+  workers: process.env.CI ? 2 : 4,
   use: {
     ...base.use,
     containerStatePath: PLAYWRIGHT_CONTAINER_STATE_PATH,

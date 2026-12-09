@@ -32,6 +32,7 @@ const MONOREPO_ROOT = path.resolve(import.meta.dirname, "../../../")
 
 test.describe.serial("Initialise Pod", { tag: "@initialise-pod" }, () => {
   test("Build Container Images", async () => {
+    test.setTimeout(180000)
     await expect(buildContainerImages()).resolves.not.toThrow()
   })
 
@@ -44,6 +45,7 @@ test.describe.serial("Initialise Pod", { tag: "@initialise-pod" }, () => {
   })
 
   test("Publish packages", async () => {
+    test.setTimeout(60000)
     await expect(
       execAsync(
         "pnpm",

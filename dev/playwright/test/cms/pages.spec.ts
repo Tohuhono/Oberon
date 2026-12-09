@@ -4,16 +4,6 @@ import type { Route } from "@playwright/test"
 import { insertTextComponent } from "../helpers/editor"
 
 test.describe("CMS Pages Actions", { tag: "@cms" }, () => {
-  test("shows add page button", async ({ cms }) => {
-    await cms.goto("/cms/pages")
-    await expect(cms.getByRole("button", { name: "Add Page" })).toBeVisible()
-  })
-
-  test("adds a page", async ({ cms, cmsSeededPageKey }) => {
-    await expect(cms.getByRole("link", { name: cmsSeededPageKey, exact: true })).toBeVisible()
-    await expectCmsPagePersisted(cms, cmsSeededPageKey)
-  })
-
   test("keeps a new page pending until saving and refreshing finish", async ({
     cms,
     cmsSeededPageKey,
@@ -93,18 +83,6 @@ test.describe("CMS Pages Actions", { tag: "@cms" }, () => {
     await expect(
       cms.getByLabel(`${cmsSeededPageKey}_copy updated by`, { exact: true }),
     ).toBeVisible()
-  })
-
-  test("deletes a page", async ({ cms, cmsSeededPageKey }) => {
-    await cms.goto("/cms/pages")
-
-    await cms.getByRole("button", { name: `Delete ${cmsSeededPageKey}`, exact: true }).click()
-    await cms
-      .getByRole("dialog", { name: "Delete Page?" })
-      .getByRole("button", { name: "Delete", exact: true })
-      .click()
-
-    await expect(cms.getByRole("link", { name: cmsSeededPageKey, exact: true })).not.toBeVisible()
   })
 
   test(

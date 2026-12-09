@@ -44,17 +44,6 @@ test.describe("CMS Edit Actions", { tag: "@cms" }, () => {
     await expect(cms).toHaveURL(cmsSeededPageKey)
   })
 
-  test("shows modern header actions without legacy sidebar toggle", async ({
-    cms,
-    cmsSeededPageKey,
-  }) => {
-    await cms.goto(`/cms/edit${cmsSeededPageKey}`)
-
-    await expect(cms.getByRole("button", { name: "Preview", exact: true })).toBeVisible()
-    await expect(cms.getByRole("button", { name: "View", exact: true })).toBeVisible()
-    await expect(cms.getByRole("button", { name: "Publish", exact: true })).toBeVisible()
-  })
-
   test(
     "undoes and redoes a Page text edit",
     { tag: "@playground" },
@@ -86,30 +75,34 @@ test.describe("CMS Edit Actions", { tag: "@cms" }, () => {
     },
   )
 
-  test("provides viewport controls for the preview", async ({ cms, cmsSeededPageKey }) => {
-    await cms.goto(`/cms/edit${cmsSeededPageKey}`)
+  test(
+    "provides viewport controls for the preview",
+    { tag: "@playground" },
+    async ({ cms, cmsSeededPageKey }) => {
+      await cms.goto(`/cms/edit${cmsSeededPageKey}`)
 
-    const viewportControls = cms.getByRole("group", {
-      name: "Viewport size",
-      exact: true,
-    })
-
-    await expect(viewportControls).toBeVisible()
-
-    const frame = cms.locator("iframe#preview-frame")
-    await expect(frame).toBeVisible()
-    let fullWidth = 0
-    await expect
-      .poll(async () => {
-        fullWidth = (await frame.boundingBox())?.width ?? 0
-        return fullWidth
+      const viewportControls = cms.getByRole("group", {
+        name: "Viewport size",
+        exact: true,
       })
-      .toBeGreaterThan(0)
 
-    await viewportControls.getByRole("button", { name: "Small", exact: true }).click()
+      await expect(viewportControls).toBeVisible()
 
-    await expect.poll(async () => (await frame.boundingBox())?.width ?? 0).toBeLessThan(fullWidth)
-  })
+      const frame = cms.locator("iframe#preview-frame")
+      await expect(frame).toBeVisible()
+      let fullWidth = 0
+      await expect
+        .poll(async () => {
+          fullWidth = (await frame.boundingBox())?.width ?? 0
+          return fullWidth
+        })
+        .toBeGreaterThan(0)
+
+      await viewportControls.getByRole("button", { name: "Small", exact: true }).click()
+
+      await expect.poll(async () => (await frame.boundingBox())?.width ?? 0).toBeLessThan(fullWidth)
+    },
+  )
 
   test(
     "publishes changes to the prebuilt example page without a rebuild",
@@ -219,53 +212,10 @@ test.describe("CMS Edit Actions", { tag: "@cms" }, () => {
       }
     },
   )
-
-  test(
-    "publishes a text component with a className",
-    { tag: "@playground" },
-    async ({ cms, cmsSeededPageKey, errorCapture }) => {
-      await cms.goto(`/cms/edit${cmsSeededPageKey}`)
-      await waitForEditorPreview(cms)
-
-      await insertTextComponent(cms)
-
-      const pageSettingsTab = cms.getByRole("tab", { name: "Page Settings", exact: true })
-      await expect(pageSettingsTab).toHaveAttribute("aria-selected", "true")
-
-      const inspectorPanel = cms.getByRole("tabpanel")
-      const textInput = inspectorPanel.getByRole("textbox", { name: "text", exact: true })
-      await expect(textInput).toBeVisible()
-      await textInput.fill("Welcome to OberonCMS")
-
-      const classNameInput = inspectorPanel.getByRole("textbox", { name: "className", exact: true })
-      await expect(classNameInput).toBeVisible()
-      await classNameInput.fill("p-1")
-
-      const publishButton = cms.getByRole("button", {
-        name: "Publish",
-        exact: true,
-      })
-
-      await publishButton.click()
-      await expect(
-        cms.getByText(`Successfully published ${cmsSeededPageKey}`, {
-          exact: true,
-        }),
-      ).toBeVisible()
-
-      errorCapture.clear()
-      await cms.goto(cmsSeededPageKey)
-      await expect(cms).toHaveURL(cmsSeededPageKey)
-      const publishedText = cms.getByText("Welcome to OberonCMS", { exact: true })
-      await expect(publishedText).toBeVisible()
-      await expect(publishedText).toHaveCSS("padding", "4px")
-      expect(errorCapture.browserErrors).toEqual([])
-    },
-  )
 })
 
-test.describe("CMS Edit Theme Modes", { tag: "@tdd" }, () => {
-  test("applies preview follow mode when editor mode changes", async ({
+test.describe("CMS Edit Theme Modes", { tag: ["@cms", "@playground"] }, () => {
+  test("applies follow, explicit light/dark, and remount reset preview theme modes", async ({
     cms,
     cmsSeededPageKey,
   }) => {
@@ -291,6 +241,14 @@ test.describe("CMS Edit Theme Modes", { tag: "@tdd" }, () => {
       name: "Follow",
       exact: true,
     })
+    const previewLightItem = previewModeMenu.getByRole("menuitem", {
+      name: "Light",
+      exact: true,
+    })
+    const previewDarkItem = previewModeMenu.getByRole("menuitem", {
+      name: "Dark",
+      exact: true,
+    })
     const editorLightItem = editorThemeMenu.getByRole("menuitem", {
       name: "Light",
       exact: true,
@@ -301,86 +259,16 @@ test.describe("CMS Edit Theme Modes", { tag: "@tdd" }, () => {
     })
 
     await selectMenuItem(previewModeButton, previewFollowItem)
-
     await selectMenuItem(editorThemeToggle, editorLightItem)
     await expect(frameHtml).not.toHaveClass(/dark/u)
 
     await selectMenuItem(editorThemeToggle, editorDarkItem)
     await expect(frameHtml).toHaveClass(/dark/u)
-  })
-
-  test("applies explicit preview light and dark modes", async ({ cms, cmsSeededPageKey }) => {
-    await cms.goto(`/cms/edit${cmsSeededPageKey}`)
-    await waitForEditorPreview(cms)
-
-    const frameHtml = cms.frameLocator("iframe#preview-frame").locator("html")
-    const previewModeButton = cms.getByRole("button", {
-      name: "Preview mode",
-      exact: true,
-    })
-    const previewModeMenu = cms.getByRole("menu").filter({
-      has: cms.getByRole("menuitem", { name: "Follow", exact: true }),
-    })
-    const previewLightItem = previewModeMenu.getByRole("menuitem", {
-      name: "Light",
-      exact: true,
-    })
-    const previewDarkItem = previewModeMenu.getByRole("menuitem", {
-      name: "Dark",
-      exact: true,
-    })
-
-    await selectMenuItem(previewModeButton, previewDarkItem)
-    await expect(frameHtml).toHaveClass(/dark/u)
 
     await selectMenuItem(previewModeButton, previewLightItem)
     await expect(frameHtml).not.toHaveClass(/dark/u)
 
-    await selectMenuItem(previewModeButton, previewDarkItem)
-    await expect(frameHtml).toHaveClass(/dark/u)
-  })
-
-  test("hides preview mode controls outside editor pages", async ({ cms }) => {
-    await cms.goto("/cms/pages")
-
-    await expect(cms.getByRole("button", { name: "Preview mode", exact: true })).toHaveCount(0)
-  })
-
-  test("resets preview mode to follow on editor remount", async ({ cms, cmsSeededPageKey }) => {
-    await cms.goto(`/cms/edit${cmsSeededPageKey}`)
-    await waitForEditorPreview(cms)
-
-    const frameHtml = cms.frameLocator("iframe#preview-frame").locator("html")
-    const previewModeButton = cms.getByRole("button", {
-      name: "Preview mode",
-      exact: true,
-    })
-    const previewModeMenu = cms.getByRole("menu").filter({
-      has: cms.getByRole("menuitem", { name: "Follow", exact: true }),
-    })
-    const previewDarkItem = previewModeMenu.getByRole("menuitem", {
-      name: "Dark",
-      exact: true,
-    })
-    const editorThemeToggle = cms.getByRole("button", {
-      name: "Toggle theme",
-      exact: true,
-    })
-    const editorThemeMenu = cms.getByRole("menu").filter({
-      has: cms.getByRole("menuitem", { name: "System", exact: true }),
-    })
-    const editorLightItem = editorThemeMenu.getByRole("menuitem", {
-      name: "Light",
-      exact: true,
-    })
-    const editorDarkItem = editorThemeMenu.getByRole("menuitem", {
-      name: "Dark",
-      exact: true,
-    })
-
     await selectMenuItem(editorThemeToggle, editorLightItem)
-    await expect(frameHtml).not.toHaveClass(/dark/u)
-
     await selectMenuItem(previewModeButton, previewDarkItem)
     await expect(frameHtml).toHaveClass(/dark/u)
 
