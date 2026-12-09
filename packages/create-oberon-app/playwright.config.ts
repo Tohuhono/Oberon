@@ -17,6 +17,7 @@ const PLAYWRIGHT_CONTAINER_STATE_PATH = path.resolve(
 
 export default defineConfig({
   ...base,
+  workers: 2,
   use: {
     ...base.use,
     containerStatePath: PLAYWRIGHT_CONTAINER_STATE_PATH,

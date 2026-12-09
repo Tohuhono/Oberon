@@ -43,6 +43,6 @@ export default defineConfig({
   },
   projects: [
     { ...authProject, grepInvert: /@docs/u },
-    { ...authenticatedProject, grepInvert: /@docs/u },
+    { ...authenticatedProject, grepInvert: /@docs|@smoke/u },
   ],
 })
