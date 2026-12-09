@@ -9,7 +9,6 @@ export {
 export { getDesignSystem, loadDesignSystem, type TailwindDesignSystem } from "./design-system"
 export {
   formatEntry,
-  getAvailableRules,
   parseClassName,
   promoteFreeform,
   removeEntry,

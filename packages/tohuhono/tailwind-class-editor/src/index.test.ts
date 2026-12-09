@@ -2,7 +2,6 @@ import { describe, expect, it } from "@dev/vitest"
 
 import {
   applyCompletion,
-  getAvailableRules,
   getCompletions,
   getTokenAtCursor,
   loadDesignSystem,
@@ -141,19 +140,6 @@ describe("tailwind-class-editor", { tags: ["ai", "issue-434"] }, () => {
 
       expect(state.entries).toEqual([{ id: "w||", rule: "w", variants: {}, value: "full" }])
       expect(state.freeform).toBe("flex")
-    })
-
-    it("omits active (rule, variants) combinations from getAvailableRules", () => {
-      const state = parseClassName("p-4 sm:p-8")
-
-      const baseIds = getAvailableRules(state.entries).map((rule) => rule.id)
-      const smIds = getAvailableRules(state.entries, { breakpoint: "sm" }).map((rule) => rule.id)
-      const mdIds = getAvailableRules(state.entries, { breakpoint: "md" }).map((rule) => rule.id)
-
-      expect(baseIds).not.toContain("p")
-      expect(baseIds).toContain("pt")
-      expect(smIds).not.toContain("p")
-      expect(mdIds).toContain("p")
     })
 
     it("defers freeform promotion until blur and keeps conflicting duplicates in freeform", () => {

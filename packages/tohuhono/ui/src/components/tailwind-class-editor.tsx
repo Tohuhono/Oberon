@@ -4,16 +4,18 @@ import { Cross2Icon, ResetIcon } from "@radix-ui/react-icons"
 import {
   BREAKPOINTS,
   formatVariantPrefix,
+  getEntryKey,
   getRuleDefinition,
   isBreakpoint,
   isRuleId,
+  RULE_DEFINITIONS,
   useClassNameEditor,
   type Breakpoint,
   type CompletionItem,
-  type RuleDefinition,
   type RuleGroup,
   type RuleId,
   type RuleVariants,
+  type StructuredEntry,
 } from "@tohuhono/tailwind-class-editor"
 import { cn } from "@tohuhono/utils"
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type SyntheticEvent } from "react"
@@ -21,6 +23,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent, type SyntheticE
 import { Button } from "./button"
 import { Input } from "./input"
 import { Label } from "./label"
+import { Popover, PopoverContent } from "./popover"
 import {
   Select,
   SelectContent,
@@ -53,9 +56,18 @@ const GROUP_LABELS: Record<RuleGroup, string> = {
 
 const GROUP_ORDER: readonly RuleGroup[] = ["padding", "width", "height", "border"]
 
-function isModifierType(value: string): value is ModifierType {
-  return value === "breakpoint" || value === "dark"
-}
+const GROUPED_RULES = GROUP_ORDER.map((group) => ({
+  group,
+  label: GROUP_LABELS[group],
+  rules: RULE_DEFINITIONS.filter((item) => item.group === group),
+})).filter((section) => section.rules.length > 0)
+
+const CANDIDATE_VARIANTS: readonly RuleVariants[] = [
+  {},
+  ...BREAKPOINTS.map((breakpoint) => ({ breakpoint })),
+  { dark: true },
+  ...BREAKPOINTS.map((breakpoint) => ({ breakpoint, dark: true })),
+]
 
 function variantsToModifiers(variants: RuleVariants): ModifierEntry[] {
   const modifiers: ModifierEntry[] = []
@@ -100,6 +112,60 @@ function stripBrackets(value: string) {
   return value.startsWith("[") && value.endsWith("]") ? value.slice(1, -1) : value
 }
 
+function findNextVariantsForRule(
+  ruleId: RuleId,
+  entries: readonly StructuredEntry[],
+): RuleVariants {
+  const activeIds = new Set(entries.map((entry) => entry.id))
+  return CANDIDATE_VARIANTS.find((variants) => !activeIds.has(getEntryKey(ruleId, variants))) ?? {}
+}
+
+function RuleSelect({
+  value,
+  placeholder,
+  ariaLabel,
+  triggerClassName,
+  disabled,
+  onValueChange,
+}: {
+  value: RuleId | null
+  placeholder?: string
+  ariaLabel: string
+  triggerClassName?: string
+  disabled?: boolean
+  onValueChange: (rule: RuleId) => void
+}) {
+  const activeRule = value ? getRuleDefinition(value) : null
+
+  return (
+    <Select
+      disabled={disabled}
+      value={value}
+      onValueChange={(next) => {
+        if (next && isRuleId(next)) {
+          onValueChange(next)
+        }
+      }}
+    >
+      <SelectTrigger className={triggerClassName} aria-label={ariaLabel}>
+        <SelectValue placeholder={placeholder}>{activeRule?.label}</SelectValue>
+      </SelectTrigger>
+      <SelectContent className="max-h-64 overflow-y-auto">
+        {GROUPED_RULES.map((section) => (
+          <SelectGroup key={section.group}>
+            <SelectLabel>{section.label}</SelectLabel>
+            {section.rules.map((item) => (
+              <SelectItem key={item.id} value={item.id}>
+                {item.label}
+              </SelectItem>
+            ))}
+          </SelectGroup>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+}
+
 function ModifierRow({
   modifier,
   otherModifiers,
@@ -123,15 +189,12 @@ function ModifierRow({
         disabled={disabled || availableTypes.length === 0}
         value={modifier?.type ?? null}
         onValueChange={(next) => {
-          if (!next || !isModifierType(next)) {
-            return
-          }
           if (next === "breakpoint") {
             onChange({
               type: "breakpoint",
               value: modifier?.type === "breakpoint" ? modifier.value : "sm",
             })
-          } else {
+          } else if (next === "dark") {
             onChange({ type: "dark" })
           }
         }}
@@ -256,50 +319,41 @@ function RuleCard({
   ruleId,
   value,
   variants,
-  availableRules,
   disabled,
-  placeholder,
   onRuleChange,
   onValueChange,
   onVariantsChange,
   onRemove,
 }: {
-  ruleId: RuleId | null
+  ruleId: RuleId
   value: string
   variants: RuleVariants
-  availableRules: readonly RuleDefinition[]
   disabled?: boolean
-  placeholder?: string
   onRuleChange: (rule: RuleId) => void
   onValueChange: (value: string) => void
   onVariantsChange: (variants: RuleVariants) => void
-  onRemove?: () => void
+  onRemove: () => void
 }) {
-  const activeRule = ruleId ? getRuleDefinition(ruleId) : null
-  const hasValue = Boolean(
-    activeRule && (activeRule.presets.length > 0 || activeRule.allowArbitrary),
-  )
-  const activeValue = activeRule ? value || activeRule.defaultValue : ""
-  const isPreset = activeRule ? activeRule.presets.includes(activeValue) : true
+  const activeRule = getRuleDefinition(ruleId)
+  const hasValue = activeRule.presets.length > 0 || activeRule.allowArbitrary
+  const activeValue = value || activeRule.defaultValue
+  const isPreset = activeRule.presets.includes(activeValue)
 
   const [customEditor, setCustomEditor] = useState<{
     open: boolean
     baseValue: string
     draft: string
   }>(() => ({
-    open: Boolean(activeRule && !isPreset && activeRule.allowArbitrary),
+    open: !isPreset && activeRule.allowArbitrary,
     baseValue: activeValue,
     draft: stripBrackets(activeValue),
   }))
 
-  const isCustomMode = Boolean(activeRule?.allowArbitrary && (customEditor.open || !isPreset))
+  const isCustomMode = activeRule.allowArbitrary && (customEditor.open || !isPreset)
   const customDraft =
     customEditor.baseValue === activeValue ? customEditor.draft : stripBrackets(activeValue)
 
   const commitCustomValue = (raw: string) => {
-    if (!activeRule) {
-      return
-    }
     const trimmed = raw.trim()
     if (!trimmed) {
       setCustomEditor({ open: false, baseValue: activeRule.defaultValue, draft: "" })
@@ -309,53 +363,20 @@ function RuleCard({
     onValueChange(trimmed)
   }
 
-  const selectableRules =
-    activeRule && !availableRules.some((item) => item.id === activeRule.id)
-      ? [activeRule, ...availableRules]
-      : availableRules
-
-  const groupedRules = GROUP_ORDER.map((group) => ({
-    group,
-    label: GROUP_LABELS[group],
-    rules: selectableRules.filter((item) => item.group === group),
-  })).filter((section) => section.rules.length > 0)
-
-  const prefixLabel = formatVariantPrefix(variants)
-  const accessibleName = activeRule ? `${prefixLabel}${activeRule.label}` : "new rule"
+  const accessibleName = `${formatVariantPrefix(variants)}${activeRule.label}`
 
   return (
     <div className="flex flex-col gap-1.5">
       <div className="grid grid-cols-[minmax(0,1fr)_auto_2rem] items-center gap-1.5">
-        <Select
-          disabled={disabled || selectableRules.length === 0}
+        <RuleSelect
           value={ruleId}
-          onValueChange={(next) => {
-            if (next && isRuleId(next)) {
-              onRuleChange(next)
-            }
-          }}
-        >
-          <SelectTrigger
-            className={hasValue ? undefined : "col-span-2"}
-            aria-label={`Rule for ${accessibleName}`}
-          >
-            <SelectValue placeholder={placeholder}>{activeRule?.label}</SelectValue>
-          </SelectTrigger>
-          <SelectContent className="max-h-64 overflow-y-auto">
-            {groupedRules.map((section) => (
-              <SelectGroup key={section.group}>
-                <SelectLabel>{section.label}</SelectLabel>
-                {section.rules.map((item) => (
-                  <SelectItem key={item.id} value={item.id}>
-                    {item.label}
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            ))}
-          </SelectContent>
-        </Select>
+          ariaLabel={`Rule for ${accessibleName}`}
+          triggerClassName={hasValue ? undefined : "col-span-2"}
+          disabled={disabled}
+          onValueChange={onRuleChange}
+        />
 
-        {activeRule && hasValue ? (
+        {hasValue ? (
           <Select
             disabled={disabled}
             value={isCustomMode ? CUSTOM_VALUE_SENTINEL : activeValue}
@@ -391,23 +412,19 @@ function RuleCard({
           </Select>
         ) : null}
 
-        {onRemove ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            disabled={disabled}
-            aria-label={`Remove ${accessibleName}`}
-            onClick={onRemove}
-          >
-            <Cross2Icon aria-hidden="true" />
-          </Button>
-        ) : (
-          <div />
-        )}
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          disabled={disabled}
+          aria-label={`Remove ${accessibleName}`}
+          onClick={onRemove}
+        >
+          <Cross2Icon aria-hidden="true" />
+        </Button>
       </div>
 
-      {isCustomMode && activeRule ? (
+      {isCustomMode ? (
         <div className="grid grid-cols-[minmax(0,1fr)_2rem] items-center gap-1.5 pl-3">
           <Input
             disabled={disabled}
@@ -448,45 +465,161 @@ function RuleCard({
         </div>
       ) : null}
 
-      {activeRule ? (
-        <div className="pl-3">
-          <ModifierList
-            variants={variants}
-            accessibleName={accessibleName}
-            disabled={disabled}
-            onChange={onVariantsChange}
-          />
-        </div>
-      ) : null}
+      <div className="pl-3">
+        <ModifierList
+          variants={variants}
+          accessibleName={accessibleName}
+          disabled={disabled}
+          onChange={onVariantsChange}
+        />
+      </div>
     </div>
   )
 }
 
 function NewRuleRow({
   disabled,
-  getAvailableRules,
+  entries,
   onAdd,
 }: {
   disabled?: boolean
-  getAvailableRules: (variants?: RuleVariants) => RuleDefinition[]
+  entries: readonly StructuredEntry[]
   onAdd: (input: { rule: RuleId; variants?: RuleVariants; value?: string }) => void
 }) {
   return (
-    <RuleCard
-      ruleId={null}
-      value=""
-      variants={{}}
-      availableRules={getAvailableRules({})}
-      disabled={disabled}
-      placeholder="New rule..."
-      onRuleChange={(ruleId) => {
-        const rule = getRuleDefinition(ruleId)
-        onAdd({ rule: rule.id, value: rule.defaultValue })
-      }}
-      onValueChange={() => {}}
-      onVariantsChange={() => {}}
-    />
+    <div className="grid grid-cols-[minmax(0,1fr)_auto_2rem] items-center gap-1.5">
+      <RuleSelect
+        value={null}
+        placeholder="New rule..."
+        ariaLabel="Rule for new rule"
+        triggerClassName="col-span-2"
+        disabled={disabled}
+        onValueChange={(ruleId) => {
+          const rule = getRuleDefinition(ruleId)
+          onAdd({
+            rule: rule.id,
+            variants: findNextVariantsForRule(rule.id, entries),
+            value: rule.defaultValue,
+          })
+        }}
+      />
+      <div />
+    </div>
   )
+}
+
+function useFreeformAutocomplete({
+  editor,
+  disabled,
+}: {
+  editor: ReturnType<typeof useClassNameEditor>
+  disabled: boolean
+}) {
+  const [selection, setSelection] = useState<{ tokenKey: string; index: number }>({
+    tokenKey: "",
+    index: 0,
+  })
+  const [dismissedToken, setDismissedToken] = useState<string | null>(null)
+
+  const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const listboxRef = useRef<HTMLDivElement>(null)
+
+  const currentTokenKey = `${editor.activeToken.start}:${editor.activeToken.token}`
+  const isOpen = !disabled && editor.completions.length > 0 && dismissedToken !== currentTokenKey
+  const activeIndex =
+    editor.completions.length > 0
+      ? Math.min(
+          selection.tokenKey === currentTokenKey ? selection.index : 0,
+          editor.completions.length - 1,
+        )
+      : 0
+
+  useEffect(() => {
+    if (!isOpen || !listboxRef.current) {
+      return
+    }
+    const activeOption = listboxRef.current.querySelector<HTMLElement>(
+      `[data-option-index="${activeIndex}"]`,
+    )
+    activeOption?.scrollIntoView({ block: "nearest" })
+  }, [activeIndex, isOpen])
+
+  const acceptCompletion = (item: CompletionItem) => {
+    const applied = editor.selectCompletion(item)
+    setDismissedToken(null)
+    requestAnimationFrame(() => {
+      const textarea = textareaRef.current
+      if (textarea) {
+        textarea.focus()
+        textarea.setSelectionRange(applied.cursor, applied.cursor)
+      }
+    })
+  }
+
+  const syncCursor = (event: SyntheticEvent<HTMLTextAreaElement>) => {
+    editor.setFreeformCursor(event.currentTarget.selectionStart ?? 0)
+  }
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (!isOpen) {
+      return
+    }
+
+    if (event.key === "ArrowDown") {
+      event.preventDefault()
+      setSelection({
+        tokenKey: currentTokenKey,
+        index: (activeIndex + 1) % editor.completions.length,
+      })
+      return
+    }
+
+    if (event.key === "ArrowUp") {
+      event.preventDefault()
+      setSelection({
+        tokenKey: currentTokenKey,
+        index: (activeIndex - 1 + editor.completions.length) % editor.completions.length,
+      })
+      return
+    }
+
+    if (event.key === "Enter" || event.key === "Tab") {
+      const selected = editor.completions[activeIndex]
+      if (selected) {
+        event.preventDefault()
+        acceptCompletion(selected)
+      }
+      return
+    }
+
+    if (event.key === "Escape") {
+      event.preventDefault()
+      setDismissedToken(currentTokenKey)
+    }
+  }
+
+  return {
+    textareaRef,
+    listboxRef,
+    isOpen,
+    activeIndex,
+    acceptCompletion,
+    syncCursor,
+    handleKeyDown,
+    highlightIndex: (index: number) => setSelection({ tokenKey: currentTokenKey, index }),
+    handleFocus: () => {
+      setDismissedToken(null)
+      editor.handleFreeformFocus()
+    },
+    handleBlur: () => {
+      setDismissedToken(null)
+      editor.handleFreeformBlur()
+    },
+    handleChange: (text: string, cursor: number) => {
+      setDismissedToken(null)
+      editor.setFreeform(text, cursor)
+    },
+  }
 }
 
 export type TailwindClassEditorProps = {
@@ -505,92 +638,29 @@ export function TailwindClassEditor({
   disabled = false,
 }: TailwindClassEditorProps) {
   const editor = useClassNameEditor({ value, onChange })
-  const [selection, setSelection] = useState<{ tokenKey: string; index: number }>({
-    tokenKey: "",
-    index: 0,
-  })
-  const [dismissedToken, setDismissedToken] = useState<string | null>(null)
-
-  const textareaRef = useRef<HTMLTextAreaElement>(null)
-  const listboxRef = useRef<HTMLDivElement>(null)
+  const {
+    textareaRef,
+    listboxRef,
+    isOpen,
+    activeIndex,
+    acceptCompletion,
+    syncCursor,
+    handleKeyDown,
+    highlightIndex,
+    handleFocus,
+    handleBlur,
+    handleChange,
+  } = useFreeformAutocomplete({ editor, disabled })
+  const rulesHeadingId = useId()
   const freeformId = useId()
   const listboxId = useId()
 
-  const currentTokenKey = `${editor.activeToken.start}:${editor.activeToken.token}`
-  const isAutocompleteOpen =
-    !disabled && editor.completions.length > 0 && dismissedToken !== currentTokenKey
-  const activeIndex = selection.tokenKey === currentTokenKey ? selection.index : 0
-  const clampedActiveIndex =
-    editor.completions.length > 0 ? Math.min(activeIndex, editor.completions.length - 1) : 0
-
-  useEffect(() => {
-    if (!isAutocompleteOpen || !listboxRef.current) {
-      return
-    }
-    const activeOption = listboxRef.current.querySelector<HTMLElement>(
-      `[data-option-index="${clampedActiveIndex}"]`,
-    )
-    activeOption?.scrollIntoView({ block: "nearest" })
-  }, [clampedActiveIndex, isAutocompleteOpen])
-
-  const acceptCompletion = (item: CompletionItem) => {
-    const applied = editor.selectCompletion(item)
-    setDismissedToken(null)
-    requestAnimationFrame(() => {
-      const textarea = textareaRef.current
-      if (textarea) {
-        textarea.focus()
-        textarea.setSelectionRange(applied.cursor, applied.cursor)
-      }
-    })
-  }
-
-  const syncCursor = (event: SyntheticEvent<HTMLTextAreaElement>) => {
-    editor.setFreeformCursor(event.currentTarget.selectionStart ?? 0)
-  }
-
-  const handleTextareaKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (!isAutocompleteOpen) {
-      return
-    }
-
-    if (event.key === "ArrowDown") {
-      event.preventDefault()
-      setSelection({
-        tokenKey: currentTokenKey,
-        index: (clampedActiveIndex + 1) % editor.completions.length,
-      })
-      return
-    }
-
-    if (event.key === "ArrowUp") {
-      event.preventDefault()
-      setSelection({
-        tokenKey: currentTokenKey,
-        index: (clampedActiveIndex - 1 + editor.completions.length) % editor.completions.length,
-      })
-      return
-    }
-
-    if (event.key === "Enter" || event.key === "Tab") {
-      const selected = editor.completions[clampedActiveIndex]
-      if (selected) {
-        event.preventDefault()
-        acceptCompletion(selected)
-      }
-      return
-    }
-
-    if (event.key === "Escape") {
-      event.preventDefault()
-      setDismissedToken(currentTokenKey)
-    }
-  }
-
   return (
     <div className={cn("flex w-full min-w-0 flex-col gap-4", className)}>
-      <div className="flex flex-col gap-3">
-        <Label>Style rules</Label>
+      <div role="group" aria-labelledby={rulesHeadingId} className="flex flex-col gap-3">
+        <span id={rulesHeadingId} className="text-sm leading-none font-medium">
+          Style rules
+        </span>
 
         {editor.entries.map((entry) => (
           <RuleCard
@@ -598,7 +668,6 @@ export function TailwindClassEditor({
             ruleId={entry.rule}
             value={entry.value}
             variants={entry.variants}
-            availableRules={editor.getAvailableRules(entry.variants)}
             disabled={disabled}
             onRuleChange={(nextRule) => editor.updateEntry(entry.id, { rule: nextRule })}
             onValueChange={(nextValue) => editor.updateEntry(entry.id, { value: nextValue })}
@@ -609,101 +678,93 @@ export function TailwindClassEditor({
           />
         ))}
 
-        <NewRuleRow
-          disabled={disabled}
-          getAvailableRules={editor.getAvailableRules}
-          onAdd={editor.addEntry}
-        />
+        <NewRuleRow disabled={disabled} entries={editor.entries} onAdd={editor.addEntry} />
       </div>
 
       <Separator />
 
-      <div className="relative flex flex-col gap-2">
-        <Label htmlFor={freeformId}>Custom Classes</Label>
-        <Textarea
-          ref={textareaRef}
-          id={freeformId}
-          disabled={disabled}
-          role="combobox"
-          aria-autocomplete="list"
-          aria-expanded={isAutocompleteOpen}
-          aria-controls={isAutocompleteOpen ? listboxId : undefined}
-          aria-activedescendant={
-            isAutocompleteOpen ? `${listboxId}-option-${clampedActiveIndex}` : undefined
-          }
-          placeholder={placeholder}
-          value={editor.freeform}
-          className="font-mono"
-          onFocus={() => {
-            setDismissedToken(null)
-            editor.handleFreeformFocus()
-          }}
-          onBlur={() => {
-            setDismissedToken(null)
-            editor.handleFreeformBlur()
-          }}
-          onChange={(event) => {
-            setDismissedToken(null)
-            editor.setFreeform(event.target.value, event.target.selectionStart ?? 0)
-          }}
-          onSelect={syncCursor}
-          onClick={syncCursor}
-          onKeyUp={syncCursor}
-          onKeyDown={handleTextareaKeyDown}
-        />
+      <div className="flex flex-col gap-2">
+        <Label htmlFor={freeformId}>Custom classes</Label>
+        <Popover open={isOpen}>
+          <Textarea
+            ref={textareaRef}
+            id={freeformId}
+            disabled={disabled}
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded={isOpen}
+            aria-controls={isOpen ? listboxId : undefined}
+            aria-activedescendant={isOpen ? `${listboxId}-option-${activeIndex}` : undefined}
+            placeholder={placeholder}
+            value={editor.freeform}
+            className="font-mono"
+            onFocus={handleFocus}
+            onBlur={handleBlur}
+            onChange={(event) => handleChange(event.target.value, event.target.selectionStart ?? 0)}
+            onSelect={syncCursor}
+            onClick={syncCursor}
+            onKeyUp={syncCursor}
+            onKeyDown={handleKeyDown}
+          />
 
-        {isAutocompleteOpen ? (
-          <div
-            ref={listboxRef}
-            id={listboxId}
-            role="listbox"
-            aria-label="Tailwind class suggestions"
-            className="absolute top-full right-0 left-0 z-50 mt-1 max-h-56 overflow-y-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
+          <PopoverContent
+            anchor={textareaRef}
+            align="start"
+            initialFocus={false}
+            finalFocus={false}
+            className="max-h-56 w-(--anchor-width) overflow-y-auto p-1"
           >
-            {editor.completions.map((item, index) => {
-              const isSelected = index === clampedActiveIndex
-              return (
-                <div
-                  key={item.label}
-                  id={`${listboxId}-option-${index}`}
-                  role="option"
-                  data-option-index={index}
-                  aria-selected={isSelected}
-                  className={cn(
-                    "flex cursor-default flex-col gap-0.5 rounded-sm px-2 py-1.5 text-sm select-none",
-                    isSelected && "bg-accent text-accent-foreground",
-                  )}
-                  onMouseEnter={() => setSelection({ tokenKey: currentTokenKey, index })}
-                  onMouseDown={(event) => {
-                    event.preventDefault()
-                    acceptCompletion(item)
-                  }}
-                >
-                  <div className="flex items-center gap-2">
-                    {item.color ? (
-                      <span
-                        aria-hidden="true"
-                        className="size-3.5 shrink-0 rounded-xs border"
-                        style={{ backgroundColor: item.color }}
-                      />
-                    ) : null}
-                    <span className="truncate font-mono">{item.label}</span>
-                    {item.kind === "variant" ? (
-                      <span className="ml-auto shrink-0 text-xs text-muted-foreground">
-                        variant
+            <div
+              ref={listboxRef}
+              id={listboxId}
+              role="listbox"
+              aria-label="Tailwind class suggestions"
+            >
+              {editor.completions.map((item, index) => {
+                const isSelected = index === activeIndex
+                return (
+                  <div
+                    key={item.label}
+                    id={`${listboxId}-option-${index}`}
+                    role="option"
+                    data-option-index={index}
+                    aria-selected={isSelected}
+                    className={cn(
+                      "flex cursor-default flex-col gap-0.5 rounded-sm px-2 py-1.5 text-sm select-none",
+                      isSelected && "bg-accent text-accent-foreground",
+                    )}
+                    onMouseEnter={() => highlightIndex(index)}
+                    onMouseDown={(event) => {
+                      event.preventDefault()
+                      acceptCompletion(item)
+                    }}
+                  >
+                    <div className="flex items-center gap-2">
+                      {item.color ? (
+                        <span
+                          aria-hidden="true"
+                          className="size-3.5 shrink-0 rounded-xs border"
+                          style={{ backgroundColor: item.color }}
+                        />
+                      ) : null}
+                      <span className="truncate font-mono">{item.label}</span>
+                      {item.kind === "variant" ? (
+                        <span className="ml-auto shrink-0 text-xs text-muted-foreground">
+                          variant
+                        </span>
+                      ) : null}
+                    </div>
+                    {item.css ? (
+                      <span className="truncate font-mono text-xs text-muted-foreground">
+                        {item.css}
                       </span>
                     ) : null}
                   </div>
-                  {item.css ? (
-                    <span className="truncate font-mono text-xs text-muted-foreground">
-                      {item.css}
-                    </span>
-                  ) : null}
-                </div>
-              )
-            })}
-          </div>
-        ) : null}
+                )
+              })}
+            </div>
+          </PopoverContent>
+        </Popover>
       </div>
     </div>
   )

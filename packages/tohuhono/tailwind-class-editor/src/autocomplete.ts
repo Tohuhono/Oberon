@@ -1,4 +1,5 @@
 import { getDesignSystem, type TailwindDesignSystem } from "./design-system"
+import { splitVariantSegments } from "./rules"
 
 export type CompletionKind = "utility" | "variant"
 
@@ -19,14 +20,12 @@ export type ActiveToken = {
   query: string
 }
 
-type DesignSystemIndex = {
-  classes: string[]
-  variants: { name: string; selectors: string }[]
-}
+const indexCache = new WeakMap<
+  TailwindDesignSystem,
+  { classes: string[]; variants: { name: string; selectors: string }[] }
+>()
 
-const indexCache = new WeakMap<TailwindDesignSystem, DesignSystemIndex>()
-
-function getIndex(designSystem: TailwindDesignSystem): DesignSystemIndex {
+function getIndex(designSystem: TailwindDesignSystem) {
   const cached = indexCache.get(designSystem)
   if (cached) {
     return cached
@@ -66,27 +65,10 @@ export function getTokenAtCursor(text: string, cursor: number): ActiveToken {
 
   const token = text.slice(start, end)
   const beforeCursorInToken = text.slice(start, clamped)
-
-  let depth = 0
-  let lastColon = -1
-  const usedVariants: string[] = []
-  let segmentStart = 0
-
-  for (let i = 0; i < beforeCursorInToken.length; i++) {
-    const ch = beforeCursorInToken[i]
-    if (ch === "[") {
-      depth++
-    } else if (ch === "]" && depth > 0) {
-      depth--
-    } else if (ch === ":" && depth === 0) {
-      usedVariants.push(beforeCursorInToken.slice(segmentStart, i))
-      segmentStart = i + 1
-      lastColon = i
-    }
-  }
-
-  const variantPrefix = lastColon >= 0 ? beforeCursorInToken.slice(0, lastColon + 1) : ""
-  const query = lastColon >= 0 ? beforeCursorInToken.slice(lastColon + 1) : beforeCursorInToken
+  const segments = splitVariantSegments(beforeCursorInToken)
+  const query = segments.pop() ?? ""
+  const usedVariants = segments
+  const variantPrefix = usedVariants.length > 0 ? `${usedVariants.join(":")}:` : ""
 
   return {
     token,
@@ -191,14 +173,12 @@ export function getCompletions(
   const index = getIndex(designSystem)
   const usedVariantSet = new Set(active.usedVariants)
 
-  type RankedCandidate = {
+  const ranked: {
     name: string
     kind: CompletionKind
     score: number
     selectors?: string
-  }
-
-  const ranked: RankedCandidate[] = []
+  }[] = []
 
   for (const variant of index.variants) {
     if (usedVariantSet.has(variant.name)) {

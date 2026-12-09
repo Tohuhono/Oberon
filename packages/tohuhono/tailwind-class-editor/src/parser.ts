@@ -7,7 +7,6 @@ import {
   normalizeVariants,
   parseTokenVariants,
   RULE_DEFINITIONS,
-  type RuleDefinition,
   type RuleId,
   type RuleVariants,
 } from "./rules"
@@ -214,12 +213,4 @@ export function promoteFreeform(state: EditorState): EditorState {
   }
 
   return next
-}
-
-export function getAvailableRules(
-  entries: readonly StructuredEntry[],
-  variants?: RuleVariants,
-): RuleDefinition[] {
-  const activeIds = new Set(entries.map((entry) => entry.id))
-  return RULE_DEFINITIONS.filter((rule) => !activeIds.has(getEntryKey(rule.id, variants)))
 }

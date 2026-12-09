@@ -11,7 +11,6 @@ import {
 } from "./autocomplete"
 import { getDesignSystem, loadDesignSystem, type TailwindDesignSystem } from "./design-system"
 import {
-  getAvailableRules,
   parseClassName,
   promoteFreeform,
   removeEntry,
@@ -22,13 +21,7 @@ import {
   type EditorState,
   type StructuredEntry,
 } from "./parser"
-import {
-  getEntryKey,
-  normalizeVariants,
-  type RuleDefinition,
-  type RuleId,
-  type RuleVariants,
-} from "./rules"
+import { getEntryKey, normalizeVariants, type RuleId, type RuleVariants } from "./rules"
 
 export type UseClassNameEditorOptions = {
   value: string
@@ -53,7 +46,16 @@ export type UseClassNameEditorResult = {
   handleFreeformFocus: () => void
   handleFreeformBlur: () => void
   selectCompletion: (item: CompletionItem) => { value: string; cursor: number }
-  getAvailableRules: (variants?: RuleVariants) => RuleDefinition[]
+}
+
+function reconcileEntryOrder(prev: readonly string[], currentIds: readonly string[]): string[] {
+  const next = prev.filter((id) => currentIds.includes(id))
+  for (const id of currentIds) {
+    if (!next.includes(id)) {
+      next.push(id)
+    }
+  }
+  return next
 }
 
 function orderEntries(
@@ -131,13 +133,10 @@ export function useClassNameEditor({
     (input: { rule: RuleId; variants?: RuleVariants; value?: string }) => {
       const nextId = getEntryKey(input.rule, normalizeVariants(input.variants))
       setEntryOrder((prev) => {
-        const currentIds = state.entries.map((entry) => entry.id)
-        const base = prev.filter((id) => currentIds.includes(id))
-        for (const id of currentIds) {
-          if (!base.includes(id)) {
-            base.push(id)
-          }
-        }
+        const base = reconcileEntryOrder(
+          prev,
+          state.entries.map((entry) => entry.id),
+        )
         return base.includes(nextId) ? base : [...base, nextId]
       })
       emit(upsertEntry(state, input), isFreeformFocused)
@@ -154,13 +153,10 @@ export function useClassNameEditor({
         const nextId = getEntryKey(nextRule, nextVariants)
         if (nextId !== id) {
           setEntryOrder((prev) => {
-            const currentIds = state.entries.map((entry) => entry.id)
-            const base = prev.filter((item) => currentIds.includes(item))
-            for (const item of currentIds) {
-              if (!base.includes(item)) {
-                base.push(item)
-              }
-            }
+            const base = reconcileEntryOrder(
+              prev,
+              state.entries.map((entry) => entry.id),
+            )
             if (base.includes(nextId)) {
               return base.filter((item) => item !== id)
             }
@@ -197,16 +193,12 @@ export function useClassNameEditor({
 
   const handleFreeformBlur = useCallback(() => {
     const promoted = promoteFreeform(state)
-    setEntryOrder((prev) => {
-      const promotedIds = promoted.entries.map((entry) => entry.id)
-      const kept = prev.filter((id) => promotedIds.includes(id))
-      for (const id of promotedIds) {
-        if (!kept.includes(id)) {
-          kept.push(id)
-        }
-      }
-      return kept
-    })
+    setEntryOrder((prev) =>
+      reconcileEntryOrder(
+        prev,
+        promoted.entries.map((entry) => entry.id),
+      ),
+    )
     emit(promoted, false)
   }, [emit, state])
 
@@ -237,11 +229,6 @@ export function useClassNameEditor({
     [state, cursor, emit],
   )
 
-  const getAvailableRulesAction = useCallback(
-    (variants?: RuleVariants) => getAvailableRules(state.entries, variants),
-    [state.entries],
-  )
-
   return {
     entries: state.entries,
     freeform: state.freeform,
@@ -256,6 +243,5 @@ export function useClassNameEditor({
     handleFreeformFocus,
     handleFreeformBlur,
     selectCompletion,
-    getAvailableRules: getAvailableRulesAction,
   }
 }

@@ -389,7 +389,7 @@ export function formatVariantPrefix(variants?: RuleVariants): string {
   return parts.length > 0 ? `${parts.join(":")}:` : ""
 }
 
-function splitVariantSegments(token: string): string[] {
+export function splitVariantSegments(token: string): string[] {
   const segments: string[] = []
   let depth = 0
   let start = 0
