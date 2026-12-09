@@ -1,8 +1,5 @@
 {
   "extends": "@dev/typescript",
-  "compilerOptions": {
-    "jsx": "react-jsx"
-  },
   "include": ["src"],
   "exclude": ["**/*.test.ts", "**/*.test.tsx", "**/*.spec.ts", "**/*.spec.tsx"]
 }

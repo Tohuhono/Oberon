@@ -1,45 +1,21 @@
+export type { ActiveToken, CompletionItem, CompletionKind } from "./autocomplete"
 export {
-  applyCompletion,
-  getCompletions,
-  getTokenAtCursor,
-  type ActiveToken,
-  type CompletionItem,
-  type CompletionKind,
-} from "./autocomplete"
-export { getDesignSystem, loadDesignSystem, type TailwindDesignSystem } from "./design-system"
-export {
-  formatEntry,
-  parseClassName,
-  promoteFreeform,
-  removeEntry,
-  serializeClassName,
-  setFreeform,
-  sortClasses,
-  updateEntry,
-  upsertEntry,
-  type EditorState,
-  type StructuredEntry,
-} from "./parser"
-export {
-  BREAKPOINTS,
-  formatVariantPrefix,
-  getEntryKey,
-  getRuleDefinition,
-  isBreakpoint,
-  isRuleId,
-  normalizeRuleValue,
-  normalizeVariants,
-  parseTokenVariants,
-  RULE_DEFINITIONS,
-  RULE_MAP,
-  type Breakpoint,
-  type RuleDefinition,
-  type RuleGroup,
-  type RuleId,
-  type RuleVariants,
-} from "./rules"
-export {
-  useClassNameEditor,
-  type UseClassNameEditorOptions,
-  type UseClassNameEditorResult,
-} from "./use-class-name-editor"
+  createClassNameEditor,
+  formatClassName,
+  type AddRuleOptions,
+  type AppliedCompletion,
+  type AutocompleteView,
+  type ClassNameEditor,
+  type ClassNameEditorOptions,
+  type EditorCatalog,
+  type EditorSnapshot,
+  type EntryView,
+  type Modifier,
+  type ModifierOption,
+  type ModifierType,
+  type ModifierView,
+  type PresetOption,
+  type RuleCatalogGroup,
+  type RulePatch,
+} from "./editor"
+export { isBreakpoint, isRuleId, type Breakpoint, type RuleGroup, type RuleId } from "./rules"

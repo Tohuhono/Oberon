@@ -21,7 +21,7 @@ async function openTextClassEditor(cms: Page, pageKey: string, label: string) {
   return { inspectorPanel, previewElement }
 }
 
-test.describe("Tailwind class editor", { tag: ["@cms", "@playground"] }, () => {
+test.describe("Tailwind class editor", { tag: "@playground" }, () => {
   test("adds, edits, overrides, and removes structured rules", async ({
     cms,
     cmsSeededPageKey,

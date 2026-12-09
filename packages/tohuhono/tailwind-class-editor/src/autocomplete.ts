@@ -1,4 +1,4 @@
-import { getDesignSystem, type TailwindDesignSystem } from "./design-system"
+import type { TailwindDesignSystem } from "./design-system"
 import { splitVariantSegments } from "./rules"
 
 export type CompletionKind = "utility" | "variant"
@@ -153,17 +153,9 @@ function extractColorPreview(
 export function getCompletions(
   text: string,
   cursor: number,
-  options?: {
-    limit?: number
-    designSystem?: TailwindDesignSystem | null
-  },
+  designSystem: TailwindDesignSystem,
+  limit = 25,
 ): CompletionItem[] {
-  const designSystem = options?.designSystem ?? getDesignSystem()
-  if (!designSystem) {
-    return []
-  }
-
-  const limit = options?.limit ?? 25
   const active = getTokenAtCursor(text, cursor)
   if (!active.query && !active.variantPrefix) {
     return []

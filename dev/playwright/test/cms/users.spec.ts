@@ -56,30 +56,23 @@ const test = base.extend<{
 })
 
 test.describe("CMS Users Actions", { tag: "@cms" }, () => {
-  test("includes the configured bootstrap admin with admin role", async ({ cms, authEmail }) => {
+  test("admin user lifecycle persists across navigation", async ({
+    cms,
+    authEmail,
+    cmsSeededUserEmail,
+  }) => {
     if (!authEmail) {
       throw new Error("authEmail fixture option must be provided")
     }
 
-    await cms.goto("/cms/users")
     await expect(cms.getByText(authEmail, { exact: true })).toBeVisible()
     await expect(cms.getByRole("combobox", { name: `Role ${authEmail}` })).toContainText("admin")
-  })
 
-  test("persists a newly added user across navigation", async ({ cms, cmsSeededUserEmail }) => {
     await cms.goto("/cms/pages")
     await cms.goto("/cms/users")
 
+    const roleTrigger = cms.getByRole("combobox", { name: `Role ${cmsSeededUserEmail}` })
     await expect(cms.getByText(cmsSeededUserEmail, { exact: true })).toBeVisible()
-    await expect(cms.getByRole("combobox", { name: `Role ${cmsSeededUserEmail}` })).toContainText(
-      "user",
-    )
-  })
-
-  test("persists a changed user role across navigation", async ({ cms, cmsSeededUserEmail }) => {
-    const roleTrigger = cms.getByRole("combobox", {
-      name: `Role ${cmsSeededUserEmail}`,
-    })
     await expect(roleTrigger).toContainText("user")
     await expect(roleTrigger).toBeEnabled()
 
@@ -89,26 +82,17 @@ test.describe("CMS Users Actions", { tag: "@cms" }, () => {
 
     await cms.goto("/cms/pages")
     await cms.goto("/cms/users")
-
     await expect(cms.getByRole("combobox", { name: `Role ${cmsSeededUserEmail}` })).toContainText(
       "admin",
     )
-  })
 
-  test("keeps a deleted user absent across navigation", async ({ cms, cmsSeededUserEmail }) => {
-    await expect(cms.getByText(cmsSeededUserEmail, { exact: true })).toBeVisible()
-
-    const deleteButton = cms.getByRole("button", {
-      name: `Delete ${cmsSeededUserEmail}`,
-    })
+    const deleteButton = cms.getByRole("button", { name: `Delete ${cmsSeededUserEmail}` })
     await expect(deleteButton).toBeEnabled()
     await deleteButton.click()
-
     await expect(cms.getByText(cmsSeededUserEmail, { exact: true })).toHaveCount(0)
 
     await cms.goto("/cms/pages")
     await cms.goto("/cms/users")
-
     await expect(cms.getByText(cmsSeededUserEmail, { exact: true })).toHaveCount(0)
   })
 

@@ -6,28 +6,14 @@ export type TailwindDesignSystem = Awaited<ReturnType<typeof __unstable__loadDes
 
 const DEFAULT_CSS = `${themeCss}\n@tailwind utilities;\n`
 
-let cachedDesignSystem: TailwindDesignSystem | null = null
 let pendingDesignSystem: Promise<TailwindDesignSystem> | null = null
 
-export function getDesignSystem(): TailwindDesignSystem | null {
-  return cachedDesignSystem
-}
-
 export async function loadDesignSystem(): Promise<TailwindDesignSystem> {
-  if (cachedDesignSystem) {
-    return cachedDesignSystem
-  }
-
   if (!pendingDesignSystem) {
-    pendingDesignSystem = __unstable__loadDesignSystem(DEFAULT_CSS)
-      .then((designSystem) => {
-        cachedDesignSystem = designSystem
-        return designSystem
-      })
-      .catch((error: unknown) => {
-        pendingDesignSystem = null
-        throw error
-      })
+    pendingDesignSystem = __unstable__loadDesignSystem(DEFAULT_CSS).catch((error: unknown) => {
+      pendingDesignSystem = null
+      throw error
+    })
   }
 
   return pendingDesignSystem

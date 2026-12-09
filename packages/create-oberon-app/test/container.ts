@@ -14,6 +14,8 @@ export const COA_APP_DIR = `${COA_ROOT}/app`
 const CONTAINER_LOG_PATH = "/logs"
 const CONTAINER_PNPM_STORE_VOLUME = "oberon-coa-pnpm-store"
 const CONTAINER_PNPM_STORE_PATH = "/pnpm/store"
+const CONTAINER_VERDACCIO_STORAGE_VOLUME = "oberon-coa-verdaccio-storage"
+const CONTAINER_VERDACCIO_STORAGE_PATH = "/opt/verdaccio/storage"
 
 export type ContainerName =
   | typeof VERDACCIO_CONTAINER_NAME
@@ -59,45 +61,45 @@ async function clearLocalLogs(localLogPath: string) {
 export async function buildContainerImages() {
   const containerBuildContext = path.resolve(import.meta.dirname)
 
-  await execAsync(
-    "podman",
-    [
-      ...PODMAN_BASE_ARGS,
-      "build",
-      "--tag",
-      VERDACCIO_CONTAINER_IMAGE,
-      "--file",
-      path.join(containerBuildContext, "verdaccio.Containerfile"),
-      containerBuildContext,
-    ],
-    { cwd: MONOREPO_ROOT },
-  )
-
-  await execAsync(
-    "podman",
-    [
-      ...PODMAN_BASE_ARGS,
-      "build",
-      "--tag",
-      APP_CONTAINER_IMAGE,
-      "--file",
-      path.join(containerBuildContext, "app.Containerfile"),
-      containerBuildContext,
-    ],
-    { cwd: MONOREPO_ROOT },
-  )
+  await Promise.all([
+    execAsync(
+      "podman",
+      [
+        ...PODMAN_BASE_ARGS,
+        "build",
+        "--tag",
+        VERDACCIO_CONTAINER_IMAGE,
+        "--file",
+        path.join(containerBuildContext, "verdaccio.Containerfile"),
+        containerBuildContext,
+      ],
+      { cwd: MONOREPO_ROOT },
+    ),
+    execAsync(
+      "podman",
+      [
+        ...PODMAN_BASE_ARGS,
+        "build",
+        "--tag",
+        APP_CONTAINER_IMAGE,
+        "--file",
+        path.join(containerBuildContext, "app.Containerfile"),
+        containerBuildContext,
+      ],
+      { cwd: MONOREPO_ROOT },
+    ),
+  ])
 }
 
 export async function stopPod() {
-  await execAsync("podman", [...PODMAN_BASE_ARGS, "pod", "stop", POD_NAME], {
-    cwd: MONOREPO_ROOT,
-    stdio: "ignore",
-  }).catch(() => {})
-
-  await execAsync("podman", [...PODMAN_BASE_ARGS, "pod", "rm", POD_NAME], {
-    cwd: MONOREPO_ROOT,
-    stdio: "ignore",
-  }).catch(() => {})
+  await execAsync(
+    "podman",
+    [...PODMAN_BASE_ARGS, "pod", "rm", "--force", "--time", "1", POD_NAME],
+    {
+      cwd: MONOREPO_ROOT,
+      stdio: "ignore",
+    },
+  ).catch(() => {})
 }
 
 export async function startPod() {
@@ -124,69 +126,68 @@ export async function startPod() {
     { cwd: MONOREPO_ROOT },
   )
 
-  await execAsync(
-    "podman",
-    [
-      ...PODMAN_BASE_ARGS,
-      "run",
-      "--detach",
-      "--pod",
-      POD_NAME,
-      "--volume",
-      // Isolated logs
-      `${LOCAL_LOG_PATH}:${CONTAINER_LOG_PATH}`,
-      "--name",
-      VERDACCIO_CONTAINER_NAME,
-      VERDACCIO_CONTAINER_IMAGE,
-    ],
-    { cwd: MONOREPO_ROOT },
-  )
-
-  await execAsync(
-    "podman",
-    [
-      ...PODMAN_BASE_ARGS,
-      "run",
-      "--detach",
-      "--pod",
-      POD_NAME,
-      "--name",
-      NEXTJS_CONTAINER_NAME,
-      "--env",
-      `BASE_URL=${NEXTJS_BASE_URL}`,
-      "--volume",
-      // Safe to share cache volume
-      `${CONTAINER_PNPM_STORE_VOLUME}:${CONTAINER_PNPM_STORE_PATH}`,
-      "--volume",
-      // Isolated logs
-      `${LOCAL_LOG_PATH}:${CONTAINER_LOG_PATH}`,
-      APP_CONTAINER_IMAGE,
-    ],
-    { cwd: MONOREPO_ROOT },
-  )
-
-  await execAsync(
-    "podman",
-    [
-      ...PODMAN_BASE_ARGS,
-      "run",
-      "--detach",
-      "--pod",
-      POD_NAME,
-      "--name",
-      TANSTACK_CONTAINER_NAME,
-      "--env",
-      `BASE_URL=${TANSTACK_BASE_URL}`,
-      "--volume",
-      // Safe to share cache volume
-      `${CONTAINER_PNPM_STORE_VOLUME}:${CONTAINER_PNPM_STORE_PATH}`,
-      "--volume",
-      // Isolated logs
-      `${LOCAL_LOG_PATH}:${CONTAINER_LOG_PATH}`,
-      APP_CONTAINER_IMAGE,
-    ],
-    { cwd: MONOREPO_ROOT },
-  )
+  await Promise.all([
+    execAsync(
+      "podman",
+      [
+        ...PODMAN_BASE_ARGS,
+        "run",
+        "--detach",
+        "--pod",
+        POD_NAME,
+        "--volume",
+        `${CONTAINER_VERDACCIO_STORAGE_VOLUME}:${CONTAINER_VERDACCIO_STORAGE_PATH}`,
+        "--volume",
+        `${LOCAL_LOG_PATH}:${CONTAINER_LOG_PATH}`,
+        "--name",
+        VERDACCIO_CONTAINER_NAME,
+        VERDACCIO_CONTAINER_IMAGE,
+      ],
+      { cwd: MONOREPO_ROOT },
+    ),
+    execAsync(
+      "podman",
+      [
+        ...PODMAN_BASE_ARGS,
+        "run",
+        "--detach",
+        "--init",
+        "--pod",
+        POD_NAME,
+        "--name",
+        NEXTJS_CONTAINER_NAME,
+        "--env",
+        `BASE_URL=${NEXTJS_BASE_URL}`,
+        "--volume",
+        `${CONTAINER_PNPM_STORE_VOLUME}:${CONTAINER_PNPM_STORE_PATH}`,
+        "--volume",
+        `${LOCAL_LOG_PATH}:${CONTAINER_LOG_PATH}`,
+        APP_CONTAINER_IMAGE,
+      ],
+      { cwd: MONOREPO_ROOT },
+    ),
+    execAsync(
+      "podman",
+      [
+        ...PODMAN_BASE_ARGS,
+        "run",
+        "--detach",
+        "--init",
+        "--pod",
+        POD_NAME,
+        "--name",
+        TANSTACK_CONTAINER_NAME,
+        "--env",
+        `BASE_URL=${TANSTACK_BASE_URL}`,
+        "--volume",
+        `${CONTAINER_PNPM_STORE_VOLUME}:${CONTAINER_PNPM_STORE_PATH}`,
+        "--volume",
+        `${LOCAL_LOG_PATH}:${CONTAINER_LOG_PATH}`,
+        APP_CONTAINER_IMAGE,
+      ],
+      { cwd: MONOREPO_ROOT },
+    ),
+  ])
 }
 
 export async function execInContainer(

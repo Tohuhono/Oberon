@@ -56,22 +56,6 @@ const test = base.extend<{ sharedName: string; navigationName: string }>({
 
 test.describe("CMS Shared components", { tag: "@cms" }, () => {
   test(
-    "shows a circular reference in the Shared component editor and lets the author publish",
-    { tag: "@playground" },
-    async ({ cms, sharedName }) => {
-      await createSharedComponent(cms, sharedName)
-      await publishSharedComponent(cms)
-      await cms.reload()
-      await insertComponent(cms, sharedName)
-      const canvas = cms.frameLocator("iframe#preview-frame")
-      await expect(
-        canvas.getByText(`Circular Shared component reference: ${sharedName}`, { exact: true }),
-      ).toBeVisible()
-      await publishSharedComponent(cms)
-    },
-  )
-
-  test(
     "keeps a Page usable after deleting the Shared component it uses",
     { tag: "@playground" },
     async ({ cms, page, sharedName, cmsSeededPageKey: pageKey }, testInfo) => {

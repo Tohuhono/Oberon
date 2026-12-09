@@ -1,4 +1,4 @@
-import { getDesignSystem, type TailwindDesignSystem } from "./design-system"
+import type { TailwindDesignSystem } from "./design-system"
 import {
   formatVariantPrefix,
   getEntryKey,
@@ -23,7 +23,7 @@ export type EditorState = {
   freeform: string
 }
 
-function splitTokens(className: string): string[] {
+export function splitTokens(className: string): string[] {
   return className.trim().split(/\s+/u).filter(Boolean)
 }
 
@@ -101,9 +101,9 @@ function compareOrder(a: bigint | null, b: bigint | null): number {
 
 export function sortClasses(
   classes: readonly string[],
-  designSystem: TailwindDesignSystem | null = getDesignSystem(),
+  designSystem: TailwindDesignSystem,
 ): string[] {
-  if (classes.length <= 1 || !designSystem) {
+  if (classes.length <= 1) {
     return [...classes]
   }
 
@@ -114,9 +114,13 @@ export function sortClasses(
     .map((item) => item.className)
 }
 
+export function serializeRaw(state: Pick<EditorState, "entries" | "freeform">): string {
+  return [...state.entries.map(formatEntry), ...splitTokens(state.freeform)].join(" ")
+}
+
 export function serializeClassName(
   state: Pick<EditorState, "entries" | "freeform">,
-  designSystem: TailwindDesignSystem | null = getDesignSystem(),
+  designSystem: TailwindDesignSystem,
 ): string {
   const tokens = [...state.entries.map(formatEntry), ...splitTokens(state.freeform)]
   return sortClasses(tokens, designSystem).join(" ")

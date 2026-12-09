@@ -1,228 +1,244 @@
-import { describe, expect, it } from "@dev/vitest"
+import { describe, expect, it, vi } from "@dev/vitest"
 
-import {
-  applyCompletion,
-  getCompletions,
-  getTokenAtCursor,
-  loadDesignSystem,
-  parseClassName,
-  promoteFreeform,
-  removeEntry,
-  serializeClassName,
-  setFreeform,
-  sortClasses,
-  updateEntry,
-  upsertEntry,
-} from "./index"
+import { createClassNameEditor, formatClassName, isBreakpoint, isRuleId } from "./index"
 
-describe("tailwind-class-editor", { tags: ["ai", "issue-434"] }, () => {
-  describe("parseClassName and serializeClassName", () => {
-    it("parses padding, width, height, and border rules into structured entries", () => {
-      const parsed = parseClassName(
-        "p-4 px-2 pt-[12px] w-1/2 h-screen border border-t-2 border-dashed rounded-lg rounded-tl-[10px]",
-      )
-
-      expect(parsed.freeform).toBe("")
-      expect(parsed.entries).toEqual([
-        { id: "p||", rule: "p", variants: {}, value: "4" },
-        { id: "px||", rule: "px", variants: {}, value: "2" },
-        { id: "pt||", rule: "pt", variants: {}, value: "[12px]" },
-        { id: "w||", rule: "w", variants: {}, value: "1/2" },
-        { id: "h||", rule: "h", variants: {}, value: "screen" },
-        { id: "border||", rule: "border", variants: {}, value: "DEFAULT" },
-        { id: "border-t||", rule: "border-t", variants: {}, value: "2" },
-        { id: "border-style||", rule: "border-style", variants: {}, value: "dashed" },
-        { id: "rounded||", rule: "rounded", variants: {}, value: "lg" },
-        { id: "rounded-tl||", rule: "rounded-tl", variants: {}, value: "[10px]" },
-      ])
+describe("@tohuhono/tailwind-class-editor", { tags: ["ai"] }, () => {
+  it("parses supported rules, preserves duplicate keys in freeform, and exposes view metadata", () => {
+    const editor = createClassNameEditor({
+      value: "p-4 sm:dark:p-[12px] border border-dashed rounded p-6 flex hover:p-8",
     })
+    const snapshot = editor.getSnapshot()
 
-    it("keeps independent multi-side sub-rules intact without collapsing", () => {
-      const parsed = parseClassName("p-4 pt-8 border border-b-4 rounded rounded-tr-none")
-
-      expect(parsed.entries.map((entry) => `${entry.rule}:${entry.value}`)).toEqual([
-        "p:4",
-        "pt:8",
-        "border:DEFAULT",
-        "border-b:4",
-        "rounded:DEFAULT",
-        "rounded-tr:none",
-      ])
-      expect(serializeClassName(parsed, null)).toBe(
-        "p-4 pt-8 border border-b-4 rounded rounded-tr-none",
-      )
+    expect(snapshot.entries.map((entry) => entry.accessibleName)).toEqual([
+      "sm:dark:Padding",
+      "Border Width",
+      "Border Style",
+      "Border Radius",
+    ])
+    expect(snapshot.entries[0]).toMatchObject({
+      rule: "p",
+      label: "Padding",
+      value: "[12px]",
+      valueLabel: "custom",
+      isCustomValue: true,
+      customValue: "12px",
+      allowCustomValue: true,
+      modifiers: [
+        { type: "breakpoint", label: "Breakpoint", value: "sm" },
+        { type: "dark", label: "Dark only" },
+      ],
+      availableModifiers: [],
     })
-
-    it("supports arbitrary values while keeping border colors in freeform", () => {
-      const parsed = parseClassName(
-        "p-[1.5rem] w-[320px] h-[calc(100vh-4rem)] border-[3px] border-red-500 border-[#ff0000] rounded-[12px]",
-      )
-
-      expect(parsed.entries.map((entry) => `${entry.rule}:${entry.value}`)).toEqual([
-        "p:[1.5rem]",
-        "w:[320px]",
-        "h:[calc(100vh-4rem)]",
-        "border:[3px]",
-        "rounded:[12px]",
-      ])
-      expect(parsed.freeform).toBe("border-red-500 border-[#ff0000]")
+    expect(snapshot.entries[1]).toMatchObject({
+      rule: "border",
+      value: "DEFAULT",
+      valueLabel: "default",
+      isCustomValue: false,
+      availableModifiers: [
+        { type: "breakpoint", label: "Breakpoint" },
+        { type: "dark", label: "Dark only" },
+      ],
     })
+    expect(snapshot.freeform).toBe("p-4 p-6 flex hover:p-8")
 
-    it("parses single and stacked breakpoint and dark variants and serializes canonically", () => {
-      const parsed = parseClassName("sm:p-4 dark:w-full md:dark:p-8 dark:lg:rounded-xl")
+    expect(editor.catalog.ruleGroups.map((group) => group.label)).toEqual([
+      "Padding",
+      "Width",
+      "Height",
+      "Border",
+    ])
+    expect(editor.catalog.breakpoints).toEqual(["sm", "md", "lg", "xl", "2xl"])
+    expect(isRuleId("p")).toBe(true)
+    expect(isRuleId("unknown")).toBe(false)
+    expect(isBreakpoint("md")).toBe(true)
+    expect(isBreakpoint("hover")).toBe(false)
 
-      expect(parsed.freeform).toBe("")
-      expect(parsed.entries).toEqual([
-        { id: "p|sm|", rule: "p", variants: { breakpoint: "sm" }, value: "4" },
-        { id: "w||dark", rule: "w", variants: { dark: true }, value: "full" },
-        { id: "p|md|dark", rule: "p", variants: { breakpoint: "md", dark: true }, value: "8" },
-        {
-          id: "rounded|lg|dark",
-          rule: "rounded",
-          variants: { breakpoint: "lg", dark: true },
-          value: "xl",
-        },
-      ])
-
-      expect(serializeClassName(parsed, null)).toBe(
-        "sm:p-4 dark:w-full md:dark:p-8 lg:dark:rounded-xl",
-      )
-    })
-
-    it("preserves unsupported utilities, unsupported variants, and conflicting duplicates verbatim in freeform", () => {
-      const parsed = parseClassName(
-        "custom-card flex hover:p-4 focus:border-2 max-md:p-2 @md:w-full [&>p]:p-4 !p-4 p-2 p-4 sm:dark:w-1/2 dark:sm:w-full h-10",
-      )
-
-      expect(parsed.entries).toEqual([{ id: "h||", rule: "h", variants: {}, value: "10" }])
-      expect(parsed.freeform).toBe(
-        "custom-card flex hover:p-4 focus:border-2 max-md:p-2 @md:w-full [&>p]:p-4 !p-4 p-2 p-4 sm:dark:w-1/2 dark:sm:w-full",
-      )
-    })
+    editor.dispose()
   })
 
-  describe("state transitions", () => {
-    it("updates existing (rule, variants) in place without duplicates", () => {
-      let state = parseClassName("p-4 w-full")
-      state = upsertEntry(state, { rule: "p", value: "8" })
-      state = upsertEntry(state, { rule: "p", variants: { breakpoint: "md" }, value: "12px" })
+  it("allocates the next unused modifier slot when adding a rule and preserves display order", async () => {
+    const onChange = vi.fn()
+    const editor = createClassNameEditor({ value: "p-4", onChange })
 
-      expect(state.entries).toEqual([
-        { id: "p||", rule: "p", variants: {}, value: "8" },
-        { id: "w||", rule: "w", variants: {}, value: "full" },
-        { id: "p|md|", rule: "p", variants: { breakpoint: "md" }, value: "[12px]" },
-      ])
-    })
+    editor.addRule("p")
+    editor.addRule("w")
 
-    it("merges cleanly when updating an entry's variants to match an existing entry", () => {
-      let state = parseClassName("p-2 sm:p-4")
-      state = updateEntry(state, "p|sm|", { variants: {}, value: "6" })
+    expect(editor.getSnapshot().entries.map((entry) => entry.accessibleName)).toEqual([
+      "Padding",
+      "sm:Padding",
+      "Width",
+    ])
 
-      expect(state.entries).toEqual([{ id: "p||", rule: "p", variants: {}, value: "6" }])
-    })
+    await editor.flush()
+    expect(onChange).toHaveBeenLastCalledWith("w-full p-4 sm:p-4")
 
-    it("updates an entry's rule in place while preserving compatible values or falling back to default", () => {
-      let state = parseClassName("p-4 w-full")
-      state = updateEntry(state, "p||", { rule: "px" })
-      expect(state.entries[0]).toEqual({ id: "px||", rule: "px", variants: {}, value: "4" })
+    // Display order remains Padding, sm:Padding, Width even after canonical sort echo
+    editor.sync({ value: "w-full p-4 sm:p-4", onChange })
+    expect(editor.getSnapshot().entries.map((entry) => entry.accessibleName)).toEqual([
+      "Padding",
+      "sm:Padding",
+      "Width",
+    ])
 
-      state = updateEntry(state, "px||", { rule: "border-style" })
-      expect(state.entries[0]).toEqual({
-        id: "border-style||",
-        rule: "border-style",
-        variants: {},
-        value: "solid",
-      })
-    })
-
-    it("removes an entry cleanly", () => {
-      const state = removeEntry(parseClassName("p-4 w-full flex"), "p||")
-
-      expect(state.entries).toEqual([{ id: "w||", rule: "w", variants: {}, value: "full" }])
-      expect(state.freeform).toBe("flex")
-    })
-
-    it("defers freeform promotion until blur and keeps conflicting duplicates in freeform", () => {
-      let state = parseClassName("p-2 flex")
-      state = setFreeform(state, "flex p-6 dark:w-auto border-2 border-4")
-
-      expect(state.entries).toEqual([{ id: "p||", rule: "p", variants: {}, value: "2" }])
-      expect(state.freeform).toBe("flex p-6 dark:w-auto border-2 border-4")
-
-      state = promoteFreeform(state)
-
-      expect(state.entries).toEqual([
-        { id: "p||", rule: "p", variants: {}, value: "6" },
-        { id: "w||dark", rule: "w", variants: { dark: true }, value: "auto" },
-      ])
-      expect(state.freeform).toBe("flex border-2 border-4")
-    })
+    editor.dispose()
   })
 
-  describe("Tailwind v4 design system sorting and autocomplete", () => {
-    it("sorts classes in canonical Tailwind v4 order with custom classes first", async () => {
-      const designSystem = await loadDesignSystem()
+  it("updates rules in place, wraps arbitrary values, resets empty values, and resolves collisions", async () => {
+    const onChange = vi.fn()
+    const editor = createClassNameEditor({ value: "p-4 sm:p-8 w-full", onChange })
+    const [basePadding, smPadding] = editor.getSnapshot().entries
+    expect(basePadding).toBeDefined()
+    expect(smPadding).toBeDefined()
 
-      const sorted = sortClasses(["p-4", "flex", "w-full", "custom-card", "sm:p-8"], designSystem)
-      expect(sorted).toEqual(["custom-card", "flex", "w-full", "p-4", "sm:p-8"])
-
-      const state = parseClassName("sm:p-8 p-4 flex custom-card w-full")
-      expect(serializeClassName(state, designSystem)).toBe("custom-card flex w-full p-4 sm:p-8")
+    editor.updateRule(basePadding!.id, { value: "12px" })
+    expect(editor.getSnapshot().entries[0]).toMatchObject({
+      value: "[12px]",
+      isCustomValue: true,
+      customValue: "12px",
     })
 
-    it("provides cursor-aware utility and variant completions with CSS and color previews", async () => {
-      const designSystem = await loadDesignSystem()
-
-      const colorCompletions = getCompletions("flex bg-red-500", 15, { designSystem })
-      const bgRed500 = colorCompletions.find((item) => item.label === "bg-red-500")
-      expect(bgRed500).toBeDefined()
-      expect(bgRed500?.kind).toBe("utility")
-      expect(bgRed500?.css).toContain("background-color")
-      expect(bgRed500?.color).toMatch(/^oklch\(/u)
-
-      const variantCompletions = getCompletions("hov", 3, { designSystem })
-      const hover = variantCompletions.find((item) => item.label === "hover:")
-      expect(hover).toBeDefined()
-      expect(hover?.kind).toBe("variant")
-      expect(hover?.css).toContain(":hover")
-
-      const stackedCompletions = getCompletions("sm:dark:p-4", 11, { designSystem })
-      const stackedP4 = stackedCompletions.find((item) => item.label === "sm:dark:p-4")
-      expect(stackedP4).toBeDefined()
-      expect(stackedP4?.css).toContain("padding")
-      expect(stackedCompletions.some((item) => item.label === "sm:dark:sm:")).toBe(false)
+    editor.updateRule(basePadding!.id, { value: "   " })
+    expect(editor.getSnapshot().entries[0]).toMatchObject({
+      value: "4",
+      isCustomValue: false,
     })
 
-    it("applies utility and variant completions at the active token range", () => {
-      const utilityToken = getTokenAtCursor("flex bg-re items-center", 10)
-      const afterUtility = applyCompletion("flex bg-re items-center", utilityToken, {
-        insertText: "bg-red-500",
-        kind: "utility",
-      })
-      expect(afterUtility).toEqual({
-        value: "flex bg-red-500 items-center",
-        cursor: 15,
-      })
+    // Colliding sm:Padding onto base Padding replaces base Padding and removes the duplicate slot
+    editor.updateRule(smPadding!.id, { modifiers: [] })
+    expect(
+      editor.getSnapshot().entries.map((entry) => [entry.accessibleName, entry.value]),
+    ).toEqual([
+      ["Padding", "8"],
+      ["Width", "full"],
+    ])
 
-      const endToken = getTokenAtCursor("flex bg-re", 10)
-      const afterEndUtility = applyCompletion("flex bg-re", endToken, {
-        insertText: "bg-red-500",
-        kind: "utility",
-      })
-      expect(afterEndUtility).toEqual({
-        value: "flex bg-red-500 ",
-        cursor: 16,
-      })
+    editor.removeRule(editor.getSnapshot().entries[0]!.id)
+    editor.removeRule("non-existent-id")
+    await editor.flush()
+    expect(onChange).toHaveBeenLastCalledWith("w-full")
 
-      const variantToken = getTokenAtCursor("hov", 3)
-      const afterVariant = applyCompletion("hov", variantToken, {
-        insertText: "hover:",
-        kind: "variant",
-      })
-      expect(afterVariant).toEqual({
-        value: "hover:",
-        cursor: 6,
-      })
+    editor.dispose()
+  })
+
+  it("buffers typed rules while freeform is focused and promotes them on blur", async () => {
+    const onChange = vi.fn()
+    const editor = createClassNameEditor({ value: "flex", onChange })
+
+    editor.focusFreeform()
+    editor.setFreeform("flex p-6 w-1/2", 14)
+
+    expect(editor.getSnapshot().isFreeformFocused).toBe(true)
+    expect(editor.getSnapshot().entries).toHaveLength(0)
+    expect(editor.getSnapshot().freeform).toBe("flex p-6 w-1/2")
+
+    await editor.flush()
+    expect(onChange).toHaveBeenLastCalledWith("flex w-1/2 p-6")
+
+    // Controlled echo of emitted value preserves the focused freeform draft
+    editor.sync({ value: "flex w-1/2 p-6", onChange })
+    expect(editor.getSnapshot().entries).toHaveLength(0)
+    expect(editor.getSnapshot().freeform).toBe("flex p-6 w-1/2")
+
+    editor.blurFreeform()
+    await editor.flush()
+    expect(editor.getSnapshot().isFreeformFocused).toBe(false)
+    expect(editor.getSnapshot().entries.map((entry) => entry.rule)).toEqual(["p", "w"])
+    expect(editor.getSnapshot().freeform).toBe("flex")
+    expect(onChange).toHaveBeenLastCalledWith("flex w-1/2 p-6")
+
+    editor.dispose()
+  })
+
+  it("resets draft and re-parses when sync receives an external value change", () => {
+    const editor = createClassNameEditor({ value: "p-4" })
+    editor.focusFreeform()
+    editor.setFreeform("flex", 4)
+
+    editor.sync({ value: "w-1/2 text-sm" })
+    const snapshot = editor.getSnapshot()
+
+    expect(snapshot.isFreeformFocused).toBe(false)
+    expect(snapshot.entries.map((entry) => entry.rule)).toEqual(["w"])
+    expect(snapshot.freeform).toBe("text-sm")
+
+    editor.dispose()
+  })
+
+  it("fetches completions asynchronously, supports navigation/dismissal, and applies utility and variant items", async () => {
+    const onChange = vi.fn()
+    const editor = createClassNameEditor({ value: "", onChange, completionLimit: 10 })
+
+    editor.focusFreeform()
+    editor.setFreeform("bg-r", 4)
+    editor.setFreeform("bg-red-5", 8)
+    await editor.flush()
+
+    const openState = editor.getSnapshot().autocomplete
+    expect(openState.isOpen).toBe(true)
+    expect(openState.items.length).toBeGreaterThan(1)
+    const red500 = openState.items.find((item) => item.label === "bg-red-500")
+    expect(red500).toMatchObject({
+      label: "bg-red-500",
+      kind: "utility",
     })
+    expect(red500?.css).toContain("background-color")
+    expect(red500?.color).toBeTruthy()
+
+    editor.navigateCompletions("next")
+    expect(editor.getSnapshot().autocomplete.activeIndex).toBe(1)
+    editor.navigateCompletions("prev")
+    expect(editor.getSnapshot().autocomplete.activeIndex).toBe(0)
+
+    editor.dismissCompletions()
+    expect(editor.getSnapshot().autocomplete.isOpen).toBe(false)
+
+    // Typing a new token re-opens completions
+    editor.setFreeform("hov", 3)
+    await editor.flush()
+    const variantItems = editor.getSnapshot().autocomplete.items
+    const hoverIndex = variantItems.findIndex((item) => item.label === "hover:")
+    expect(hoverIndex).toBeGreaterThanOrEqual(0)
+
+    // Accepting a variant keeps cursor right after ":" and chains into utility suggestions
+    const appliedVariant = editor.acceptCompletion(hoverIndex)
+    expect(appliedVariant).toEqual({ value: "hover:", cursor: 6 })
+    await editor.flush()
+    expect(editor.getSnapshot().autocomplete.isOpen).toBe(true)
+    expect(
+      editor.getSnapshot().autocomplete.items.every((item) => item.label.startsWith("hover:")),
+    ).toBe(true)
+
+    // Accepting a utility appends a trailing space and closes autocomplete
+    const appliedUtility = editor.acceptCompletion(0)
+    expect(appliedUtility?.value.endsWith(" ")).toBe(true)
+    expect(editor.getSnapshot().autocomplete.isOpen).toBe(false)
+
+    editor.dispose()
+  })
+
+  it("closes autocomplete when disabled and ignores mutations after dispose", async () => {
+    const listener = vi.fn()
+    const editor = createClassNameEditor({ value: "" })
+    editor.subscribe(listener)
+
+    editor.focusFreeform()
+    editor.setFreeform("flex", 4)
+    await editor.flush()
+    expect(editor.getSnapshot().autocomplete.isOpen).toBe(true)
+
+    editor.sync({ value: "", disabled: true })
+    expect(editor.getSnapshot().autocomplete.isOpen).toBe(false)
+
+    const callCountBeforeDispose = listener.mock.calls.length
+    editor.dispose()
+    editor.addRule("p")
+    await editor.flush()
+    expect(listener).toHaveBeenCalledTimes(callCountBeforeDispose)
+  })
+
+  it("formats class strings in canonical Tailwind v4 order via formatClassName", async () => {
+    expect(await formatClassName("  p-4   flex   w-full  ")).toBe("flex w-full p-4")
+    expect(await formatClassName("  ")).toBe("")
+    expect(await formatClassName("flex")).toBe("flex")
   })
 })
