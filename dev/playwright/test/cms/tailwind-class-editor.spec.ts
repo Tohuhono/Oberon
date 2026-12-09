@@ -1,45 +1,82 @@
 import { expect, test } from "@dev/playwright/helpers/fixtures"
+import type { Page } from "@playwright/test"
+
+import { insertTextComponent } from "../helpers/editor"
+
+async function openTextClassEditor(cms: Page, pageKey: string, label: string) {
+  await cms.goto(`/cms/edit${pageKey}`)
+  await expect(cms.locator("iframe#preview-frame")).toBeVisible()
+  await insertTextComponent(cms)
+
+  const inspectorPanel = cms.getByRole("tabpanel")
+  const textInput = inspectorPanel.getByRole("textbox", { name: "text", exact: true })
+  await textInput.fill(label)
+
+  const previewElement = cms
+    .frameLocator("iframe#preview-frame")
+    .getByText(label, { exact: true })
+    .locator("..")
+  await expect(previewElement).toBeVisible()
+
+  return { inspectorPanel, previewElement }
+}
 
 test.describe("Tailwind class editor", { tag: ["@cms", "@playground"] }, () => {
-  test("adds, edits, overrides, and removes structured rules", async ({ page }) => {
-    await page.goto("/tailwind-class-editor")
+  test("adds, edits, overrides, and removes structured rules", async ({
+    cms,
+    cmsSeededPageKey,
+  }) => {
+    const { inspectorPanel, previewElement } = await openTextClassEditor(
+      cms,
+      cmsSeededPageKey,
+      "Structured rules preview",
+    )
 
-    await page.getByRole("button", { name: "Empty", exact: true }).click()
-    const output = page.locator("pre")
-    await expect(output).toHaveText("(empty)")
+    await inspectorPanel.getByRole("combobox", { name: "Custom classes", exact: true }).fill("")
+    await expect(previewElement).toHaveAttribute("class", "p-2")
 
-    await page.getByRole("combobox", { name: "Rule for new rule", exact: true }).click()
-    await page.getByRole("option", { name: "Padding", exact: true }).click()
-    await expect(output).toHaveText("p-4")
+    await inspectorPanel.getByRole("combobox", { name: "Value for Padding", exact: true }).click()
+    await cms.getByRole("option", { name: "8", exact: true }).click()
+    await expect(previewElement).toHaveAttribute("class", "p-8")
 
-    await page.getByRole("combobox", { name: "Value for Padding", exact: true }).click()
-    await page.getByRole("option", { name: "8", exact: true }).click()
-    await expect(output).toHaveText("p-8")
+    await inspectorPanel.getByRole("combobox", { name: "Rule for new rule", exact: true }).click()
+    await cms.getByRole("option", { name: "Padding", exact: true }).click()
+    await expect(previewElement).toHaveAttribute("class", "p-8 sm:p-4")
 
-    await page.getByRole("combobox", { name: "Rule for new rule", exact: true }).click()
-    await page.getByRole("option", { name: "Padding", exact: true }).click()
-    await expect(output).toHaveText("p-8 sm:p-4")
+    await inspectorPanel.getByRole("combobox", { name: "Rule for new rule", exact: true }).click()
+    await cms.getByRole("option", { name: "Width", exact: true }).click()
+    await expect(previewElement).toHaveAttribute("class", "w-full p-8 sm:p-4")
 
-    await page.getByRole("button", { name: "Remove Padding", exact: true }).click()
-    await expect(output).toHaveText("sm:p-4")
+    await inspectorPanel.getByRole("button", { name: "Remove Padding", exact: true }).click()
+    await expect(previewElement).toHaveAttribute("class", "w-full sm:p-4")
   })
 
-  test("supports keyboard and mouse autocomplete selection in Custom classes", async ({ page }) => {
-    await page.goto("/tailwind-class-editor")
-    await page.getByRole("button", { name: "Empty", exact: true }).click()
+  test("supports keyboard and mouse autocomplete selection in Custom classes", async ({
+    cms,
+    cmsSeededPageKey,
+  }) => {
+    const { inspectorPanel, previewElement } = await openTextClassEditor(
+      cms,
+      cmsSeededPageKey,
+      "Autocomplete preview",
+    )
 
-    const combobox = page.getByRole("combobox", { name: "Custom classes", exact: true })
-    const listbox = page.getByRole("listbox", { name: "Tailwind class suggestions", exact: true })
-    const output = page.locator("pre")
+    await inspectorPanel.getByRole("button", { name: "Remove Padding", exact: true }).click()
+    const combobox = inspectorPanel.getByRole("combobox", { name: "Custom classes", exact: true })
+    const listbox = cms.getByRole("listbox", {
+      name: "Tailwind class suggestions",
+      exact: true,
+    })
 
     await combobox.click()
+    await combobox.fill("")
     await combobox.pressSequentially("bg-red-500")
     await expect(listbox).toBeVisible()
     await expect(listbox.getByRole("option", { name: /bg-red-500/u }).first()).toBeVisible()
 
     await combobox.press("Enter")
     await expect(combobox).toHaveValue("bg-red-500 ")
-    await expect(output).toContainText("bg-red-500")
+    await expect(previewElement).toHaveAttribute("class", "bg-red-500")
 
     await combobox.pressSequentially("text-white")
     await expect(listbox).toBeVisible()
@@ -48,28 +85,34 @@ test.describe("Tailwind class editor", { tag: ["@cms", "@playground"] }, () => {
       .first()
       .click()
     await expect(combobox).toHaveValue("bg-red-500 text-white ")
-    await expect(output).toContainText("text-white")
+    await expect(previewElement).toHaveAttribute("class", "bg-red-500 text-white")
   })
 
-  test("promotes supported classes from Custom classes on blur only", async ({ page }) => {
-    await page.goto("/tailwind-class-editor")
-    await page.getByRole("button", { name: "Empty", exact: true }).click()
+  test("promotes supported classes from Custom classes on blur only", async ({
+    cms,
+    cmsSeededPageKey,
+  }) => {
+    const { inspectorPanel, previewElement } = await openTextClassEditor(
+      cms,
+      cmsSeededPageKey,
+      "Blur promotion preview",
+    )
 
-    const combobox = page.getByRole("combobox", { name: "Custom classes", exact: true })
-    const output = page.locator("pre")
+    await inspectorPanel.getByRole("button", { name: "Remove Padding", exact: true }).click()
+    const combobox = inspectorPanel.getByRole("combobox", { name: "Custom classes", exact: true })
 
     await combobox.click()
     await combobox.fill("flex p-6")
     await expect(
-      page.getByRole("combobox", { name: "Value for Padding", exact: true }),
+      inspectorPanel.getByRole("combobox", { name: "Value for Padding", exact: true }),
     ).toBeHidden()
-    await expect(output).toHaveText("flex p-6")
+    await expect(previewElement).toHaveAttribute("class", "flex p-6")
 
     await combobox.blur()
     await expect(
-      page.getByRole("combobox", { name: "Value for Padding", exact: true }),
+      inspectorPanel.getByRole("combobox", { name: "Value for Padding", exact: true }),
     ).toBeVisible()
     await expect(combobox).toHaveValue("flex")
-    await expect(output).toHaveText("flex p-6")
+    await expect(previewElement).toHaveAttribute("class", "flex p-6")
   })
 })
