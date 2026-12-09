@@ -32,11 +32,5 @@ export default defineConfig({
       grepInvert: /@playground/u,
       use: { baseURL },
     },
-    {
-      ...smokeProject,
-      name: "newground",
-      grepInvert: /@docs/u,
-      use: { baseURL },
-    },
   ],
 })

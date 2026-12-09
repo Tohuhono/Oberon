@@ -22,7 +22,6 @@ Select a development command:
 | Command             | Purpose               |
 | ------------------- | --------------------- |
 | `pnpm dev:oberon`   | Next.js Playground    |
-| `pnpm dev:new`      | TanStack Playground   |
 | `pnpm dev:docs`     | Documentation website |
 | `pnpm dev:nextjs`   | Next.js recipe        |
 | `pnpm dev:tanstack` | TanStack Start recipe |
@@ -63,7 +62,6 @@ promotion.
 | ---------------------------------------------------------- | ---------------------------------------------------------------------- |
 | [`apps/documentation`](apps/documentation)                 | Public website, documentation, and demo                                |
 | [`apps/playground`](apps/playground)                       | Next.js development Playground                                         |
-| [`apps/newground`](apps/newground)                         | TanStack development Playground                                        |
 | [`packages/oberoncms/core`](packages/oberoncms/core)       | Runtime composition, permissions, CMS actions, and component migration |
 | [`packages/oberoncms/sqlite`](packages/oberoncms/sqlite)   | Shared SQLite adapter                                                  |
 | [`packages/oberoncms/testing`](packages/oberoncms/testing) | Shared adapter test fixtures                                           |

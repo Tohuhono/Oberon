@@ -36,14 +36,3 @@ runs:
         report_dir: apps/playground/.playwright/report
         summary_label: View playground report
         vercel_token: ${{ env.VERCEL_API_TOKEN }}
-    - name: Publish newground Playwright report
-      if: ${{ failure() }}
-      uses: ./.github/actions/deploy-playwright-report
-      with:
-        artifact_name: playwright-report-newground
-        artifact_path: |
-          apps/newground/.playwright/report/**
-          apps/newground/.playwright/logs/**
-        report_dir: apps/newground/.playwright/report
-        summary_label: View newground report
-        vercel_token: ${{ env.VERCEL_API_TOKEN }}

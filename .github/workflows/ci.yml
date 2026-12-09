@@ -151,45 +151,6 @@ jobs:
         with:
           project: playground
 
-  deploy-newground:
-    name: Deploy Newground
-    needs: [changed-packages]
-    if:
-      ${{ always() && contains(needs.changed-packages.outputs.changed-packages, '@oberon/newground')
-      }}
-    runs-on: ubuntu-latest
-    environment:
-      name:
-        ${{ format('{0}-newground', github.event_name == 'pull_request' && 'preview' ||
-        'production') }}
-      url: ${{ steps.deploy.outputs.url }}
-    env:
-      BASE_URL: ${{ github.event_name != 'pull_request' && 'https://newground.tohuhono.com' || '' }}
-      DATABASE_BRANCH:
-        ${{ github.event_name == 'pull_request' && format('preview/pr-{0}', github.event.number) ||
-        'main' }}
-      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
-      NEON_PROJECT_ID: ${{ secrets.NEON_PROJECT_ID }}
-      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-      VERCEL_API_TOKEN: ${{ secrets.VERCEL_API_TOKEN }}
-      VERCEL_ENVIRONMENT: ${{ github.event_name == 'pull_request' && 'preview' || 'production' }}
-      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-      VERCEL_SCOPE: ${{ vars.VERCEL_SCOPE }}
-      AUTH_SECRET: ${{ secrets.AUTH_SECRET }}
-      MASTER_EMAIL: ${{ vars.MASTER_EMAIL }}
-    outputs:
-      url: ${{ steps.deploy.outputs.url }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          fetch-depth: 0
-      - name: Deploy
-        id: deploy
-        uses: ./.github/actions/deploy
-        with:
-          project: newground
-
   smoke-docs:
     name: Smoke Docs
     needs: [deploy-docs]
@@ -230,26 +191,6 @@ jobs:
           project: playground
           base-url: ${{ needs.deploy-playground.outputs.url }}
 
-  smoke-newground:
-    name: Smoke Newground
-    needs: [deploy-newground]
-    runs-on: ubuntu-latest
-    environment:
-      name:
-        ${{ format('{0}-newground', github.event_name == 'pull_request' && 'preview' ||
-        'production') }}
-    env:
-      VERCEL_API_TOKEN: ${{ secrets.VERCEL_API_TOKEN }}
-      VERCEL_PROTECTION_BYPASS: ${{ secrets.VERCEL_PROTECTION_BYPASS }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - name: Smoke-test deployment
-        uses: ./.github/actions/smoke
-        with:
-          project: newground
-          base-url: ${{ needs.deploy-newground.outputs.url }}
-
   test-status:
     name: CI / Test Status
     needs:
@@ -260,10 +201,8 @@ jobs:
         create-oberon-app,
         deploy-docs,
         deploy-playground,
-        deploy-newground,
         smoke-docs,
         smoke-playground,
-        smoke-newground,
       ]
     if: always()
     runs-on: ubuntu-latest
@@ -312,24 +251,6 @@ jobs:
           staging-url: ${{ needs.deploy-playground.outputs.url }}
           production-url: playground.tohuhono.com
 
-  promote-newground:
-    name: Promote Newground
-    needs: [test-status, deploy-newground]
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    environment: production-newground
-    env:
-      VERCEL_API_TOKEN: ${{ secrets.VERCEL_API_TOKEN }}
-      VERCEL_SCOPE: ${{ vars.VERCEL_SCOPE }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - name: Promote
-        uses: ./.github/actions/promote
-        with:
-          staging-url: ${{ needs.deploy-newground.outputs.url }}
-          production-url: newground.tohuhono.com
-
   smoke-production-docs:
     name: Smoke Docs
     needs: [promote-docs]
@@ -363,20 +284,3 @@ jobs:
         with:
           project: playground
           base-url: https://playground.tohuhono.com
-
-  smoke-production-newground:
-    name: Smoke Newground
-    needs: [promote-newground]
-    runs-on: ubuntu-latest
-    environment: production-newground
-    env:
-      VERCEL_API_TOKEN: ${{ secrets.VERCEL_API_TOKEN }}
-      VERCEL_PROTECTION_BYPASS: ${{ secrets.VERCEL_PROTECTION_BYPASS }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - name: Smoke-test production domain
-        uses: ./.github/actions/smoke
-        with:
-          project: newground
-          base-url: https://newground.tohuhono.com

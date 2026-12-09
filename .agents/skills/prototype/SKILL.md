@@ -32,7 +32,7 @@ wants to explore logic or UI before building it.
    page in the affected Playground, clearly named as prototypes. Follow the host's routing
    convention and keep prototype-only code out of published package exports.
 2. **Use the root workflow.** Run UI prototypes with the existing root command for their host:
-   `pnpm dev:oberon` for the Next.js Playground or `pnpm dev:new` for the TanStack Playground. Use
+   `pnpm dev:oberon` for the Next.js Playground or `pnpm dev:tanstack` for the TanStack Recipe. Use
    `pnpm dev:docs` only when the task concerns the Documentation app. A logic demo opens as a single
    HTML file. If no root script covers the need, ask before changing the root workflow.
 3. **No persistence by default.** State lives in memory. Persistence is the thing the prototype is

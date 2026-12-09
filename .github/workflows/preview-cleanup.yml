@@ -8,7 +8,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        environment: [preview-playground, preview-newground]
+        environment: [preview-playground]
     environment: ${{ matrix.environment }}
     steps:
       - name: Install Neon CLI

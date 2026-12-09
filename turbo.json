@@ -72,6 +72,10 @@
         "$TURBO_ROOT$/recipes/nextjs/**",
         "$TURBO_ROOT$/recipes/tanstack/**",
         "!$TURBO_ROOT$/recipes/**/.next/**",
+        "!$TURBO_ROOT$/recipes/**/.nitro/**",
+        "!$TURBO_ROOT$/recipes/**/.output/**",
+        "!$TURBO_ROOT$/recipes/**/.tanstack/**",
+        "!$TURBO_ROOT$/recipes/**/.vercel/**",
         "!$TURBO_ROOT$/recipes/**/dist/**",
         "!$TURBO_ROOT$/recipes/**/.oberon/**",
         "!$TURBO_ROOT$/recipes/**/.turbo/**",
@@ -219,9 +223,6 @@
       "outputs": []
     },
     "@oberon/docs#tsc": {
-      "dependsOn": ["build"]
-    },
-    "@oberon/newground#tsc": {
       "dependsOn": ["build"]
     },
     "@oberon/playground#tsc": {

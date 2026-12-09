@@ -40,7 +40,7 @@ export const applyCDNHeaders = createMiddleware().server(async ({ request, next 
 })
 
 export const plugin: OberonPlugin = ({ phase }) => ({
-  name: "@oberon/newground/vercel",
+  name: "Vercel",
   adapter:
     phase === "runtime"
       ? {
