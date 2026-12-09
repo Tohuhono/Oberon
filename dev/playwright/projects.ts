@@ -18,7 +18,7 @@ export const authenticatedProject = {
   name: "authenticated",
   testDir,
   grep: /@login|@cms|@tdd/u,
-  grepInvert: /@playground|@docs/u,
+  grepInvert: /@playground|@docs|@smoke/u,
   dependencies: ["auth"],
 } satisfies SharedProject
 

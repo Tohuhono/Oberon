@@ -125,13 +125,13 @@ shamefully-hoist=true
     )
   }
 
-  execSync(`${packageManager} install`, {
-    cwd: appPath,
-    stdio: "inherit",
-  })
-
   if (dependencies.length) {
     execSync(`${packageManager} install ${dependencies.join(" ")}`, {
+      cwd: appPath,
+      stdio: "inherit",
+    })
+  } else if (!devDependencies.length) {
+    execSync(`${packageManager} install`, {
       cwd: appPath,
       stdio: "inherit",
     })

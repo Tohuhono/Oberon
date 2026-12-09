@@ -63,6 +63,24 @@
       ],
       "outputs": [".next/**", ".vercel/output/**", "dist/**", "!.next/cache/**", "next-env.d.ts"]
     },
+    "create-oberon-app#build": {
+      "dependsOn": ["^build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        ".env*",
+        "plugins/**",
+        "$TURBO_ROOT$/recipes/nextjs/**",
+        "$TURBO_ROOT$/recipes/tanstack/**",
+        "!$TURBO_ROOT$/recipes/**/.next/**",
+        "!$TURBO_ROOT$/recipes/**/dist/**",
+        "!$TURBO_ROOT$/recipes/**/.oberon/**",
+        "!$TURBO_ROOT$/recipes/**/.turbo/**",
+        "!$TURBO_ROOT$/recipes/**/node_modules/**",
+        "!.turbo/**",
+        "!.playwright/**"
+      ],
+      "outputs": ["dist/**"]
+    },
     "dev": {
       "cache": false,
       "persistent": true,
@@ -189,7 +207,7 @@
       "cache": false
     },
     "tsc": {
-      "dependsOn": ["build"],
+      "dependsOn": ["^build"],
       "inputs": [
         "$TURBO_DEFAULT$",
         ".env*",
@@ -199,6 +217,21 @@
         "!.playwright/**"
       ],
       "outputs": []
+    },
+    "@oberon/docs#tsc": {
+      "dependsOn": ["build"]
+    },
+    "@oberon/newground#tsc": {
+      "dependsOn": ["build"]
+    },
+    "@oberon/playground#tsc": {
+      "dependsOn": ["build"]
+    },
+    "@oberon/recipe-nextjs#tsc": {
+      "dependsOn": ["build"]
+    },
+    "@oberon/recipe-tanstack#tsc": {
+      "dependsOn": ["build"]
     },
     "wait": {
       "cache": false,

@@ -652,12 +652,6 @@ importers:
       '@dev/vite':
         specifier: workspace:*
         version: link:../../dev/vite
-      '@oberon/recipe-nextjs':
-        specifier: workspace:*
-        version: link:../../recipes/nextjs
-      '@oberon/recipe-tanstack':
-        specifier: workspace:*
-        version: link:../../recipes/tanstack
       '@oberoncms/core':
         specifier: workspace:*
         version: link:../oberoncms/core
@@ -667,9 +661,15 @@ importers:
       '@oberoncms/plugin-flydrive':
         specifier: workspace:*
         version: link:../plugins/flydrive
+      '@oberoncms/plugin-nextjs':
+        specifier: workspace:*
+        version: link:../plugins/nextjs
       '@oberoncms/plugin-pgsql':
         specifier: workspace:*
         version: link:../plugins/pgsql
+      '@oberoncms/plugin-tanstack':
+        specifier: workspace:*
+        version: link:../plugins/tanstack
       '@oberoncms/plugin-turso':
         specifier: workspace:*
         version: link:../plugins/turso
