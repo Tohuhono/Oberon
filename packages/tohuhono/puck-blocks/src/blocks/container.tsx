@@ -1,11 +1,9 @@
-import type { OberonComponent } from "@oberoncms/core"
+import { tailwindClassField, type OberonComponent } from "@oberoncms/core"
 import { cn } from "@tohuhono/utils"
 
 export const Container = {
   fields: {
-    className: {
-      type: "text",
-    },
+    className: tailwindClassField(),
     content: {
       type: "slot",
     },

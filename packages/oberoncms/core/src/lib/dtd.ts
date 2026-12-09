@@ -71,7 +71,14 @@ type InferOberonFieldProp<FieldConfig> = FieldConfig extends { type: "slot" }
         ? string
         : FieldConfig extends { type: "number" }
           ? number
-          : unknown
+          : FieldConfig extends {
+                type: "custom"
+                render: (props: infer Props) => unknown
+              }
+            ? Props extends { value: infer Value }
+              ? Exclude<Value, undefined>
+              : unknown
+            : unknown
 
 type InferOberonRequiredFieldKeys<FieldMap extends OberonFieldMap> = {
   [Key in keyof FieldMap]: FieldMap[Key] extends { type: "slot" } ? Key : never

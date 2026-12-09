@@ -1,0 +1,50 @@
+{
+  "name": "@tohuhono/tailwind-class-editor",
+  "version": "0.0.1",
+  "description": "Headless Tailwind v4 class editor engine, parser, canonical sorter, and autocomplete",
+  "license": "MIT",
+  "author": "Tohuhono ltd",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Tohuhono/Oberon",
+    "directory": "packages/tohuhono/tailwind-class-editor"
+  },
+  "files": [
+    "dist",
+    "src",
+    "CHANGELOG*",
+    "README*",
+    "LICENSE*"
+  ],
+  "type": "module",
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "vite build",
+    "clean": "odt clean",
+    "dev": "vite build --watch",
+    "wait": "wait-on ./dist/version && echo done",
+    "wait:clean": "rimraf ./dist/version",
+    "lint": "oxlint",
+    "lint:fix": "oxlint --fix",
+    "test:unit": "vitest run",
+    "test:watch": "vitest",
+    "tsc": "tsc --pretty"
+  },
+  "dependencies": {
+    "tailwindcss": "^4.3.5"
+  },
+  "devDependencies": {
+    "@dev/oxlint": "workspace:*",
+    "@dev/scripts": "workspace:*",
+    "@dev/typescript": "workspace:*",
+    "@dev/vite": "workspace:*",
+    "@dev/vitest": "workspace:*",
+    "@types/node": "26.6.6",
+    "typescript": "7.0.2"
+  }
+}

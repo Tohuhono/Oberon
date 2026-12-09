@@ -170,7 +170,7 @@ test.describe("CMS Edit Actions", { tag: "@cms" }, () => {
       await expect(preview.getByText(secondText, { exact: true })).toHaveCount(0)
       await insertTextComponent(cms)
       await cms.getByRole("textbox", { name: "text", exact: true }).fill(firstText)
-      await cms.getByRole("textbox", { name: "className", exact: true }).fill("p-1")
+      await cms.getByRole("combobox", { name: "Custom classes", exact: true }).fill("p-1")
       await cms.getByRole("button", { name: "Publish", exact: true }).click()
       await expect(
         cms.getByText(`Successfully published ${cmsSeededPageKey}`, { exact: true }),

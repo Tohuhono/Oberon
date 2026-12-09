@@ -245,7 +245,7 @@ test.describe("CMS Shared components", { tag: "@cms" }, () => {
       const sharedText = `Shared styled ${sharedName}`
       const exposedText = `Exposed styled ${sharedName}`
       const text = cms.getByRole("textbox", { name: "text", exact: true })
-      const className = cms.getByRole("textbox", { name: "className", exact: true })
+      const className = cms.getByRole("combobox", { name: "Custom classes", exact: true })
 
       await createSharedComponent(cms, sharedName)
       await insertTextComponent(cms)
@@ -262,7 +262,7 @@ test.describe("CMS Shared components", { tag: "@cms" }, () => {
       await insertComponent(cms, sharedName)
       const canvas = cms.frameLocator("iframe#preview-frame")
       await canvas.getByText(sharedText, { exact: true }).click()
-      await cms.getByRole("textbox", { name: "Wrapper style", exact: true }).fill("p-2")
+      await cms.getByRole("combobox", { name: "Custom classes", exact: true }).fill("p-2")
 
       await cms.getByRole("button", { name: "Publish", exact: true }).click()
       await expect(
