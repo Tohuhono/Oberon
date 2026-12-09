@@ -36,10 +36,6 @@ export const base = defineConfig({
   forbidOnly: !!process.env.CI,
   respectGitIgnore: true,
   retries: process.env.CI ? 1 : 0,
-  timeout: 15_000,
-  expect: {
-    timeout: 5_000,
-  },
   workers: 1,
   reporter: process.env.CI
     ? [["github"], ["html", { open: "never", outputFolder: ".playwright/report" }]]
@@ -47,8 +43,6 @@ export const base = defineConfig({
   outputDir: ".playwright/results",
   use: {
     ...devices["Desktop Chrome"],
-    actionTimeout: 7_000,
-    navigationTimeout: 10_000,
     trace: "on-first-retry",
     authEmail: PLAYWRIGHT_AUTH_EMAIL,
     authStorageStatePath: PLAYWRIGHT_AUTH_STATE_PATH,
