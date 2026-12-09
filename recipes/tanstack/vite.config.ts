@@ -9,6 +9,7 @@ import { defineConfig, loadEnv } from "vite"
 const config = defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "")
   Object.assign(process.env, env)
+  const port = Math.trunc(Number(process.env.PORT || "5173"))
 
   return {
     resolve: { tsconfigPaths: true },
@@ -19,8 +20,8 @@ const config = defineConfig(({ mode }) => {
         checks: { moduleLevelDirective: false },
       },
     },
-    server: { port: Math.trunc(Number(process.env.PORT || "5173")) },
-    preview: { port: Math.trunc(Number(process.env.PORT || "5173")) },
+    server: { port },
+    preview: { port },
     plugins: [
       devtools(),
       tailwindcss(),

@@ -16,7 +16,7 @@ const getPage = createServerFn({ method: "GET" })
     return await renderServerComponent(<Render data={page.data} />)
   })
 
-function Oberon() {
+function PageSplatRoute() {
   const page = Route.useLoaderData()
   return page
 }
@@ -24,5 +24,5 @@ function Oberon() {
 export const Route = createFileRoute("/$")({
   server: { middleware: [applyCDNHeaders] },
   loader: ({ params }) => getPage({ data: { path: `/${params._splat ?? ""}` } }),
-  component: Oberon,
+  component: PageSplatRoute,
 })

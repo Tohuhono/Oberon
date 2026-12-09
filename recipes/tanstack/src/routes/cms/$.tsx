@@ -8,10 +8,6 @@ const CmsClient = lazy(() =>
   import("../../../oberon/cms.client").then((module) => ({ default: module.CmsClient })),
 )
 
-function getCmsPath(path: string | undefined) {
-  return path?.split("/").filter(Boolean) ?? []
-}
-
 function CmsRouteFallback() {
   return <div className="grid h-screen place-content-center">Loading CMS</div>
 }
@@ -32,6 +28,6 @@ export const Route = createFileRoute("/cms/$")({
   validateSearch: OberonQueryParamsSchema.parse,
   loaderDeps: ({ search }) => ({ searchParams: search }),
   loader: ({ deps, params }) =>
-    getCmsContext({ data: { path: getCmsPath(params._splat), ...deps } }),
+    getCmsContext({ data: { path: params._splat?.split("/").filter(Boolean) ?? [], ...deps } }),
   component: CmsSplatRoute,
 })

@@ -2,6 +2,9 @@ import { execSync } from "child_process"
 import { readFile, writeFile } from "fs/promises"
 import path from "path"
 
+import { z } from "zod"
+import { z } from "zod"
+
 import { Plugin } from "./install-adapter"
 
 export const packageManagers = ["npm", "pnpm", "yarn"] as const
@@ -12,43 +15,29 @@ export const packageManagerChoices = [
   { title: "yarn", value: "yarn" },
 ]
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-}
-
-function getDependencyMap(value: unknown): Record<string, string> {
-  if (!isRecord(value)) {
-    return {}
-  }
-
-  const dependencies: Record<string, string> = {}
-
-  for (const [dependency, version] of Object.entries(value)) {
-    if (typeof version === "string") {
-      dependencies[dependency] = version
-    }
-  }
-
-  return dependencies
-}
+const PackageJsonSchema = z.object({
+  name: z.string().optional(),
+  type: z.string().default("module"),
+  imports: z.record(z.string(), z.unknown()).optional(),
+  scripts: z.record(z.string(), z.string()).default({}),
+  dependencies: z.record(z.string(), z.string()).default({}),
+  devDependencies: z.record(z.string(), z.string()).default({}),
+  pnpm: z.record(z.string(), z.unknown()).optional(),
+})
 
 function parsePackageJson(rawPackageJson: string) {
-  const parsed: unknown = JSON.parse(rawPackageJson)
-
-  if (!isRecord(parsed)) {
-    return {}
-  }
+  const parsed = PackageJsonSchema.parse(JSON.parse(rawPackageJson))
 
   return {
-    name: typeof parsed.name === "string" ? parsed.name : undefined,
+    name: parsed.name,
     version: "0.0.1",
     private: true,
-    type: parsed.type || "module",
-    imports: isRecord(parsed.imports) ? parsed.imports : undefined,
-    scripts: parsed.scripts || {},
-    dependencies: getDependencyMap(parsed.dependencies),
-    devDependencies: getDependencyMap(parsed.devDependencies),
-    pnpm: isRecord(parsed.pnpm) ? parsed.pnpm : undefined,
+    type: parsed.type,
+    imports: parsed.imports,
+    scripts: parsed.scripts,
+    dependencies: parsed.dependencies,
+    devDependencies: parsed.devDependencies,
+    pnpm: parsed.pnpm,
   }
 }
 
