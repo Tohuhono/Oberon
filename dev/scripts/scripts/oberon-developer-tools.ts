@@ -1,7 +1,7 @@
 #!/usr/bin/env tsx
 
 import { randomBytes, randomUUID } from "node:crypto"
-import { readdir, readFile, writeFile } from "node:fs/promises"
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises"
 import { resolve } from "path"
 
 import { rimraf } from "rimraf"
@@ -38,7 +38,8 @@ if (action === "turbo") {
 
       console.warn(`Reset development database in ${workspaceDir}`)
       await rimraf([database, `${database}-wal`, `${database}-shm`, `${database}-journal`])
-      await writeFile(resolve(workspaceDir, ".oberon-db-reset"), randomUUID())
+      await mkdir(resolve(workspaceDir, ".oberon"), { recursive: true })
+      await writeFile(resolve(workspaceDir, ".oberon/db-reset"), randomUUID())
     }
   }
 } else if (action === "clean") {
@@ -51,7 +52,6 @@ if (action === "turbo") {
         "./dist",
         "./.next",
         "./.oberon",
-        "./.oberon-db-reset",
         "./.turbo",
         "./.rollup.cache",
         "./.vercel",
