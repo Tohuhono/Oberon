@@ -1,7 +1,7 @@
 import path from "node:path"
 
 import { base, defineConfig } from "@dev/playwright"
-import { authProject, authenticatedProject, smokeProject } from "@dev/playwright/projects"
+import { authProject, authenticatedProject } from "@dev/playwright/projects"
 
 import {
   NEXTJS_BASE_URL,
@@ -13,6 +13,11 @@ import {
 const PLAYWRIGHT_CONTAINER_STATE_PATH = path.resolve(
   process.cwd(),
   ".playwright/container-state.json",
+)
+const NEXTJS_AUTH_STATE_PATH = path.resolve(process.cwd(), ".playwright/storage-state-nextjs.json")
+const TANSTACK_AUTH_STATE_PATH = path.resolve(
+  process.cwd(),
+  ".playwright/storage-state-tanstack.json",
 )
 
 export default defineConfig({
@@ -56,6 +61,7 @@ export default defineConfig({
       dependencies: ["initialise-nextjs"],
       use: {
         baseURL: NEXTJS_BASE_URL,
+        authStorageStatePath: NEXTJS_AUTH_STATE_PATH,
       },
     },
     {
@@ -64,14 +70,28 @@ export default defineConfig({
       dependencies: ["auth-nextjs"],
       use: {
         baseURL: NEXTJS_BASE_URL,
+        authStorageStatePath: NEXTJS_AUTH_STATE_PATH,
       },
     },
     {
-      ...smokeProject,
-      name: "smoke-tanstack",
+      ...authProject,
+      name: "auth-tanstack",
       dependencies: ["initialise-tanstack"],
       use: {
         baseURL: TANSTACK_BASE_URL,
+        authStorageStatePath: TANSTACK_AUTH_STATE_PATH,
+        serverLog: {
+          read: () => readTanstackServerLogs(),
+        },
+      },
+    },
+    {
+      ...authenticatedProject,
+      name: "tanstack",
+      dependencies: ["auth-tanstack"],
+      use: {
+        baseURL: TANSTACK_BASE_URL,
+        authStorageStatePath: TANSTACK_AUTH_STATE_PATH,
         serverLog: {
           read: () => readTanstackServerLogs(),
         },

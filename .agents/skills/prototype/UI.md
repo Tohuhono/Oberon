@@ -16,9 +16,10 @@ branch. Use [LOGIC.md](LOGIC.md).
 
 ## Two sub-shapes: strongly prefer sub-shape A
 
-Choose the affected Next.js or TanStack Playground using [ARCHITECTURE.md](../../ARCHITECTURE.md).
-Use the framework named by the user or the existing host page; ask if the target is unclear. Work in
-the Documentation app only when it is the requested surface.
+Choose the affected Next.js Playground or TanStack Recipe using
+[ARCHITECTURE.md](../../ARCHITECTURE.md). Use the framework named by the user or the existing host
+page; ask if the target is unclear. Work in the Documentation app only when it is the requested
+surface.
 
 A UI prototype is much easier to judge when it's **butting up against the rest of the app**: real
 header, real sidebar, real data, real density. A throwaway route on its own is a vacuum: every

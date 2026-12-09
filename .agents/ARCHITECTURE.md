@@ -16,13 +16,12 @@ Read the maintained public documentation instead of duplicating API descriptions
 
 ## Repository-specific wiring
 
-| Surface             | Server config                                                                           |
-| ------------------- | --------------------------------------------------------------------------------------- |
-| Next.js Playground  | [`apps/playground/oberon/config.ts`](../apps/playground/oberon/config.ts)               |
-| TanStack Playground | [`apps/newground/src/oberon/config.ts`](../apps/newground/src/oberon/config.ts)         |
-| Documentation demo  | [`apps/documentation/src/oberon/config.ts`](../apps/documentation/src/oberon/config.ts) |
-| Next.js recipe      | [`recipes/nextjs/oberon/config.ts`](../recipes/nextjs/oberon/config.ts)                 |
-| TanStack recipe     | [`recipes/tanstack/oberon/config.ts`](../recipes/tanstack/oberon/config.ts)             |
+| Surface            | Server config                                                                           |
+| ------------------ | --------------------------------------------------------------------------------------- |
+| Next.js Playground | [`apps/playground/oberon/config.ts`](../apps/playground/oberon/config.ts)               |
+| Documentation demo | [`apps/documentation/src/oberon/config.ts`](../apps/documentation/src/oberon/config.ts) |
+| Next.js recipe     | [`recipes/nextjs/oberon/config.ts`](../recipes/nextjs/oberon/config.ts)                 |
+| TanStack recipe    | [`recipes/tanstack/oberon/config.ts`](../recipes/tanstack/oberon/config.ts)             |
 
 Use [CONTEXT.md](CONTEXT.md) for domain names. Read relevant `.agents/adr/` decisions when present.
 

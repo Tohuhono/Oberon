@@ -1,6 +1,5 @@
 ---
 "@dev/playwright": patch
-"@oberon/newground": patch
 "@oberon/playground": patch
 ---
 

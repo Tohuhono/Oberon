@@ -9,94 +9,86 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as IndexRouteImport } from './routes/index'
-import { Route as CmsRouteImport } from './routes/cms'
+import { Route as SplatRouteImport } from './routes/$'
+import { Route as CmsSplatRouteImport } from './routes/cms/$'
 import { Route as CmsApiSplatRouteImport } from './routes/cms/api/$'
 
-const IndexRoute = IndexRouteImport.update({
-  id: '/',
-  path: '/',
+const SplatRoute = SplatRouteImport.update({
+  id: '/$',
+  path: '/$',
   getParentRoute: () => rootRouteImport,
 } as any)
-const CmsRoute = CmsRouteImport.update({
-  id: '/cms',
-  path: '/cms',
+const CmsSplatRoute = CmsSplatRouteImport.update({
+  id: '/cms/$',
+  path: '/cms/$',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CmsApiSplatRoute = CmsApiSplatRouteImport.update({
-  id: '/api/$',
-  path: '/api/$',
-  getParentRoute: () => CmsRoute,
+  id: '/cms/api/$',
+  path: '/cms/api/$',
+  getParentRoute: () => rootRouteImport,
 } as any)
 
 export interface FileRoutesByFullPath {
-  '/': typeof IndexRoute
-  '/cms': typeof CmsRouteWithChildren
+  '/$': typeof SplatRoute
+  '/cms/$': typeof CmsSplatRoute
   '/cms/api/$': typeof CmsApiSplatRoute
 }
 export interface FileRoutesByTo {
-  '/': typeof IndexRoute
-  '/cms': typeof CmsRouteWithChildren
+  '/$': typeof SplatRoute
+  '/cms/$': typeof CmsSplatRoute
   '/cms/api/$': typeof CmsApiSplatRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
-  '/': typeof IndexRoute
-  '/cms': typeof CmsRouteWithChildren
+  '/$': typeof SplatRoute
+  '/cms/$': typeof CmsSplatRoute
   '/cms/api/$': typeof CmsApiSplatRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/cms' | '/cms/api/$'
+  fullPaths: '/$' | '/cms/$' | '/cms/api/$'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/cms' | '/cms/api/$'
-  id: '__root__' | '/' | '/cms' | '/cms/api/$'
+  to: '/$' | '/cms/$' | '/cms/api/$'
+  id: '__root__' | '/$' | '/cms/$' | '/cms/api/$'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
-  IndexRoute: typeof IndexRoute
-  CmsRoute: typeof CmsRouteWithChildren
+  SplatRoute: typeof SplatRoute
+  CmsSplatRoute: typeof CmsSplatRoute
+  CmsApiSplatRoute: typeof CmsApiSplatRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/': {
-      id: '/'
-      path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
+    '/$': {
+      id: '/$'
+      path: '/$'
+      fullPath: '/$'
+      preLoaderRoute: typeof SplatRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/cms': {
-      id: '/cms'
-      path: '/cms'
-      fullPath: '/cms'
-      preLoaderRoute: typeof CmsRouteImport
+    '/cms/$': {
+      id: '/cms/$'
+      path: '/cms/$'
+      fullPath: '/cms/$'
+      preLoaderRoute: typeof CmsSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/cms/api/$': {
       id: '/cms/api/$'
-      path: '/api/$'
+      path: '/cms/api/$'
       fullPath: '/cms/api/$'
       preLoaderRoute: typeof CmsApiSplatRouteImport
-      parentRoute: typeof CmsRoute
+      parentRoute: typeof rootRouteImport
     }
   }
 }
 
-interface CmsRouteChildren {
-  CmsApiSplatRoute: typeof CmsApiSplatRoute
-}
-
-const CmsRouteChildren: CmsRouteChildren = {
-  CmsApiSplatRoute: CmsApiSplatRoute,
-}
-
-const CmsRouteWithChildren = CmsRoute._addFileChildren(CmsRouteChildren)
-
 const rootRouteChildren: RootRouteChildren = {
-  IndexRoute: IndexRoute,
-  CmsRoute: CmsRouteWithChildren,
+  SplatRoute: SplatRoute,
+  CmsSplatRoute: CmsSplatRoute,
+  CmsApiSplatRoute: CmsApiSplatRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

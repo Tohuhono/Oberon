@@ -6,8 +6,9 @@ import { plugin as developmentPlugin } from "@oberoncms/plugin-development"
 import { plugin as tanstackPlugin } from "@oberoncms/plugin-tanstack"
 
 import { clientConfig } from "./client.config"
+import { plugin as vercelPlugin } from "./vercel"
 
 export const config = defineConfig({
   client: clientConfig,
-  plugins: [mockPlugin, developmentPlugin, tanstackPlugin, authPlugin],
+  plugins: [mockPlugin, developmentPlugin, tanstackPlugin, vercelPlugin, authPlugin],
 })

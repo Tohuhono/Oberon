@@ -44,9 +44,11 @@ function parsePackageJson(rawPackageJson: string) {
     version: "0.0.1",
     private: true,
     type: parsed.type || "module",
+    imports: isRecord(parsed.imports) ? parsed.imports : undefined,
     scripts: parsed.scripts || {},
     dependencies: getDependencyMap(parsed.dependencies),
     devDependencies: getDependencyMap(parsed.devDependencies),
+    pnpm: isRecord(parsed.pnpm) ? parsed.pnpm : undefined,
   }
 }
 
@@ -125,13 +127,13 @@ shamefully-hoist=true
     )
   }
 
+  if (!dependencies.length && !devDependencies.length) {
+    execSync(`${packageManager} install`, { cwd: appPath, stdio: "inherit" })
+    return
+  }
+
   if (dependencies.length) {
     execSync(`${packageManager} install ${dependencies.join(" ")}`, {
-      cwd: appPath,
-      stdio: "inherit",
-    })
-  } else if (!devDependencies.length) {
-    execSync(`${packageManager} install`, {
       cwd: appPath,
       stdio: "inherit",
     })
