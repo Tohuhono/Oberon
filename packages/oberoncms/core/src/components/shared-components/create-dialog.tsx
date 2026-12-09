@@ -47,7 +47,7 @@ export function CreateSharedComponentDialog() {
 
   return (
     <Dialog onOpenChange={clearError}>
-      <DialogTrigger render={<Button />}>+ New Shared component</DialogTrigger>
+      <DialogTrigger render={<Button />}>New Shared component</DialogTrigger>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>New Shared component</DialogTitle>
