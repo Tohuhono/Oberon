@@ -54,6 +54,8 @@ export const generateTemplates = async () => {
   let counter = 0
 
   for (const recipeFile of recipeFiles) {
+    if (path.basename(recipeFile) === ".oberon-db-reset") continue
+
     const filePath = path.join(recipePath, recipeFile)
 
     const targetPath = filePath.replace(recipePath, templateTargetPath)

@@ -4,7 +4,7 @@ import { spawn } from "node:child_process"
 import { createInterface } from "node:readline"
 import { pathToFileURL } from "node:url"
 
-export function runTurboLog(turboArgs: string[]) {
+export function runTurboLog(turboArgs: string[], env?: NodeJS.ProcessEnv) {
   if (turboArgs.length === 0) {
     process.stderr.write("Usage: odt turbo <turbo-task> [...turbo-options]\n")
     process.exit(1)
@@ -13,6 +13,7 @@ export function runTurboLog(turboArgs: string[]) {
   const args = withJsonOutput(turboArgs)
   const child = spawn("pnpm", ["exec", "turbo", ...args], {
     stdio: ["inherit", "pipe", "pipe"],
+    env,
   })
 
   const renderer = createRenderer()

@@ -6,11 +6,10 @@
     "enabled": false
   },
   "agentGuidance": false,
-  "globalPassThroughEnv": ["NODE_EXTRA_CA_CERTS"],
+  "globalPassThroughEnv": ["NODE_EXTRA_CA_CERTS", "AUTH_*"],
   "globalEnv": [
     "CI",
     "NODE_ENV",
-    "AUTH_*",
     "BASE_URL",
     "BETTER_AUTH_URL",
     "PORT",
@@ -78,6 +77,7 @@
         "!$TURBO_ROOT$/recipes/**/.vercel/**",
         "!$TURBO_ROOT$/recipes/**/dist/**",
         "!$TURBO_ROOT$/recipes/**/.oberon/**",
+        "!$TURBO_ROOT$/recipes/**/.oberon-db-reset",
         "!$TURBO_ROOT$/recipes/**/.turbo/**",
         "!$TURBO_ROOT$/recipes/**/node_modules/**",
         "!.turbo/**",
