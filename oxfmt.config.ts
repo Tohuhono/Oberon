@@ -6,4 +6,9 @@ export default defineConfig({
   proseWrap: "always",
   ignorePatterns: ["*.d.ts", "*.gen.ts", "**/meta/**"],
   sortImports: true,
+  sortTailwindcss: {
+    stylesheet: "./packages/tohuhono/ui/tailwind.css",
+    functions: ["cn", "cva"],
+    preserveWhitespace: true,
+  },
 })

@@ -6,8 +6,7 @@ import { cva } from "class-variance-authority"
 
 import { toastManager, type ToastData } from "./toast"
 
-const toastVariants = cva(
-  `
+const toastVariants = cva(`
     group pointer-events-auto relative w-full overflow-hidden rounded-md border
     p-4 pr-6 shadow-lg transition-all
     data-ending-style:animate-out data-ending-style:fade-out-80
@@ -15,19 +14,17 @@ const toastVariants = cva(
     data-starting-style:animate-in data-starting-style:slide-in-from-top-full
     data-swiping:translate-x-(--toast-swipe-movement-x)
     data-swiping:transition-none
-  `,
-  {
-    variants: {
-      variant: {
-        default: "border bg-background text-foreground",
-        destructive: "group border-destructive bg-destructive text-destructive-foreground",
-      },
-    },
-    defaultVariants: {
-      variant: "default",
+  `, {
+  variants: {
+    variant: {
+      default: "border bg-background text-foreground",
+      destructive: "group border-destructive bg-destructive text-destructive-foreground",
     },
   },
-)
+  defaultVariants: {
+    variant: "default",
+  },
+})
 
 function getToastData(value: unknown): ToastData {
   if (!value || typeof value !== "object") {

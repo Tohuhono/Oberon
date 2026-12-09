@@ -39,9 +39,7 @@ const PopoverContent = ({
       sideOffset={sideOffset}
       className="z-50"
     >
-      <PopoverPrimitive.Popup
-        className={cn(
-          `
+      <PopoverPrimitive.Popup className={cn(`
             z-50 w-72 rounded-md border bg-popover p-4 text-popover-foreground
             shadow-md outline-none
             data-closed:animate-out data-closed:fade-out-0
@@ -51,11 +49,7 @@ const PopoverContent = ({
             data-[side=left]:slide-in-from-right-2
             data-[side=right]:slide-in-from-left-2
             data-[side=top]:slide-in-from-bottom-2
-          `,
-          className,
-        )}
-        {...props}
-      />
+          `, className)} {...props} />
     </PopoverPrimitive.Positioner>
   </PopoverPrimitive.Portal>
 )
