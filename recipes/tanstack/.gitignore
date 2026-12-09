@@ -58,6 +58,8 @@ next-env.d.ts
 /media/
 todos.json
 .tmp
+.oberon
+.turbo
 
 # OS files
 .DS_Store
