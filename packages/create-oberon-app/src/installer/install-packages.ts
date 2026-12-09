@@ -3,7 +3,6 @@ import { readFile, writeFile } from "fs/promises"
 import path from "path"
 
 import { z } from "zod"
-import { z } from "zod"
 
 import { Plugin } from "./install-adapter"
 
