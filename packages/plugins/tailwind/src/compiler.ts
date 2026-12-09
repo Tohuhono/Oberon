@@ -6,11 +6,24 @@ const tailwindEntry = [
   '@import "tailwindcss/utilities";',
 ].join("\n")
 
-export async function buildCss(classes: string[]) {
-  const compiler = await compile(tailwindEntry, {
-    base: process.cwd(),
-    onDependency() {},
-  })
+export function createCssBuilder() {
+  let cachedCompiler: Awaited<ReturnType<typeof compile>> | null = null
 
-  return compiler.build(classes)
+  return async function buildCss(classes: string[]) {
+    try {
+      const compiler =
+        cachedCompiler ??
+        (await compile(tailwindEntry, {
+          base: process.cwd(),
+          onDependency() {},
+        }))
+
+      const css = compiler.build(classes)
+      cachedCompiler = compiler
+      return css
+    } catch (error) {
+      cachedCompiler = null
+      throw error
+    }
+  }
 }

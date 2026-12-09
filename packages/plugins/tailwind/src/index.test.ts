@@ -3,7 +3,7 @@ import { resolve } from "path"
 import { fromPartial, test } from "@dev/vitest"
 import type { OberonAdapter, OberonPluginAdapter, PageData } from "@oberoncms/core"
 import { createTimeOrderedId, NotImplementedError, ResponseError } from "@oberoncms/core"
-import { createPluginTest, createStorageAdapterFactory } from "@oberoncms/testing"
+import { createAdapterTest, createStorageAdapterFactory } from "@oberoncms/testing"
 import { z } from "zod"
 
 import { name as pluginName } from "../package.json" with { type: "json" }
@@ -60,7 +60,7 @@ const createAdapter = createStorageAdapterFactory({
   sqliteFile,
 })
 
-const tailwindTest = createPluginTest(test)
+const tailwindTest = createAdapterTest(test)
   .extend(
     "adapter",
     { scope: "worker" },
@@ -69,7 +69,7 @@ const tailwindTest = createPluginTest(test)
       return createAdapter(onCleanup)
     },
   )
-  .extend("plugin", { scope: "worker" }, async ({ adapter }) => {
+  .extend("plugin", async ({ adapter }) => {
     return tailwindPlugin({ getAdapter: () => adapter, phase: "runtime" })
   })
   .extend("create", async ({ adapter, plugin }) =>
@@ -369,7 +369,7 @@ tailwindTest.describe("tailwind plugin", { tags: ["ai", "issue-314", "issue-407"
         publishedBy: "test",
       })
 
-      await plugin.bootstrap?.()
+      await tailwindPlugin({ getAdapter: () => adapter, phase: "bootstrap" }).bootstrap?.()
       const reconciledResponse = await requestStylesheet(
         plugin,
         adapter,
@@ -484,4 +484,234 @@ tailwindTest.describe("tailwind plugin", { tags: ["ai", "issue-314", "issue-407"
       expect(retriedCss).toContain(".text-red-500")
     },
   )
+
+  tailwindTest.describe("concurrency and coalescing", { tags: ["ai", "issue-428"] }, () => {
+    tailwindTest(
+      "coalesces concurrent publishComponent calls without losing classes",
+      async ({ expect, adapter, plugin }) => {
+        const now = new Date("2025-01-01T00:00:00.000Z")
+        const classes = [
+          "underline",
+          "italic",
+          "font-bold",
+          "uppercase",
+          "p-1",
+          "p-2",
+          "text-red-500",
+          "md:grid",
+        ]
+
+        const revisions = await Promise.all(
+          classes.map(async (cls, index) => {
+            const key = `page-concurrent-${index}`
+            const revisionId = createTimeOrderedId()
+            await adapter.createComponent({
+              key,
+              type: "page",
+              path: `/concurrent-${index}`,
+              revisionId,
+              data: pageData(cls),
+              publish: false,
+              createdAt: now,
+              createdBy: "test@oberon.invalid",
+            })
+            return { key, revisionId }
+          }),
+        )
+
+        let stateWrites = 0
+        const firstWriteGate = Promise.withResolvers<undefined>()
+        const firstWriteReached = Promise.withResolvers<undefined>()
+
+        const gatedAdapter: OberonAdapter = {
+          ...adapter,
+          putKV: async (input) => {
+            if (input.key === "state") {
+              stateWrites += 1
+              if (stateWrites === 1) {
+                firstWriteReached.resolve(undefined)
+                await firstWriteGate.promise
+              }
+            }
+            return adapter.putKV(input)
+          },
+        }
+
+        let remainingDbWrites = 0
+        const allRemainingDbWritesDone = Promise.withResolvers<undefined>()
+
+        const publish = plugin.adapter!.publishComponent!({
+          getAdapter: () => gatedAdapter,
+          next: async (input) => {
+            const result = await adapter.publishComponent(input)
+            if (input.key !== revisions[0]!.key) {
+              remainingDbWrites += 1
+              if (remainingDbWrites === revisions.length - 1) {
+                allRemainingDbWritesDone.resolve(undefined)
+              }
+            }
+            return result
+          },
+        })
+
+        const firstPublish = publish({
+          key: revisions[0]!.key,
+          revisionId: revisions[0]!.revisionId,
+          publishedAt: now,
+          publishedBy: "test@oberon.invalid",
+        })
+
+        await firstWriteReached.promise
+
+        const remainingPublishes = revisions.slice(1).map(({ key, revisionId }) =>
+          publish({
+            key,
+            revisionId,
+            publishedAt: now,
+            publishedBy: "test@oberon.invalid",
+          }),
+        )
+
+        await allRemainingDbWritesDone.promise
+        await Promise.resolve()
+        firstWriteGate.resolve(undefined)
+        await Promise.all([firstPublish, ...remainingPublishes])
+
+        expect(stateWrites).toBe(2)
+
+        const css = await (
+          await requestStylesheet(plugin, adapter, await getStylesheetPath(adapter))
+        ).text()
+        for (const selector of [
+          ".underline",
+          ".italic",
+          ".font-bold",
+          ".uppercase",
+          ".p-1",
+          ".p-2",
+          ".text-red-500",
+          ".md\\:grid",
+        ]) {
+          expect(css).toContain(selector)
+        }
+      },
+    )
+
+    tailwindTest(
+      "recovers cleanly when a concurrent refresh fails while another publish is queued",
+      async ({ expect, adapter, plugin, publish }) => {
+        const now = new Date("2025-01-01T00:00:00.000Z")
+        await adapter.createComponent({
+          key: "page-base",
+          type: "page",
+          path: "/base",
+          revisionId: createTimeOrderedId(),
+          data: pageData("underline"),
+          publish: true,
+          createdAt: now,
+          createdBy: "test@oberon.invalid",
+        })
+        await plugin.bootstrap?.()
+        const baselinePath = await getStylesheetPath(adapter)
+
+        const failingRev = createTimeOrderedId()
+        await adapter.createComponent({
+          key: "page-fail",
+          type: "page",
+          path: "/fail",
+          revisionId: failingRev,
+          data: pageData("text-red-500"),
+          publish: false,
+          createdAt: now,
+          createdBy: "test@oberon.invalid",
+        })
+
+        const succeedingRev = createTimeOrderedId()
+        await adapter.createComponent({
+          key: "page-succeed",
+          type: "page",
+          path: "/succeed",
+          revisionId: succeedingRev,
+          data: pageData("font-bold"),
+          publish: false,
+          createdAt: now,
+          createdBy: "test@oberon.invalid",
+        })
+
+        const failingReached = Promise.withResolvers<undefined>()
+        const failingGate = Promise.withResolvers<undefined>()
+
+        const failingAdapter: OberonAdapter = {
+          ...adapter,
+          putKV: async () => {
+            failingReached.resolve(undefined)
+            await failingGate.promise
+            throw new Error("boom")
+          },
+        }
+
+        const failingPublish = plugin.adapter!.publishComponent!({
+          getAdapter: () => failingAdapter,
+          next: adapter.publishComponent,
+        })
+
+        const queuedDbFinished = Promise.withResolvers<undefined>()
+
+        const queuedPublish = plugin.adapter!.publishComponent!({
+          getAdapter: () => adapter,
+          next: async (input) => {
+            const result = await adapter.publishComponent(input)
+            queuedDbFinished.resolve(undefined)
+            return result
+          },
+        })
+
+        const failedPromise = failingPublish({
+          key: "page-fail",
+          revisionId: failingRev,
+          publishedAt: now,
+          publishedBy: "test@oberon.invalid",
+        })
+
+        await failingReached.promise
+
+        const succeededPromise = queuedPublish({
+          key: "page-succeed",
+          revisionId: succeedingRev,
+          publishedAt: now,
+          publishedBy: "test@oberon.invalid",
+        })
+
+        await queuedDbFinished.promise
+        await Promise.resolve()
+        failingGate.resolve(undefined)
+
+        await expect(failedPromise).rejects.toThrow(
+          new ResponseError("Failed to update Tailwind styles: boom"),
+        )
+        await expect(succeededPromise).resolves.toBeDefined()
+
+        const afterQueuedPath = await getStylesheetPath(adapter)
+        expect(afterQueuedPath).not.toBe(baselinePath)
+        const afterQueuedCss = await (
+          await requestStylesheet(plugin, adapter, afterQueuedPath)
+        ).text()
+        expect(afterQueuedCss).toContain(".underline")
+        expect(afterQueuedCss).toContain(".font-bold")
+
+        await publish({
+          key: "page-fail",
+          revisionId: failingRev,
+          publishedAt: now,
+          publishedBy: "test@oberon.invalid",
+        })
+        const retriedCss = await (
+          await requestStylesheet(plugin, adapter, await getStylesheetPath(adapter))
+        ).text()
+        expect(retriedCss).toContain(".underline")
+        expect(retriedCss).toContain(".font-bold")
+        expect(retriedCss).toContain(".text-red-500")
+      },
+    )
+  })
 })
