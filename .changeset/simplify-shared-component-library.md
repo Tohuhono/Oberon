@@ -1,6 +1,5 @@
 ---
 "@oberoncms/core": patch
-"@dev/playwright": patch
 ---
 
 Use the standard CMS layout for the Shared components Library, with a compact table for names,
