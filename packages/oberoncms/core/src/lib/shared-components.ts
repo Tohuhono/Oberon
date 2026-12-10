@@ -1,5 +1,4 @@
 import { migrate, walkTree, type ComponentData, type Config, type Data } from "@puckeditor/core"
-import { createElement, Fragment } from "react"
 
 import type {
   OberonAdapter,
@@ -158,34 +157,6 @@ export function getSharedInstanceProps(sharedComponent: Data, config: Config) {
   }
 
   return { fields, defaultProps }
-}
-
-export function countSharedComponentReferences(
-  consumers: ReadonlyArray<{ key: string; data: PageData }>,
-  config: Config,
-) {
-  const walkConfig: Config = { ...config, components: { ...config.components } }
-  for (const consumer of consumers) {
-    if (!isSharedComponentKey(consumer.key) || walkConfig.components[consumer.key]) continue
-    const { fields } = getSharedInstanceProps(consumer.data, walkConfig)
-    walkConfig.components[consumer.key] = { fields, render: () => createElement(Fragment) }
-  }
-
-  const counts = new Map<string, number>()
-  for (const consumer of consumers) {
-    const references = new Set<string>()
-    walkTree(migrate(consumer.data, walkConfig), walkConfig, (content) => {
-      for (const node of content) {
-        if (isSharedComponentKey(node.type) && node.type !== consumer.key) {
-          references.add(node.type)
-        }
-      }
-    })
-    for (const referencedKey of references) {
-      counts.set(referencedKey, (counts.get(referencedKey) ?? 0) + 1)
-    }
-  }
-  return counts
 }
 
 export function sharedComponentEditorUrl(key: string, returnTo?: string | null) {

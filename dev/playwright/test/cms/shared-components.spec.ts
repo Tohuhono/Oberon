@@ -5,7 +5,7 @@ import { dragComponent, insertComponent, insertTextComponent } from "../helpers/
 
 async function createSharedComponent(cms: Page, name: string) {
   await cms.goto("/cms/library")
-  await cms.getByRole("button", { name: "+ New Shared component", exact: true }).click()
+  await cms.getByRole("button", { name: "New Shared component", exact: true }).click()
   const dialog = cms.getByRole("dialog", { name: "New Shared component" })
   const create = dialog.getByRole("button", { name: "Create Shared component", exact: true })
   await expect(create).toBeDisabled()
@@ -21,24 +21,24 @@ async function publishSharedComponent(cms: Page) {
   await expect(cms.getByText(/^Successfully published /u)).toBeVisible()
 }
 
-function getSharedComponentCard(cms: Page, name: string) {
-  return cms.getByRole("article").filter({
-    has: cms.getByRole("heading", { name, exact: true }),
+function getSharedComponentRow(cms: Page, name: string) {
+  return cms.getByRole("row").filter({
+    has: cms.getByRole("rowheader", { name, exact: true }),
   })
 }
 
-async function deleteSharedComponent(card: ReturnType<typeof getSharedComponentCard>, cms: Page) {
-  await card.getByRole("button", { name: "Delete", exact: true }).click()
+async function deleteSharedComponent(row: ReturnType<typeof getSharedComponentRow>, cms: Page) {
+  await row.getByRole("button", { name: "Delete", exact: true }).click()
   const confirmation = cms.getByRole("dialog", { name: "Delete Shared component?" })
   await confirmation.getByRole("button", { name: "Delete", exact: true }).click()
-  await expect(card).toHaveCount(0)
+  await expect(row).toHaveCount(0)
 }
 
 async function cleanUpSharedComponent(cms: Page, name: string) {
   await cms.goto("/cms/library")
   await expect(cms.getByRole("heading", { name: "Shared components", exact: true })).toBeVisible()
-  const card = getSharedComponentCard(cms, name)
-  if (await card.count()) await deleteSharedComponent(card, cms)
+  const row = getSharedComponentRow(cms, name)
+  if (await row.count()) await deleteSharedComponent(row, cms)
 }
 
 const test = base.extend<{ sharedName: string; navigationName: string }>({
@@ -90,7 +90,7 @@ test.describe("CMS Shared components", { tag: "@cms" }, () => {
       await expect(page.getByText(text, { exact: true })).toBeVisible()
 
       await cms.goto("/cms/library")
-      await deleteSharedComponent(getSharedComponentCard(cms, sharedName), cms)
+      await deleteSharedComponent(getSharedComponentRow(cms, sharedName), cms)
       await expect(async () => {
         const reloaded = await page.reload({ waitUntil: "domcontentloaded" })
         expect(reloaded?.status()).toBe(200)

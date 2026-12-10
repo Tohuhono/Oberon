@@ -61,15 +61,11 @@ export function OberonClient({ config }: { config: OberonClientConfig }) {
     )
   }
 
-  if (action === "library") {
-    return <SharedComponents sharedComponents={data} config={config} />
-  }
-
   if (action === "releases") {
     return <Releases data={data} />
   }
 
-  if (["users", "images", "pages", "site"].includes(action)) {
+  if (["users", "images", "pages", "site", "library"].includes(action)) {
     return (
       <>
         {/* TODO fix path to be dynamic */}
@@ -86,6 +82,7 @@ export function OberonClient({ config }: { config: OberonClientConfig }) {
             {action === "images" && <Images images={data} />}
             {action === "pages" && <Pages pages={data} />}
             {action === "site" && <Site config={data} />}
+            {action === "library" && <SharedComponents sharedComponents={data} />}
           </div>
         </div>
       </>

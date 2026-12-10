@@ -4,7 +4,6 @@ import { createElement, type ReactNode } from "react"
 
 import { AddComponentSchema, type PageData } from "./dtd"
 import {
-  countSharedComponentReferences,
   createExposedPropKey,
   createSharedComponent,
   getExposableFields,
@@ -157,61 +156,5 @@ describe("Shared components domain module", { tags: ["ai", "feature-shared-compo
       className__empty: "",
       content__slot: [],
     })
-  })
-
-  it("counts distinct Consumer references across nested Exposed slots and ignores self-references", () => {
-    const bodyKey = createExposedPropKey("content")
-    const consumers: Array<{ key: string; data: PageData }> = [
-      {
-        key: "/_shared/layout",
-        data: {
-          root: {
-            props: {
-              title: "Layout",
-              exposures: [{ key: bodyKey, nodeId: "c1", prop: "content", label: "Body" }],
-            },
-          },
-          content: [{ type: "Container", props: { id: "c1", content: [] } }],
-        },
-      },
-      {
-        key: "/_shared/badge",
-        data: {
-          root: { props: { title: "Badge", exposures: [] } },
-          content: [{ type: "/_shared/badge", props: { id: "self" } }],
-        },
-      },
-      {
-        key: "/_shared/card",
-        data: {
-          root: { props: { title: "Card", exposures: [] } },
-          content: [
-            {
-              type: "/_shared/layout",
-              props: {
-                id: "layout-1",
-                [bodyKey]: [
-                  { type: "/_shared/badge", props: { id: "b1" } },
-                  { type: "/_shared/badge", props: { id: "b2" } },
-                ],
-              },
-            },
-          ],
-        },
-      },
-      {
-        key: "/about",
-        data: {
-          root: {},
-          content: [{ type: "/_shared/badge", props: { id: "b3" } }],
-        },
-      },
-    ]
-
-    const counts = countSharedComponentReferences(consumers, baseConfig)
-
-    expect(counts.get("/_shared/layout")).toBe(1)
-    expect(counts.get("/_shared/badge")).toBe(2)
-    expect(counts.get("/_shared/card")).toBeUndefined()
   })
 })
