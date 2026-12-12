@@ -1,5 +1,52 @@
 # @oberoncms/sqlite
 
+## 0.10.0
+
+### Minor Changes
+
+- fd254b5: Upgrade Drizzle ORM and Kit to 1.0.0-rc.6. Convert the existing migration histories to
+  the v1 folder format and preserve their SQL and the Page storage schema. Generate migrations from
+  each database Plugin's schema entry point after its workspace dependencies build. Store the
+  migrations with the Plugin that applies them.
+- 61b8438: Store Pages as Component records of type `page`. Migrate existing Pages with their paths,
+  Puck data, and publication metadata.
+
+  Breaking. Replace Page-specific Adapter capabilities, actions, and schemas with Component
+  operations. Update custom Plugins and action transports to use the new operations. `getComponent`
+  reads a record by key, and `listComponents` lists metadata by type. Use `updateComponent` in
+  Plugins and `publishComponent` in action transports. Use `componentTag` for Component cache tags.
+
+- 6348d5e: Add server-side Component Revisions, Unpublish, Page path renames, and batched Releases
+  with authenticated single-Component and whole-site Release overlay previews.
+
+  Breaking. Replace single-table Component storage with four collections (`pages`, `components`,
+  `revisions`, `releases`) with dissociated Page paths and materialized `publishedData`. Update
+  custom Database Plugins and action transports to implement the new Component, Revision, Page
+  route, and Release operations and `pathTag`/`componentTag` cache namespaces.
+
+### Patch Changes
+
+- a12a991: Allow `listComponents` to omit its Component type filter, parse `getComponent` rows with
+  `ComponentRecordSchema`, and reject `updateComponent` key conflicts with a different Component
+  type.
+- aa5944a: Update published packages to the latest dependency versions.
+- Updated dependencies [4263162]
+- Updated dependencies [22dcfae]
+- Updated dependencies [6cf3e45]
+- Updated dependencies [9caa019]
+- Updated dependencies [515a5e0]
+- Updated dependencies [a12a991]
+- Updated dependencies [aa5944a]
+- Updated dependencies [61b8438]
+- Updated dependencies [0d5f7b8]
+- Updated dependencies [6348d5e]
+- Updated dependencies [6e8aeaa]
+- Updated dependencies [3989a8f]
+- Updated dependencies [123cf94]
+- Updated dependencies [94082c5]
+- Updated dependencies [48e3a22]
+  - @oberoncms/core@0.22.0
+
 ## 0.9.0
 
 ### Minor Changes
