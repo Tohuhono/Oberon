@@ -128,7 +128,7 @@ function SharedComponentInstance({
     if (!isEditing) return createElement(Fragment)
     return (
       <p className="rounded border border-dashed p-2 text-sm">
-        {`Circular Shared component reference: ${getSharedComponentTitle(sharedComponent, componentKey)}`}
+        {`Circular Custom component reference: ${getSharedComponentTitle(sharedComponent, componentKey)}`}
       </p>
     )
   }
@@ -164,7 +164,7 @@ export function withSharedComponents(
   const components: Config["components"] = { ...config.components }
   const categories: NonNullable<Config["categories"]> = {
     ...config.categories,
-    "Shared components": { title: "Shared components", components: Object.keys(library) },
+    "Custom components": { title: "Custom components", components: Object.keys(library) },
   }
   const sharedConfig: Config = {
     ...config,

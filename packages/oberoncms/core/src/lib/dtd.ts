@@ -730,6 +730,7 @@ type DescriminatedContext =
       data: OberonEditorComponent
       sharedComponents: SharedComponentLibrary
       revisions: OberonRevisionMeta[]
+      releases: OberonRelease[]
       returnTo: string | null
     }
   | {

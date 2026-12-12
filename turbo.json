@@ -56,7 +56,6 @@
         ".env*",
         ".oberon/**",
         "!.oberon/db/oberon.db*",
-        "!.oberon/db-reset",
         "plugins/**",
         "!.turbo/**",
         "!.next/**",

@@ -85,13 +85,14 @@ async function getContext(
       if (!resolved) {
         return adapter.notFound()
       }
-      const [revision, revisions, sharedComponents] = await Promise.all([
+      const [revision, revisions, sharedComponents, releases] = await Promise.all([
         adapter.getRevision({
           componentKey: resolved.component.key,
           revisionId: resolved.component.latestRevisionId,
         }),
         adapter.listRevisions({ componentKey: resolved.component.key }),
         getSharedComponentLibrary(adapter),
+        adapter.listReleases(),
       ])
       if (!revision) {
         return adapter.notFound()
@@ -107,6 +108,7 @@ async function getContext(
         },
         sharedComponents,
         revisions,
+        releases: releases.filter((release) => release.status === "open"),
         returnTo: pageEditorReturnPath(searchParams.returnTo),
       }
     }

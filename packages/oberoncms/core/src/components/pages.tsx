@@ -2,22 +2,19 @@
 
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Button, buttonVariants } from "@tohuhono/ui/button"
-import { LocalDate } from "@tohuhono/ui/date"
 import { Form, FormControl, FormField, FormItem, FormMessage } from "@tohuhono/ui/form"
 import { Grid, GridHeading } from "@tohuhono/ui/grid"
 import { Input } from "@tohuhono/ui/input"
 import { Link } from "@tohuhono/ui/link"
-import { Fragment, useOptimistic, useTransition } from "react"
+import { Fragment, useOptimistic, useState, useTransition } from "react"
 import { useForm } from "react-hook-form"
 import { z } from "zod"
 
 import { clearLocalData } from "../hooks/use-local-data"
 import { useOberonActions } from "../hooks/use-oberon"
 import { PagePathSchema, type OberonPageMeta } from "../lib/dtd"
-import { getPublicationStatusLabel, parsePagePath } from "../lib/utils"
+import { parsePagePath } from "../lib/utils"
 import { ConfirmDialog } from "./confirm-dialog"
-import { RenamePageDialog } from "./pages/rename-page-dialog"
-import { StatusBadge } from "./status-badge"
 
 const AddPagePathSchema = z.object({ path: PagePathSchema })
 
@@ -48,8 +45,7 @@ function createPendingPage(path: string): OberonPageMeta {
 }
 
 const useOberonPages = (pages: OberonPageMeta[]) => {
-  const { deleteComponent, addComponent, getRevision, unpublishComponent, renamePage } =
-    useOberonActions()
+  const { deleteComponent, addComponent, getRevision, renamePage } = useOberonActions()
   const [optimisticPages, optimisticPageUpdate] = useOptimistic<OberonPageMeta[]>(pages)
   const [isPending, startTransition] = useTransition()
 
@@ -73,32 +69,16 @@ const useOberonPages = (pages: OberonPageMeta[]) => {
         await addComponent({ path: newPath, type: "page", data: revision?.data })
       })
     },
-    unpublishPage: (target: OberonPageMeta) => {
+    renamePage: (target: OberonPageMeta, newPath: string) => {
       startTransition(async () => {
         optimisticPageUpdate(
           optimisticPages.map((page) =>
-            page.key === target.key ? { ...page, pending: true } : page,
+            page.key === target.key ? { ...page, path: newPath, pending: true } : page,
           ),
         )
-        await unpublishComponent({ key: target.key })
+        await renamePage({ oldPath: target.path, newPath })
       })
     },
-    renamePagePath: (target: OberonPageMeta, newPath: string) =>
-      new Promise<void>((resolve, reject) => {
-        startTransition(async () => {
-          optimisticPageUpdate(
-            optimisticPages.map((page) =>
-              page.key === target.key ? { ...page, path: newPath, pending: true } : page,
-            ),
-          )
-          try {
-            await renamePage({ oldPath: target.path, newPath })
-            resolve()
-          } catch (error) {
-            reject(error)
-          }
-        })
-      }),
     deletePage: (target: OberonPageMeta) => {
       startTransition(async () => {
         optimisticPageUpdate(
@@ -114,57 +94,120 @@ const useOberonPages = (pages: OberonPageMeta[]) => {
   }
 }
 
+function useInlinePageRename(path: string, onRename: (newPath: string) => void) {
+  const [isEditing, setIsEditing] = useState(false)
+  const [draftPath, setDraftPath] = useState(path)
+  const [error, setError] = useState<string | null>(null)
+
+  const startEditing = () => {
+    setDraftPath(path)
+    setError(null)
+    setIsEditing(true)
+  }
+
+  const cancel = () => {
+    setIsEditing(false)
+    setDraftPath(path)
+    setError(null)
+  }
+
+  const commit = () => {
+    if (!isEditing) return
+    if (draftPath === path) {
+      cancel()
+      return
+    }
+    const parsed = PagePathSchema.safeParse(draftPath)
+    if (!parsed.success) {
+      setError(parsed.error.issues[0]?.message ?? "Invalid page path")
+      return
+    }
+    setIsEditing(false)
+    setError(null)
+    onRename(parsed.data)
+  }
+
+  return {
+    isEditing,
+    draftPath,
+    error,
+    startEditing,
+    cancel,
+    commit,
+    updateDraft: (value: string) => {
+      setDraftPath(parsePagePath(value))
+      setError(null)
+    },
+  }
+}
+
+function EditablePagePath({
+  path,
+  pending,
+  onRename,
+}: {
+  path: string
+  pending?: boolean
+  onRename: (newPath: string) => void
+}) {
+  const { isEditing, draftPath, error, startEditing, cancel, commit, updateDraft } =
+    useInlinePageRename(path, onRename)
+
+  if (!isEditing) {
+    return (
+      <Button variant="ghost" size="link" disabled={pending} onClick={startEditing}>
+        {path}
+      </Button>
+    )
+  }
+
+  return (
+    <form
+      className="space-y-1"
+      onSubmit={(e) => {
+        e.preventDefault()
+        commit()
+      }}
+    >
+      <Input
+        aria-label={`Rename ${path}`}
+        className="h-6 px-2 text-base"
+        value={draftPath}
+        autoFocus
+        disabled={pending}
+        onChange={(e) => updateDraft(e.currentTarget.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            cancel()
+          }
+        }}
+      />
+      {error && (
+        <p role="alert" className="text-xs text-destructive">
+          {error}
+        </p>
+      )}
+    </form>
+  )
+}
+
 function PageRow({
   page,
   onCopy,
-  onUnpublish,
   onRename,
   onDelete,
 }: {
   page: OberonPageMeta
   onCopy: () => void
-  onUnpublish: () => void
-  onRename: (newPath: string) => Promise<void>
+  onRename: (newPath: string) => void
   onDelete: () => void
 }) {
-  const { path, updatedBy, updatedAt, publishedRevisionId, latestRevisionId, pending } = page
-  const isPublished = publishedRevisionId !== null
+  const { path, pending } = page
 
   return (
     <Fragment>
-      <Link
-        className={buttonVariants({
-          variant: "ghost",
-          size: "link",
-          className: "no-underline",
-        })}
-        href={path}
-        prefetch={false}
-      >
-        {path}
-      </Link>
-      <div className="flex items-center gap-1 text-xs">
-        <StatusBadge>
-          {getPublicationStatusLabel({ publishedRevisionId, latestRevisionId })}
-        </StatusBadge>
-        {isPublished && (
-          <Button
-            aria-label={`Unpublish ${path}`}
-            variant="ghost"
-            size="sm"
-            onClick={onUnpublish}
-            disabled={pending}
-          >
-            Unpublish
-          </Button>
-        )}
-      </div>
-      <div className="text-sm">
-        <LocalDate date={updatedAt} />
-      </div>
-      <div aria-label={`${path} updated by`} className="text-sm">
-        {updatedBy}
-      </div>
+      <EditablePagePath path={path} pending={pending} onRename={onRename} />
       {pending ? (
         <Button size="sm" disabled>
           Edit
@@ -181,8 +224,6 @@ function PageRow({
           Edit
         </Link>
       )}
-
-      <RenamePageDialog currentPath={path} disabled={pending} onRename={onRename} />
 
       <Button aria-label={`Copy ${path}`} size="sm" onClick={onCopy} disabled={pending}>
         Copy
@@ -209,7 +250,7 @@ function PageRow({
 }
 
 export function Pages({ pages: serverPages }: { pages: OberonPageMeta[] }) {
-  const { pages, isPending, deletePage, addPage, copyPage, unpublishPage, renamePagePath } =
+  const { pages, isPending, deletePage, addPage, copyPage, renamePage } =
     useOberonPages(serverPages)
 
   const form = useForm<z.infer<typeof AddPagePathSchema>>({
@@ -220,12 +261,9 @@ export function Pages({ pages: serverPages }: { pages: OberonPageMeta[] }) {
   })
 
   return (
-    <Grid className="grid-cols-[1fr_auto_auto_auto_auto_auto_auto_auto]">
+    <Grid className="grid-cols-[1fr_auto_auto_auto]">
       <GridHeading>Path</GridHeading>
-      <GridHeading>Status</GridHeading>
-      <GridHeading>Updated</GridHeading>
-      <GridHeading>By</GridHeading>
-      <GridHeading className="col-span-4" />
+      <GridHeading className="col-span-3" />
       <Form {...form}>
         <form
           className="contents"
@@ -254,8 +292,7 @@ export function Pages({ pages: serverPages }: { pages: OberonPageMeta[] }) {
               </FormItem>
             )}
           />
-          <div className="col-span-3 row-span-2" />
-          <Button type="submit" className="col-span-4 row-span-2" disabled={isPending}>
+          <Button type="submit" className="col-span-3 row-span-2" disabled={isPending}>
             Add Page
           </Button>
         </form>
@@ -265,8 +302,7 @@ export function Pages({ pages: serverPages }: { pages: OberonPageMeta[] }) {
           key={page.key}
           page={page}
           onCopy={() => copyPage(page)}
-          onUnpublish={() => unpublishPage(page)}
-          onRename={(newPath) => renamePagePath(page, newPath)}
+          onRename={(newPath) => renamePage(page, newPath)}
           onDelete={() => deletePage(page)}
         />
       ))}

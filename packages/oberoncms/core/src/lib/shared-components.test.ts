@@ -11,7 +11,7 @@ import {
   getSharedInstanceProps,
   isExposedPropKey,
   isSharedComponentKey,
-  removeSharedExposure,
+  pruneSharedExposures,
   renameSharedExposure,
   toggleSharedExposure,
 } from "./shared-components"
@@ -55,7 +55,7 @@ describe("Shared components domain module", { tags: ["ai", "feature-shared-compo
     expect(isExposedPropKey(42, "className")).toBe(false)
   })
 
-  it("toggles, renames, and removes exposures while preserving keys across renames", () => {
+  it("toggles and renames exposures while preserving keys across renames", () => {
     const exposed = toggleSharedExposure(
       [],
       { nodeId: "heading-1", prop: "text", label: "Heading" },
@@ -79,9 +79,38 @@ describe("Shared components domain module", { tags: ["ai", "feature-shared-compo
 
     const unexposed = toggleSharedExposure(renamed, { nodeId: "heading-1", prop: "text" }, false)
     expect(unexposed).toEqual([])
+  })
 
-    const removed = removeSharedExposure(renamed, first.key)
-    expect(removed).toEqual([])
+  it("prunes orphaned and invalid exposures while leaving valid data unchanged", () => {
+    const validExposure = { key: "text__authored", nodeId: "t1", prop: "text", label: "Title" }
+    const nestedExposure = { key: "text__nested", nodeId: "inside", prop: "text", label: "Nested" }
+    const sharedData: PageData = {
+      root: {
+        props: {
+          title: "Card",
+          exposures: [
+            validExposure,
+            nestedExposure,
+            { key: "text__missing", nodeId: "gone", prop: "text", label: "Missing" },
+            { key: "id__reserved", nodeId: "t1", prop: "id", label: "Reserved" },
+          ],
+        },
+      },
+      content: [
+        { type: "Text", props: { id: "t1", text: "Authored" } },
+        {
+          type: "Container",
+          props: {
+            id: "c1",
+            content: [{ type: "Text", props: { id: "inside", text: "Source child" } }],
+          },
+        },
+      ],
+    }
+
+    const pruned = pruneSharedExposures(sharedData, baseConfig)
+    expect(pruned.root.props?.exposures).toEqual([validExposure, nestedExposure])
+    expect(pruneSharedExposures(pruned, baseConfig)).toBe(pruned)
   })
 
   it("filters out reserved props and Shared component instances when discovering exposable fields", () => {

@@ -60,7 +60,7 @@ export function getTitle(action: ClientAction, slug?: string) {
     case "pages":
       return "Manage Pages"
     case "library":
-      return "Shared components"
+      return "Library"
     case "releases":
       return "Releases"
     case "site":

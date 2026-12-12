@@ -19,7 +19,7 @@ server cannot protect private content on a cache hit.
 The custom Plugin uses `pathTag` and `componentTag` from `@oberoncms/core` to create stable cache
 tags for Page paths and Component keys. It tags every `getPageByPath` lookup by path and every
 `getPublishedComponent` read by Component key, including missing Pages, unpublished Components, and
-Shared components read during Page rendering.
+Custom components read during Page rendering.
 
 Publication writes invalidate the matching tags:
 

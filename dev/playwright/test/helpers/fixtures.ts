@@ -26,11 +26,7 @@ function getTestKey(testInfo: TestInfo) {
   return `${fileKey}_${titleKey}_${testInfo.parallelIndex}_${testInfo.repeatEachIndex}_${testInfo.retry}_${testInfo.workerIndex}`
 }
 
-export async function expectCmsPagePersisted(
-  page: Page,
-  key: string,
-  updatedBy = "test@tohuhono.com",
-) {
+export async function expectCmsPagePersisted(page: Page, key: string) {
   const deleteButtons = page.getByRole("button", { name: `Delete ${key}`, exact: true })
 
   await expect
@@ -47,15 +43,7 @@ export async function expectCmsPagePersisted(
     })
     .toBe(true)
 
-  await expect
-    .poll(async () => {
-      const updatedByCells = await page
-        .getByLabel(`${key} updated by`, { exact: true })
-        .allTextContents()
-
-      return updatedByCells.includes(updatedBy)
-    })
-    .toBe(true)
+  await expect(page.locator(`a[href="/cms/edit${key}"]`)).toBeVisible()
 }
 
 async function createCmsPage(page: Page, key: string) {
@@ -66,7 +54,7 @@ async function createCmsPage(page: Page, key: string) {
   const addPageButton = page.getByRole("button", { name: "Add Page" })
   await expect(addPageButton).toBeEnabled()
   await addPageButton.click()
-  await expect(page.getByRole("link", { name: key, exact: true })).toBeVisible()
+  await expect(page.getByRole("button", { name: key, exact: true })).toBeVisible()
   await expectCmsPagePersisted(page, key)
 }
 
@@ -74,23 +62,23 @@ async function deleteCmsPages(page: Page, key: string) {
   await page.goto("/cms/pages")
   await expect(page.getByLabel("Page path", { exact: true })).toBeEditable()
 
-  const links = page.getByRole("link", { name: key })
+  const pathButtons = page.getByRole("button", { name: new RegExp(`^${key}`, "u") })
 
-  const count = await links.count()
+  const count = await pathButtons.count()
   for (let index = 0; index < count; index++) {
-    const pageKey = await links.first().getAttribute("href")
+    const pageKey = (await pathButtons.first().textContent())?.trim()
     if (!pageKey) {
-      throw new Error(`Missing Page key on cleanup link for ${key}`)
+      throw new Error(`Missing Page key on cleanup button for ${key}`)
     }
     const deleteButton = page.getByRole("button", { name: `Delete ${pageKey}`, exact: true })
     await expect(deleteButton).toBeEnabled()
     await deleteButton.click()
     const confirmation = page.getByRole("dialog", { name: "Delete Page?" })
     await confirmation.getByRole("button", { name: "Delete", exact: true }).click()
-    await expect(page.getByRole("link", { name: pageKey, exact: true })).not.toBeVisible()
+    await expect(page.getByRole("button", { name: pageKey, exact: true })).not.toBeVisible()
   }
 
-  expect(await links.count()).toBe(0)
+  expect(await pathButtons.count()).toBe(0)
 }
 
 export const test = base.extend<{

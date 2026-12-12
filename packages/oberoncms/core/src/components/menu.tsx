@@ -49,7 +49,7 @@ export const Menu = ({
         </Link>
         {showLibrary && (
           <Link className={buttonVariants({ variant: "outline", size: "sm" })} href="/cms/library">
-            Shared
+            Library
           </Link>
         )}
         {showReleases && (

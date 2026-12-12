@@ -61,6 +61,7 @@ describe("server routing surfaces", { tags: ["ai", "feature-remove-nextjs-from-c
       getRevision: async ({ componentKey }: { componentKey: string }) => makeRevision(componentKey),
       listRevisions: async () => [],
       listComponents: async () => [],
+      listReleases: async () => [],
     })
     await expect(
       getOberonClientContext({

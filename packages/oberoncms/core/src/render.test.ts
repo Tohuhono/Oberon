@@ -120,7 +120,7 @@ describe(
       const publicRender = await Render({ config: appConfig, data, sharedComponents: library })
       const publicHtml = await new Response(await renderToReadableStream(publicRender)).text()
       expect(publicHtml.match(/Header content/gu)).toHaveLength(1)
-      expect(publicHtml).not.toContain("Circular Shared component reference")
+      expect(publicHtml).not.toContain("Circular Custom component reference")
       expect(publicHtml).not.toContain("Shared component unavailable")
     })
 
