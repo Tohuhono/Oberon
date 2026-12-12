@@ -1,5 +1,55 @@
 # @oberoncms/plugin-development
 
+## 0.4.0
+
+### Minor Changes
+
+- 61b8438: Store Pages as Component records of type `page`. Migrate existing Pages with their paths,
+  Puck data, and publication metadata.
+
+  Breaking. Replace Page-specific Adapter capabilities, actions, and schemas with Component
+  operations. Update custom Plugins and action transports to use the new operations. `getComponent`
+  reads a record by key, and `listComponents` lists metadata by type. Use `updateComponent` in
+  Plugins and `publishComponent` in action transports. Use `componentTag` for Component cache tags.
+
+- 6348d5e: Add server-side Component Revisions, Unpublish, Page path renames, and batched Releases
+  with authenticated single-Component and whole-site Release overlay previews.
+
+  Breaking. Replace single-table Component storage with four collections (`pages`, `components`,
+  `revisions`, `releases`) with dissociated Page paths and materialized `publishedData`. Update
+  custom Database Plugins and action transports to implement the new Component, Revision, Page
+  route, and Release operations and `pathTag`/`componentTag` cache namespaces.
+
+### Patch Changes
+
+- a12a991: Allow `listComponents` to omit its Component type filter, parse `getComponent` rows with
+  `ComponentRecordSchema`, and reject `updateComponent` key conflicts with a different Component
+  type.
+- aa5944a: Update published packages to the latest dependency versions.
+- 6e8aeaa: Add a Shared components library so authors can reuse published trees with per-instance
+  props and slots. `initOberon` returns `{ adapter, Render }`, binding a server component that
+  resolves referenced Shared components automatically. Editors and public routes render instances
+  from the current published Shared component. Authors can delete Shared components that are in use.
+  The editor shows unavailable references and exposure targets, and public output omits unavailable
+  content. The Tailwind Plugin collects Exposed `className` values and Instance-owned content.
+  Component data migrations cover Shared components and Pages.
+- Updated dependencies [4263162]
+- Updated dependencies [22dcfae]
+- Updated dependencies [6cf3e45]
+- Updated dependencies [9caa019]
+- Updated dependencies [515a5e0]
+- Updated dependencies [a12a991]
+- Updated dependencies [aa5944a]
+- Updated dependencies [61b8438]
+- Updated dependencies [0d5f7b8]
+- Updated dependencies [6348d5e]
+- Updated dependencies [6e8aeaa]
+- Updated dependencies [3989a8f]
+- Updated dependencies [123cf94]
+- Updated dependencies [94082c5]
+- Updated dependencies [48e3a22]
+  - @oberoncms/core@0.22.0
+
 ## 0.3.0
 
 ### Minor Changes

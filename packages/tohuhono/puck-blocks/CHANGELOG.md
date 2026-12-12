@@ -1,5 +1,43 @@
 # @tohuhono/puck-blocks
 
+## 0.16.0
+
+### Minor Changes
+
+- 733bb65: Fixed dynamic helper not not resolving on server
+- 94082c5: Add the headless `@tohuhono/tailwind-class-editor` engine, the
+  `@tohuhono/ui/tailwind-class-editor` component, and the lazy-loaded `tailwindClassField` Puck
+  custom field in `@oberoncms/core`, wired into `@tohuhono/puck-blocks` (`Container`, `Prose`, and
+  `Text`).
+
+### Patch Changes
+
+- aa5944a: Update published packages to the latest dependency versions.
+- 762b086: Sort Tailwind CSS classes with oxfmt using the official Tailwind CSS class order.
+- 48e3a22: Apply stricter lint rules, remove variable shadowing, and keep editor, calendar, and
+  chart component identities stable.
+- Updated dependencies [4263162]
+- Updated dependencies [22dcfae]
+- Updated dependencies [57c8972]
+- Updated dependencies [6cf3e45]
+- Updated dependencies [9caa019]
+- Updated dependencies [515a5e0]
+- Updated dependencies [a12a991]
+- Updated dependencies [aa5944a]
+- Updated dependencies [733bb65]
+- Updated dependencies [61b8438]
+- Updated dependencies [0d5f7b8]
+- Updated dependencies [6348d5e]
+- Updated dependencies [6e8aeaa]
+- Updated dependencies [3989a8f]
+- Updated dependencies [123cf94]
+- Updated dependencies [762b086]
+- Updated dependencies [94082c5]
+- Updated dependencies [48e3a22]
+  - @oberoncms/core@0.22.0
+  - @tohuhono/utils@0.16.3
+  - @tohuhono/ui@0.19.0
+
 ## 0.15.1
 
 ### Patch Changes
