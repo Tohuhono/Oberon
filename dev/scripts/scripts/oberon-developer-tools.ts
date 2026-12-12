@@ -37,7 +37,13 @@ if (action === "turbo") {
       const database = resolve(workspaceDir, ".oberon/db/oberon.db")
 
       console.warn(`Reset development database in ${workspaceDir}`)
-      await rimraf([database, `${database}-wal`, `${database}-shm`, `${database}-journal`])
+      await rimraf([
+        database,
+        `${database}-wal`,
+        `${database}-shm`,
+        `${database}-journal`,
+        resolve(workspaceDir, ".next/cache/fetch-cache"),
+      ])
       await mkdir(resolve(workspaceDir, ".oberon"), { recursive: true })
       await writeFile(resolve(workspaceDir, ".oberon/db-reset"), randomUUID())
     }
