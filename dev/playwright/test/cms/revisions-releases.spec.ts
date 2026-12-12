@@ -49,14 +49,17 @@ test.describe("CMS Revisions, Unpublish, Rename, and Releases", { tag: "@cms" },
         cms.getByText("Restored revision as new unpublished Revision", { exact: true }),
       ).toBeVisible()
 
-      await cms.getByRole("tab", { name: "Page Settings", exact: true }).click()
-      await cms.getByLabel("Page path", { exact: true }).fill(renamedPath)
-      await cms.getByRole("button", { name: "Publish", exact: true }).click()
-      await expect(cms).toHaveURL(new RegExp(`/cms/edit${renamedPath}$`, "u"))
+      await cms.goto("/cms/pages")
+      await cms.getByRole("button", { name: cmsSeededPageKey, exact: true }).click()
+      const renameInput = cms.getByLabel(`Rename ${cmsSeededPageKey}`, { exact: true })
+      await renameInput.fill(renamedPath)
+      await renameInput.press("Enter")
+      await expectCmsPagePersisted(cms, renamedPath)
 
       expect((await request.get(cmsSeededPageKey, { headers: htmlHeaders })).status()).toBe(404)
       expect((await request.get(renamedPath, { headers: htmlHeaders })).status()).toBe(200)
 
+      await cms.goto(`/cms/edit${renamedPath}`)
       await cms.getByRole("button", { name: "Unpublish", exact: true }).click()
       await expect(cms.getByText("Unpublished component", { exact: true })).toBeVisible()
       expect((await request.get(renamedPath, { headers: htmlHeaders })).status()).toBe(404)
@@ -72,7 +75,7 @@ test.describe("CMS Revisions, Unpublish, Rename, and Releases", { tag: "@cms" },
         .getByRole("dialog", { name: "Delete Page?" })
         .getByRole("button", { name: "Delete", exact: true })
         .click()
-      await expect(cms.getByRole("link", { name: renamedPath, exact: true })).toBeHidden()
+      await expect(cms.getByRole("button", { name: renamedPath, exact: true })).toBeHidden()
     },
   )
 
@@ -86,7 +89,6 @@ test.describe("CMS Revisions, Unpublish, Rename, and Releases", { tag: "@cms" },
       const pickerReleaseB = `Picker B ${testKey} ${unique}`
       const initialStagedText = `Initial staged via release ${testKey} ${unique}`
       const stagedText = `Staged via release ${testKey} ${unique}`
-      const movedPath = `${cmsSeededPageKey}_released_${unique}`
       const htmlHeaders = { Accept: "text/html" }
       const stageButton = cms.getByRole("button", { name: "Stage", exact: true })
       const stageDialog = cms.getByRole("dialog", { name: "Stage in Release" })
@@ -115,7 +117,6 @@ test.describe("CMS Revisions, Unpublish, Rename, and Releases", { tag: "@cms" },
       await expect(cms.getByText(releaseTitle, { exact: true })).toBeVisible()
 
       await cms.goto(`/cms/edit${cmsSeededPageKey}`)
-      await cms.getByLabel("Page path", { exact: true }).fill(movedPath)
       await insertTextComponent(cms)
       await cms.getByRole("textbox", { name: "text", exact: true }).fill(initialStagedText)
       await expect(stageButton).toBeEnabled()
@@ -140,16 +141,16 @@ test.describe("CMS Revisions, Unpublish, Rename, and Releases", { tag: "@cms" },
       await expect(previewLink).toHaveAttribute(
         "href",
         new RegExp(
-          `/cms/api/release-preview\\?release=.*&to=${encodeURIComponent(movedPath)}`,
+          `/cms/api/release-preview\\?release=.*&to=${encodeURIComponent(cmsSeededPageKey)}`,
           "u",
         ),
       )
       await previewLink.click()
-      await expect(cms).toHaveURL(new RegExp(`${movedPath}$`, "u"))
+      await expect(cms).toHaveURL(new RegExp(`${cmsSeededPageKey}$`, "u"))
       await expect(cms.getByText(`Previewing Release: ${releaseTitle}`)).toBeVisible()
       await expect(cms.getByText(stagedText, { exact: true })).toBeVisible()
 
-      expect((await request.get(movedPath, { headers: htmlHeaders })).status()).toBe(404)
+      expect((await request.get(cmsSeededPageKey, { headers: htmlHeaders })).status()).toBe(404)
 
       await cms.getByRole("link", { name: "Exit preview", exact: true }).click()
       await expect(cms).toHaveURL(/\/cms\/releases$/u)
@@ -158,9 +159,8 @@ test.describe("CMS Revisions, Unpublish, Rename, and Releases", { tag: "@cms" },
         cms.getByText(`Successfully published release ${releaseTitle}`, { exact: true }),
       ).toBeVisible()
 
-      expect((await page.goto(movedPath))?.status()).toBe(200)
+      expect((await page.goto(cmsSeededPageKey))?.status()).toBe(200)
       await expect(page.getByText(stagedText, { exact: true })).toBeVisible()
-      expect((await request.get(cmsSeededPageKey, { headers: htmlHeaders })).status()).toBe(404)
 
       await cms.goto("/cms/releases")
       for (const title of [pickerReleaseA, pickerReleaseB]) {
@@ -169,7 +169,7 @@ test.describe("CMS Revisions, Unpublish, Rename, and Releases", { tag: "@cms" },
         await expect(cms.getByText(title, { exact: true })).toBeVisible()
       }
 
-      await cms.goto(`/cms/edit${movedPath}`)
+      await cms.goto(`/cms/edit${cmsSeededPageKey}`)
       await expect(stageButton).toBeEnabled()
       await stageButton.click()
       await expect(stageDialog).toBeVisible()
@@ -188,13 +188,13 @@ test.describe("CMS Revisions, Unpublish, Rename, and Releases", { tag: "@cms" },
       }
 
       await cms.goto("/cms/pages")
-      await expectCmsPagePersisted(cms, movedPath)
-      await cms.getByRole("button", { name: `Delete ${movedPath}`, exact: true }).click()
+      await expectCmsPagePersisted(cms, cmsSeededPageKey)
+      await cms.getByRole("button", { name: `Delete ${cmsSeededPageKey}`, exact: true }).click()
       await cms
         .getByRole("dialog", { name: "Delete Page?" })
         .getByRole("button", { name: "Delete", exact: true })
         .click()
-      await expect(cms.getByRole("link", { name: movedPath, exact: true })).toBeHidden()
+      await expect(cms.getByRole("button", { name: cmsSeededPageKey, exact: true })).toBeHidden()
     },
   )
 })

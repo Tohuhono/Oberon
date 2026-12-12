@@ -6,14 +6,15 @@ import { Form, FormControl, FormField, FormItem, FormMessage } from "@tohuhono/u
 import { Grid, GridHeading } from "@tohuhono/ui/grid"
 import { Input } from "@tohuhono/ui/input"
 import { Link } from "@tohuhono/ui/link"
-import { Fragment, useOptimistic, useTransition } from "react"
+import { Fragment } from "react"
 import { useForm } from "react-hook-form"
 import useSWR from "swr"
 import { z } from "zod"
 
+import { useAsyncAction } from "../hooks/use-async-action"
 import { clearLocalData } from "../hooks/use-local-data"
-import { useOberonActions } from "../hooks/use-oberon"
-import type { MaybeOptimistic, OberonSharedComponentRecord } from "../lib/dtd"
+import { useOberonActions, useOberonNavigation } from "../hooks/use-oberon"
+import type { OberonSharedComponentRecord } from "../lib/dtd"
 import {
   createSharedComponent,
   getSharedComponentTitle,
@@ -25,85 +26,53 @@ const AddCustomComponentSchema = z.object({
   name: z.string().trim().min(1, "Name cannot be empty"),
 })
 
-type OptimisticSharedComponent = MaybeOptimistic<OberonSharedComponentRecord>
-
-function createPendingSharedComponent({
-  key,
-  data,
-}: ReturnType<typeof createSharedComponent>): OptimisticSharedComponent {
-  return {
-    key,
-    type: "shared",
-    latestRevisionId: "pending",
-    publishedRevisionId: null,
-    publishedData: null,
-    data,
-    updatedAt: new Date(),
-    updatedBy: "",
-    publishedAt: null,
-    publishedBy: null,
-    pending: true,
-  }
-}
-
-function useCustomComponents(sharedComponents: OberonSharedComponentRecord[]) {
+function useCustomComponents() {
   const { addComponent, deleteComponent } = useOberonActions()
-  const [optimisticComponents, setOptimisticComponents] =
-    useOptimistic<OptimisticSharedComponent[]>(sharedComponents)
-  const [isPending, startTransition] = useTransition()
+  const { refresh } = useOberonNavigation()
+  const { isPending, run } = useAsyncAction()
+
   const form = useForm<z.infer<typeof AddCustomComponentSchema>>({
     resolver: zodResolver(AddCustomComponentSchema),
-    defaultValues: {
-      name: "",
-    },
+    defaultValues: { name: "" },
   })
 
   const onSubmit = form.handleSubmit(({ name }) => {
-    startTransition(async () => {
-      const component = createSharedComponent(name)
-      setOptimisticComponents([...optimisticComponents, createPendingSharedComponent(component)])
-      await addComponent(component)
+    run(async () => {
+      await addComponent(createSharedComponent(name))
+      form.reset()
+      refresh()
     })
-    form.reset()
   })
 
-  const deleteCustomComponent = (target: OberonSharedComponentRecord) => {
-    startTransition(async () => {
-      setOptimisticComponents(
-        optimisticComponents.map((item) =>
-          item.key === target.key ? { ...item, pending: true } : item,
-        ),
-      )
-      await deleteComponent({ key: target.key })
-      clearLocalData(target.key)
+  const deleteCustomComponent = (key: string) => {
+    run(async () => {
+      await deleteComponent({ key })
+      clearLocalData(key)
+      refresh()
     })
   }
 
-  return {
-    components: optimisticComponents,
-    form,
-    isPending,
-    onSubmit,
-    deleteCustomComponent,
-  }
+  return { form, isPending, onSubmit, deleteCustomComponent }
 }
 
 function CustomComponentRow({
   component,
   canWrite,
+  isPending,
   onDelete,
 }: {
-  component: OptimisticSharedComponent
+  component: OberonSharedComponentRecord
   canWrite: boolean
+  isPending: boolean
   onDelete: () => void
 }) {
-  const { key, data, pending } = component
+  const { key, data } = component
   const title = getSharedComponentTitle(data, key)
   const componentUrl = sharedComponentEditorUrl(key)
 
   return (
     <Fragment>
-      {canWrite && !pending ? (
+      {canWrite ? (
         <Link
           className={buttonVariants({
             variant: "ghost",
@@ -120,36 +89,30 @@ function CustomComponentRow({
       )}
       {canWrite && (
         <>
-          {pending ? (
-            <Button size="sm" disabled>
-              Edit
-            </Button>
-          ) : (
-            <Link
-              className={buttonVariants({
-                size: "sm",
-                className: "no-underline",
-              })}
-              href={componentUrl}
-              prefetch={false}
-            >
-              Edit
-            </Link>
-          )}
+          <Link
+            className={buttonVariants({
+              size: "sm",
+              className: "no-underline",
+            })}
+            href={componentUrl}
+            prefetch={false}
+          >
+            Edit
+          </Link>
           <ConfirmDialog
             trigger={
               <Button
                 aria-label={`Delete ${title}`}
                 variant="destructive"
                 size="sm"
-                disabled={pending}
+                disabled={isPending}
               />
             }
             triggerLabel="Delete"
             title="Delete Custom component?"
             description="Published Pages and other Custom components will omit this content. Deleting a Custom component does not check browser drafts."
             confirmLabel="Delete"
-            disabled={pending}
+            disabled={isPending}
             onConfirm={onDelete}
           />
         </>
@@ -158,17 +121,12 @@ function CustomComponentRow({
   )
 }
 
-export function SharedComponents({
-  sharedComponents: serverComponents,
-}: {
-  sharedComponents: OberonSharedComponentRecord[]
-}) {
+export function CustomComponents({ components }: { components: OberonSharedComponentRecord[] }) {
   const { can } = useOberonActions()
   const { data: canWrite = false } = useSWR("/can/pages/write", () =>
     can({ action: "pages", permission: "write" }),
   )
-  const { components, form, isPending, onSubmit, deleteCustomComponent } =
-    useCustomComponents(serverComponents)
+  const { form, isPending, onSubmit, deleteCustomComponent } = useCustomComponents()
 
   return (
     <Grid className={canWrite ? "grid-cols-[1fr_auto_auto]" : "grid-cols-[1fr]"}>
@@ -206,7 +164,8 @@ export function SharedComponents({
             key={component.key}
             component={component}
             canWrite={canWrite}
-            onDelete={() => deleteCustomComponent(component)}
+            isPending={isPending}
+            onDelete={() => deleteCustomComponent(component.key)}
           />
         ))
       ) : (

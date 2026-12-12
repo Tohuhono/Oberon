@@ -126,16 +126,33 @@ export function renameSharedExposure(
   return exposures.map((item) => (item.key === key ? { ...item, label } : item))
 }
 
-export function removeSharedExposure(exposures: SharedExposure[], key: string): SharedExposure[] {
-  return exposures.filter((item) => item.key !== key)
-}
-
-export function indexSharedTree(tree: Data, config: Config) {
+function indexSharedTree(tree: Data, config: Config) {
   const nodes = new Map<string, ComponentData>()
   walkTree(tree, config, (content) => {
     for (const node of content) nodes.set(node.props.id, node)
   })
   return nodes
+}
+
+export function pruneSharedExposures(data: PageData, config: Config): PageData {
+  const exposures = getSharedComponentExposures(data)
+  if (exposures.length === 0) return data
+  const nodes = indexSharedTree(migrate(data, config), config)
+  const valid = exposures.filter((exposure) => {
+    const node = nodes.get(exposure.nodeId)
+    return Boolean(node && getExposureField(node, exposure.prop, config))
+  })
+  if (valid.length === exposures.length) return data
+  return {
+    ...data,
+    root: {
+      ...data.root,
+      props: {
+        ...data.root.props,
+        exposures: valid,
+      },
+    },
+  }
 }
 
 export function getSharedInstanceProps(sharedComponent: Data, config: Config) {

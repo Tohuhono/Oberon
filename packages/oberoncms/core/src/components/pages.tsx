@@ -6,7 +6,7 @@ import { Form, FormControl, FormField, FormItem, FormMessage } from "@tohuhono/u
 import { Grid, GridHeading } from "@tohuhono/ui/grid"
 import { Input } from "@tohuhono/ui/input"
 import { Link } from "@tohuhono/ui/link"
-import { Fragment, useOptimistic, useTransition } from "react"
+import { Fragment, useOptimistic, useState, useTransition } from "react"
 import { useForm } from "react-hook-form"
 import { z } from "zod"
 
@@ -45,7 +45,7 @@ function createPendingPage(path: string): OberonPageMeta {
 }
 
 const useOberonPages = (pages: OberonPageMeta[]) => {
-  const { deleteComponent, addComponent, getRevision } = useOberonActions()
+  const { deleteComponent, addComponent, getRevision, renamePage } = useOberonActions()
   const [optimisticPages, optimisticPageUpdate] = useOptimistic<OberonPageMeta[]>(pages)
   const [isPending, startTransition] = useTransition()
 
@@ -69,6 +69,16 @@ const useOberonPages = (pages: OberonPageMeta[]) => {
         await addComponent({ path: newPath, type: "page", data: revision?.data })
       })
     },
+    renamePage: (target: OberonPageMeta, newPath: string) => {
+      startTransition(async () => {
+        optimisticPageUpdate(
+          optimisticPages.map((page) =>
+            page.key === target.key ? { ...page, path: newPath, pending: true } : page,
+          ),
+        )
+        await renamePage({ oldPath: target.path, newPath })
+      })
+    },
     deletePage: (target: OberonPageMeta) => {
       startTransition(async () => {
         optimisticPageUpdate(
@@ -84,30 +94,120 @@ const useOberonPages = (pages: OberonPageMeta[]) => {
   }
 }
 
+function useInlinePageRename(path: string, onRename: (newPath: string) => void) {
+  const [isEditing, setIsEditing] = useState(false)
+  const [draftPath, setDraftPath] = useState(path)
+  const [error, setError] = useState<string | null>(null)
+
+  const startEditing = () => {
+    setDraftPath(path)
+    setError(null)
+    setIsEditing(true)
+  }
+
+  const cancel = () => {
+    setIsEditing(false)
+    setDraftPath(path)
+    setError(null)
+  }
+
+  const commit = () => {
+    if (!isEditing) return
+    if (draftPath === path) {
+      cancel()
+      return
+    }
+    const parsed = PagePathSchema.safeParse(draftPath)
+    if (!parsed.success) {
+      setError(parsed.error.issues[0]?.message ?? "Invalid page path")
+      return
+    }
+    setIsEditing(false)
+    setError(null)
+    onRename(parsed.data)
+  }
+
+  return {
+    isEditing,
+    draftPath,
+    error,
+    startEditing,
+    cancel,
+    commit,
+    updateDraft: (value: string) => {
+      setDraftPath(parsePagePath(value))
+      setError(null)
+    },
+  }
+}
+
+function EditablePagePath({
+  path,
+  pending,
+  onRename,
+}: {
+  path: string
+  pending?: boolean
+  onRename: (newPath: string) => void
+}) {
+  const { isEditing, draftPath, error, startEditing, cancel, commit, updateDraft } =
+    useInlinePageRename(path, onRename)
+
+  if (!isEditing) {
+    return (
+      <Button variant="ghost" size="link" disabled={pending} onClick={startEditing}>
+        {path}
+      </Button>
+    )
+  }
+
+  return (
+    <form
+      className="space-y-1"
+      onSubmit={(e) => {
+        e.preventDefault()
+        commit()
+      }}
+    >
+      <Input
+        aria-label={`Rename ${path}`}
+        className="h-6 px-2 text-base"
+        value={draftPath}
+        autoFocus
+        disabled={pending}
+        onChange={(e) => updateDraft(e.currentTarget.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            cancel()
+          }
+        }}
+      />
+      {error && (
+        <p role="alert" className="text-xs text-destructive">
+          {error}
+        </p>
+      )}
+    </form>
+  )
+}
+
 function PageRow({
   page,
   onCopy,
+  onRename,
   onDelete,
 }: {
   page: OberonPageMeta
   onCopy: () => void
+  onRename: (newPath: string) => void
   onDelete: () => void
 }) {
   const { path, pending } = page
 
   return (
     <Fragment>
-      <Link
-        className={buttonVariants({
-          variant: "ghost",
-          size: "link",
-          className: "no-underline",
-        })}
-        href={path}
-        prefetch={false}
-      >
-        {path}
-      </Link>
+      <EditablePagePath path={path} pending={pending} onRename={onRename} />
       {pending ? (
         <Button size="sm" disabled>
           Edit
@@ -150,7 +250,8 @@ function PageRow({
 }
 
 export function Pages({ pages: serverPages }: { pages: OberonPageMeta[] }) {
-  const { pages, isPending, deletePage, addPage, copyPage } = useOberonPages(serverPages)
+  const { pages, isPending, deletePage, addPage, copyPage, renamePage } =
+    useOberonPages(serverPages)
 
   const form = useForm<z.infer<typeof AddPagePathSchema>>({
     resolver: zodResolver(AddPagePathSchema),
@@ -201,6 +302,7 @@ export function Pages({ pages: serverPages }: { pages: OberonPageMeta[] }) {
           key={page.key}
           page={page}
           onCopy={() => copyPage(page)}
+          onRename={(newPath) => renamePage(page, newPath)}
           onDelete={() => deletePage(page)}
         />
       ))}

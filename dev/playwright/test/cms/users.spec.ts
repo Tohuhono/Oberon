@@ -37,7 +37,7 @@ async function deletePageIfPresent(page: Page, key: string) {
     .getByRole("dialog", { name: "Delete Page?" })
     .getByRole("button", { name: "Delete", exact: true })
     .click()
-  await expect(page.getByRole("link", { name: key, exact: true })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: key, exact: true })).toHaveCount(0)
 }
 
 const test = base.extend<{
@@ -119,7 +119,7 @@ test.describe("CMS Users Actions", { tag: "@cms" }, () => {
 
       await userPage.getByLabel("Page path", { exact: true }).fill(pageKey)
       await userPage.getByRole("button", { name: "Add Page", exact: true }).click()
-      await expect(userPage.getByRole("link", { name: pageKey, exact: true })).toBeVisible()
+      await expect(userPage.getByRole("button", { name: pageKey, exact: true })).toBeVisible()
       await expectCmsPagePersisted(userPage, pageKey)
 
       const deniedResponse = await userPage.goto("/cms/users")
@@ -133,7 +133,7 @@ test.describe("CMS Users Actions", { tag: "@cms" }, () => {
 
       await deleteUserByEmail(cms, cmsSeededUserEmail)
       await cms.goto("/cms/pages")
-      await expect(cms.getByRole("link", { name: pageKey, exact: true })).toBeVisible()
+      await expect(cms.getByRole("button", { name: pageKey, exact: true })).toBeVisible()
       await expectCmsPagePersisted(cms, pageKey)
     } finally {
       await userContext.close()

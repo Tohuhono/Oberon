@@ -1,6 +1,7 @@
 import { Render as PuckRender } from "@puckeditor/core"
 import { createElement, Fragment, type PropsWithChildren } from "react"
 
+import { CustomComponents } from "./components/custom-components"
 import { Editor } from "./components/editor"
 import { Images } from "./components/images"
 import { Login } from "./components/login"
@@ -8,7 +9,6 @@ import { Menu } from "./components/menu"
 import { Pages } from "./components/pages"
 import { Preview } from "./components/preview"
 import { Releases } from "./components/releases"
-import { SharedComponents } from "./components/shared-components"
 import { withSharedComponents } from "./components/shared-components/render"
 import { Site } from "./components/site"
 import { Users } from "./components/users"
@@ -79,7 +79,7 @@ export function OberonClient({ config }: { config: OberonClientConfig }) {
             {action === "images" && <Images images={data} />}
             {action === "pages" && <Pages pages={data} />}
             {action === "site" && <Site config={data} />}
-            {action === "library" && <SharedComponents sharedComponents={data} />}
+            {action === "library" && <CustomComponents components={data} />}
             {action === "releases" && <Releases data={data} />}
           </div>
         </div>

@@ -40,7 +40,7 @@ test.describe("CMS Pages Actions", { tag: "@cms" }, () => {
 
     try {
       await expect(cms.getByRole("button", { name: "Add Page", exact: true })).toBeDisabled()
-      await expect(cms.getByRole("link", { name: key, exact: true })).toBeVisible()
+      await expect(cms.getByRole("button", { name: key, exact: true })).toBeVisible()
       await expect(cms.getByRole("button", { name: `Copy ${key}`, exact: true })).toBeDisabled()
       await expect(cms.getByRole("button", { name: `Delete ${key}`, exact: true })).toBeDisabled()
       await expect(cms.locator(`a[href="/cms/edit${key}"]`)).toHaveCount(0)
@@ -54,7 +54,7 @@ test.describe("CMS Pages Actions", { tag: "@cms" }, () => {
       if (refreshesSeparately) {
         await expect.poll(() => Boolean(refreshRequest)).toBe(true)
         await expect(cms.getByRole("button", { name: "Add Page", exact: true })).toBeDisabled()
-        await expect(cms.getByRole("link", { name: key, exact: true })).toBeVisible()
+        await expect(cms.getByRole("button", { name: key, exact: true })).toBeVisible()
         await expect(cms.getByRole("button", { name: `Delete ${key}`, exact: true })).toBeDisabled()
       }
     } finally {
@@ -67,7 +67,7 @@ test.describe("CMS Pages Actions", { tag: "@cms" }, () => {
     await expectCmsPagePersisted(cms, key)
     await expect(cms.getByRole("button", { name: "Add Page", exact: true })).toBeEnabled()
     await cms.reload()
-    await expect(cms.getByRole("link", { name: key, exact: true })).toHaveCount(1)
+    await expect(cms.getByRole("button", { name: key, exact: true })).toHaveCount(1)
     await expectCmsPagePersisted(cms, key)
   })
 
@@ -77,7 +77,7 @@ test.describe("CMS Pages Actions", { tag: "@cms" }, () => {
     await cms.getByRole("button", { name: `Copy ${cmsSeededPageKey}`, exact: true }).click()
 
     await expect(
-      cms.getByRole("link", { name: `${cmsSeededPageKey}_copy`, exact: true }),
+      cms.getByRole("button", { name: `${cmsSeededPageKey}_copy`, exact: true }),
     ).toBeVisible()
 
     await expectCmsPagePersisted(cms, `${cmsSeededPageKey}_copy`)
@@ -112,7 +112,7 @@ test.describe("CMS Pages Actions", { tag: "@cms" }, () => {
         .getByRole("dialog", { name: "Delete Page?" })
         .getByRole("button", { name: "Delete", exact: true })
         .click()
-      await expect(cms.getByRole("link", { name: cmsSeededPageKey, exact: true })).toBeHidden()
+      await expect(cms.getByRole("button", { name: cmsSeededPageKey, exact: true })).toBeHidden()
       const deleted = await page.reload()
       expect(deleted?.status()).toBe(404)
       await expect(page.getByText(text, { exact: true })).toBeHidden()

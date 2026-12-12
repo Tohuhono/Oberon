@@ -136,9 +136,8 @@ test.describe("CMS Edit Actions", { tag: "@cms" }, () => {
         await page.reload()
         await expect(page.getByText(text, { exact: true })).toBeVisible()
 
-        await cms.goto("/cms/pages")
         errorCapture.clear()
-        await cms.getByRole("link", { name: "/example", exact: true }).click()
+        await cms.goto("/example")
         await expect(cms.getByText(text, { exact: true })).toBeVisible()
         expect(errorCapture.browserErrors).toEqual([])
       } finally {

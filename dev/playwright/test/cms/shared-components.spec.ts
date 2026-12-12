@@ -117,7 +117,7 @@ test.describe("CMS Shared components", { tag: "@cms" }, () => {
       await createSharedComponent(cms, sharedName)
       await insertComponent(cms, "Container")
       await cms.getByRole("switch", { name: "Expose content", exact: true }).click()
-      const label = cms.getByRole("textbox", { name: "Prop label", exact: true })
+      const label = cms.getByRole("textbox", { name: "Exposed content label", exact: true })
       await expect(label).toHaveValue("content")
       // Puck groups changes made within its 250 ms history debounce.
       await cms.clock.runFor(250)
@@ -153,12 +153,11 @@ test.describe("CMS Shared components", { tag: "@cms" }, () => {
       await text.fill(heading)
       await insertComponent(cms, "Container")
       await cms.getByRole("switch", { name: "Expose content", exact: true }).click()
-      await expect(cms.getByText("Children belong to each instance", { exact: true })).toBeVisible()
-      await cms.getByRole("textbox", { name: "Prop label", exact: true }).fill("Body")
+      await cms.getByRole("textbox", { name: "Exposed content label", exact: true }).fill("Body")
       await insertTextComponent(cms)
       await text.fill("Article caption")
       await cms.getByRole("switch", { name: "Expose text", exact: true }).click()
-      await cms.getByLabel("Prop label", { exact: true }).fill("Caption")
+      await cms.getByRole("textbox", { name: "Exposed text label", exact: true }).fill("Caption")
       await publishSharedComponent(cms)
 
       await cms.goto(`/cms/edit${pageKey}`)
@@ -256,7 +255,9 @@ test.describe("CMS Shared components", { tag: "@cms" }, () => {
       await insertTextComponent(cms)
       await text.fill(exposedText)
       await cms.getByRole("switch", { name: "Expose className", exact: true }).click()
-      await cms.getByLabel("Prop label", { exact: true }).fill("Wrapper style")
+      await cms
+        .getByRole("textbox", { name: "Exposed className label", exact: true })
+        .fill("Wrapper style")
       await publishSharedComponent(cms)
 
       await cms.goto(`/cms/edit${pageKey}`)
