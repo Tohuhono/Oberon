@@ -2,7 +2,12 @@
 
 import "@puckeditor/core/puck.css"
 import { createUsePuck, Puck } from "@puckeditor/core"
-import { CardStackPlusIcon, ListBulletIcon, MixerHorizontalIcon } from "@radix-ui/react-icons"
+import {
+  CardStackPlusIcon,
+  CounterClockwiseClockIcon,
+  ListBulletIcon,
+  MixerHorizontalIcon,
+} from "@radix-ui/react-icons"
 import { Button } from "@tohuhono/ui/button"
 import { cn, isValidKey } from "@tohuhono/utils"
 import { useState, type PropsWithChildren, type ReactNode } from "react"
@@ -13,6 +18,7 @@ const sidebarTabs = {
   components: { label: "Components", Icon: CardStackPlusIcon },
   outline: { label: "Layout", Icon: ListBulletIcon },
   fields: { label: "Page Settings", Icon: MixerHorizontalIcon },
+  history: { label: "History", Icon: CounterClockwiseClockIcon },
 } as const
 export type SidebarTab = keyof typeof sidebarTabs
 
@@ -90,10 +96,12 @@ export const Sidebar = ({
   activeTab,
   className,
   fieldsFooter,
+  historyContent,
 }: {
   activeTab: SidebarTab
   className?: string
   fieldsFooter?: ReactNode
+  historyContent?: ReactNode
 }) => {
   return (
     <div className={cn(className, "h-full overflow-auto p-2")}>
@@ -106,6 +114,7 @@ export const Sidebar = ({
             {fieldsFooter}
           </>
         )}
+        {activeTab === "history" && historyContent}
       </div>
     </div>
   )

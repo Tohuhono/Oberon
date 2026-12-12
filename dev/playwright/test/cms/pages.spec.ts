@@ -80,9 +80,7 @@ test.describe("CMS Pages Actions", { tag: "@cms" }, () => {
       cms.getByRole("link", { name: `${cmsSeededPageKey}_copy`, exact: true }),
     ).toBeVisible()
 
-    await expect(
-      cms.getByLabel(`${cmsSeededPageKey}_copy updated by`, { exact: true }),
-    ).toBeVisible()
+    await expectCmsPagePersisted(cms, `${cmsSeededPageKey}_copy`)
   })
 
   test(

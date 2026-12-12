@@ -120,7 +120,7 @@ test.describe("CMS Users Actions", { tag: "@cms" }, () => {
       await userPage.getByLabel("Page path", { exact: true }).fill(pageKey)
       await userPage.getByRole("button", { name: "Add Page", exact: true }).click()
       await expect(userPage.getByRole("link", { name: pageKey, exact: true })).toBeVisible()
-      await expectCmsPagePersisted(userPage, pageKey, cmsSeededUserEmail)
+      await expectCmsPagePersisted(userPage, pageKey)
 
       const deniedResponse = await userPage.goto("/cms/users")
       expect(deniedResponse?.status()).toBeGreaterThanOrEqual(400)
@@ -134,7 +134,7 @@ test.describe("CMS Users Actions", { tag: "@cms" }, () => {
       await deleteUserByEmail(cms, cmsSeededUserEmail)
       await cms.goto("/cms/pages")
       await expect(cms.getByRole("link", { name: pageKey, exact: true })).toBeVisible()
-      await expectCmsPagePersisted(cms, pageKey, cmsSeededUserEmail)
+      await expectCmsPagePersisted(cms, pageKey)
     } finally {
       await userContext.close()
       await deletePageIfPresent(cms, pageKey)

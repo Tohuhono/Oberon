@@ -3,15 +3,19 @@
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Button } from "@tohuhono/ui/button"
 import { Form, FormControl, FormField, FormItem, FormMessage } from "@tohuhono/ui/form"
+import { Grid, GridHeading } from "@tohuhono/ui/grid"
 import { Input } from "@tohuhono/ui/input"
-import { useForm, useWatch } from "react-hook-form"
+import { useForm } from "react-hook-form"
 import { z } from "zod"
 
 import { useAsyncAction } from "../hooks/use-async-action"
 import { useOberonActions, useOberonNavigation } from "../hooks/use-oberon"
 import { CreateReleaseSchema, type ReleaseListContextData } from "../lib/dtd"
-import { Menu } from "./menu"
-import { ReleaseCard, type ReleaseComponentCatalog } from "./releases/release-card"
+import {
+  OpenReleaseRow,
+  PublishedReleaseRow,
+  type ReleaseComponentCatalog,
+} from "./releases/release-row"
 
 function useCreateRelease() {
   const { createRelease } = useOberonActions()
@@ -31,70 +35,70 @@ function useCreateRelease() {
     })
   })
 
-  const title = useWatch({ control: form.control, name: "title" })
-
-  return { form, title, isPending, onSubmit }
+  return { form, isPending, onSubmit }
 }
 
 export function Releases({ data }: { data: ReleaseListContextData }) {
-  const { form, title, isPending, onSubmit } = useCreateRelease()
+  const { form, isPending, onSubmit } = useCreateRelease()
 
   const catalog: ReleaseComponentCatalog = {
-    pages: data.pages,
-    sharedComponents: data.sharedComponents,
     pagesByKey: new Map(data.pages.map((page) => [page.key, page])),
     sharedByKey: new Map(data.sharedComponents.map((shared) => [shared.key, shared])),
   }
 
-  return (
-    <div className="min-h-dvh bg-background">
-      <Menu title="Releases" path="/cms/releases" />
-      <main className="mx-auto w-full max-w-5xl space-y-6 px-4 py-8">
-        <header className="space-y-1">
-          <h1 className="text-3xl font-semibold">Releases</h1>
-          <p className="text-sm text-muted-foreground">
-            Batch publishes, unpublishes, and Page path renames across Components, preview them
-            together, and publish atomically.
-          </p>
-        </header>
+  const openReleases = data.releases.filter((release) => release.status === "open")
+  const publishedReleases = data.releases.filter((release) => release.status === "published")
 
+  return (
+    <div className="space-y-8">
+      <Grid className="grid-cols-[1fr_auto_auto_auto]">
+        <GridHeading>Release</GridHeading>
+        <GridHeading className="col-span-3" />
         <Form {...form}>
-          <form onSubmit={onSubmit} className="flex flex-wrap items-start gap-2">
+          <form className="contents" onSubmit={onSubmit}>
             <FormField
               control={form.control}
               name="title"
               render={({ field }) => (
-                <FormItem className="max-w-sm flex-1">
+                <FormItem className="row-span-2">
                   <FormControl>
                     <Input
                       aria-label="Release title"
-                      placeholder="Release title (e.g. Autumn launch)"
+                      placeholder=""
                       disabled={isPending}
                       {...field}
                     />
                   </FormControl>
-                  <FormMessage />
+                  <FormMessage>{form.formState.errors.title?.message}</FormMessage>
                 </FormItem>
               )}
             />
-            <Button type="submit" disabled={isPending || !title.trim()}>
+            <Button type="submit" className="col-span-3 row-span-2" disabled={isPending}>
               Create Release
             </Button>
           </form>
         </Form>
+        {openReleases.length ? (
+          openReleases.map((release) => (
+            <OpenReleaseRow key={release.id} release={release} catalog={catalog} />
+          ))
+        ) : (
+          <p className="col-span-4 text-sm text-muted-foreground">
+            No open Releases. Create one to stage batched changes.
+          </p>
+        )}
+      </Grid>
 
-        <div className="space-y-4">
-          {data.releases.length ? (
-            data.releases.map((release) => (
-              <ReleaseCard key={release.id} release={release} catalog={catalog} />
-            ))
-          ) : (
-            <div className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
-              No Releases yet. Create one to stage batched changes.
-            </div>
-          )}
-        </div>
-      </main>
+      {publishedReleases.length > 0 && (
+        <section className="space-y-4 border-t pt-6 text-muted-foreground">
+          <h2 className="m-0 text-sm font-medium text-muted-foreground">Published Releases</h2>
+          <div className="space-y-4">
+            {publishedReleases.map((release) => (
+              <PublishedReleaseRow key={release.id} release={release} catalog={catalog} />
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   )
 }

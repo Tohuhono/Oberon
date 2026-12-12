@@ -35,44 +35,30 @@ export function SharedInstancePanel({
   library: SharedComponentLibrary
 }) {
   const instance = useSelectedSharedInstance(library)
-  if (!instance) {
-    return (
-      <div className="mt-4 rounded-lg border p-3">
-        <h3 className="font-semibold">Open Shared components</h3>
-        <p className="mt-1 text-xs text-muted-foreground">
-          Build a design once. Reuse it in Pages and other Shared components.
-        </p>
-        <Link
-          className={buttonVariants({ variant: "outline", size: "sm", className: "mt-3" })}
-          href="/cms/library"
-        >
-          Open Shared components
-        </Link>
-      </div>
-    )
-  }
+  if (!instance) return null
 
   return (
-    <div className="mt-4 rounded-lg border border-primary/20 bg-primary/5 p-3">
+    <div className="mt-4 space-y-2 border-t pt-4">
       <h3 className="flex items-center gap-2 font-semibold">
         <LayersIcon aria-hidden="true" className="text-primary" />
-        Shared instance
+        Custom component
       </h3>
-      <p className="mt-2 text-sm">{instance.title}</p>
-      <p className="mt-1 text-xs text-muted-foreground">
-        These Exposed props belong to this instance. The rest of the design stays shared.
+      <p className="text-sm">{instance.title}</p>
+      <p className="text-xs text-muted-foreground">
+        These Exposed props belong to this instance. The rest of the design stays in the Custom
+        component.
       </p>
       {instance.sharedComponent ? (
         <Link
-          className={buttonVariants({ variant: "outline", size: "sm", className: "mt-3" })}
+          className={buttonVariants({ variant: "outline", size: "sm" })}
           href={sharedComponentEditorUrl(instance.key, `/cms/edit${path}`)}
         >
-          Edit Shared source
+          Edit component
         </Link>
       ) : (
-        <p className="mt-2 text-sm">This Shared component is no longer available.</p>
+        <p className="text-sm">This Custom component is no longer available.</p>
       )}
-      <p className="mt-2 text-xs text-muted-foreground">Your Page draft stays in this browser.</p>
+      <p className="text-xs text-muted-foreground">Your Page draft stays in this browser.</p>
     </div>
   )
 }

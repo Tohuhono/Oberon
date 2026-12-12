@@ -5,12 +5,16 @@ import { dragComponent, insertComponent, insertTextComponent } from "../helpers/
 
 async function createSharedComponent(cms: Page, name: string) {
   await cms.goto("/cms/library")
-  await cms.getByRole("button", { name: "New Shared component", exact: true }).click()
-  const dialog = cms.getByRole("dialog", { name: "New Shared component" })
-  const create = dialog.getByRole("button", { name: "Create Shared component", exact: true })
-  await expect(create).toBeDisabled()
-  await dialog.getByRole("textbox", { name: "Shared component name", exact: true }).fill(name)
+  const nameInput = cms.getByLabel("Custom component name", { exact: true })
+  await expect(nameInput).toBeEditable()
+  await nameInput.fill(name)
+  const create = cms.getByRole("button", { name: "Create component", exact: true })
+  await expect(create).toBeEnabled()
   await create.click()
+  const componentLink = cms.getByRole("link", { name, exact: true })
+  await expect(componentLink).toBeVisible()
+  await expect(cms.getByRole("button", { name: `Delete ${name}`, exact: true })).toBeEnabled()
+  await componentLink.click()
   await expect(cms).toHaveURL(/\/cms\/edit\/_shared\//u)
   await expect(cms.getByRole("button", { name: "Publish", exact: true })).toBeVisible()
   await expect(cms.getByLabel("title", { exact: true })).toHaveValue(name)
@@ -21,24 +25,21 @@ async function publishSharedComponent(cms: Page) {
   await expect(cms.getByText(/^Successfully published /u)).toBeVisible()
 }
 
-function getSharedComponentRow(cms: Page, name: string) {
-  return cms.getByRole("row").filter({
-    has: cms.getByRole("rowheader", { name, exact: true }),
-  })
-}
-
-async function deleteSharedComponent(row: ReturnType<typeof getSharedComponentRow>, cms: Page) {
-  await row.getByRole("button", { name: "Delete", exact: true }).click()
-  const confirmation = cms.getByRole("dialog", { name: "Delete Shared component?" })
+async function deleteSharedComponent(cms: Page, name: string) {
+  const deleteButton = cms.getByRole("button", { name: `Delete ${name}`, exact: true })
+  await expect(deleteButton).toBeEnabled()
+  await deleteButton.click()
+  const confirmation = cms.getByRole("dialog", { name: "Delete Custom component?" })
   await confirmation.getByRole("button", { name: "Delete", exact: true }).click()
-  await expect(row).toHaveCount(0)
+  await expect(cms.getByRole("link", { name, exact: true })).toHaveCount(0)
 }
 
 async function cleanUpSharedComponent(cms: Page, name: string) {
   await cms.goto("/cms/library")
-  await expect(cms.getByRole("heading", { name: "Shared components", exact: true })).toBeVisible()
-  const row = getSharedComponentRow(cms, name)
-  if (await row.count()) await deleteSharedComponent(row, cms)
+  await expect(cms.getByLabel("Custom component name", { exact: true })).toBeEditable()
+  if (await cms.getByRole("button", { name: `Delete ${name}`, exact: true }).count()) {
+    await deleteSharedComponent(cms, name)
+  }
 }
 
 const test = base.extend<{ sharedName: string; navigationName: string }>({
@@ -73,7 +74,7 @@ test.describe("CMS Shared components", { tag: "@cms" }, () => {
       await insertComponent(cms, sharedName)
       await expect(instance).toBeVisible()
       await instance.click()
-      await cms.getByRole("link", { name: "Edit Shared source", exact: true }).click()
+      await cms.getByRole("link", { name: "Edit component", exact: true }).click()
       const backToPage = cms.getByRole("button", { name: "Back to Page", exact: true })
       await expect(backToPage).toBeVisible()
       await backToPage.click()
@@ -90,7 +91,7 @@ test.describe("CMS Shared components", { tag: "@cms" }, () => {
       await expect(page.getByText(text, { exact: true })).toBeVisible()
 
       await cms.goto("/cms/library")
-      await deleteSharedComponent(getSharedComponentRow(cms, sharedName), cms)
+      await deleteSharedComponent(cms, sharedName)
       await expect(async () => {
         const reloaded = await page.reload({ waitUntil: "domcontentloaded" })
         expect(reloaded?.status()).toBe(200)
@@ -204,7 +205,7 @@ test.describe("CMS Shared components", { tag: "@cms" }, () => {
       await expect(page.getByText(navigation, { exact: true })).toHaveCount(1)
 
       await canvas.getByText(heading, { exact: true }).first().click()
-      await cms.getByRole("link", { name: "Edit Shared source", exact: true }).click()
+      await cms.getByRole("link", { name: "Edit component", exact: true }).click()
       await expect(cms).toHaveURL(/\/cms\/edit\/_shared\//u)
       await expect(cms.getByRole("button", { name: "Back to Page", exact: true })).toBeVisible()
       await expect(canvas.getByText(heading, { exact: true })).toHaveCount(1)

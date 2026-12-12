@@ -94,7 +94,7 @@ function ExposureFieldControl({
   onRename: (label: string) => void
 }) {
   return (
-    <div className="rounded border p-3">
+    <div className="py-2">
       <label className="flex items-center justify-between gap-3 text-sm">
         <span>{label}</span>
         <Switch
@@ -108,10 +108,10 @@ function ExposureFieldControl({
           ? fieldType === "slot"
             ? "Children belong to each instance"
             : "Editable on each instance"
-          : "Shared across all instances"}
+          : "Same across all instances"}
       </p>
       {exposure && (
-        <div className="mt-3 space-y-1">
+        <div className="mt-2 space-y-1">
           <label className="text-xs" htmlFor={`shared-prop-label-${exposure.key}`}>
             Prop label
           </label>
@@ -167,18 +167,13 @@ export function SharedExposurePanel() {
 
   return (
     <section className="mt-6 border-t pt-4">
-      <header className="flex items-center justify-between gap-2">
-        <h3 className="font-semibold">Shared or per instance</h3>
-        <span className="rounded-full bg-muted px-2 py-1 text-xs">
-          {exposureSummaries.length} exposed
-        </span>
-      </header>
-      <p className="mt-2 text-xs text-muted-foreground">
-        Keep design shared. Expose only the props each instance can change. Source values become
+      <h3 className="font-semibold">Exposed props</h3>
+      <p className="mt-1 text-xs text-muted-foreground">
+        Expose only the props each instance can change. Values in this Custom component become
         insertion defaults.
       </p>
       {hasSelectedItem ? (
-        <div className="mt-4 space-y-2">
+        <div className="mt-3 divide-y">
           {fields.map(([prop, { label: fieldLabel, type }]) => {
             const exposure = selectedExposures.get(prop)
             const label = fieldLabel || prop

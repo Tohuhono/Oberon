@@ -71,10 +71,10 @@ export const { adapter, Render } = initOberon(config)
 Create HTTP entrypoints with the [framework's route handler](/docs/plugins/custom/handler-hooks).
 The framework plugin supplies request headers, redirects, and auth cookie handling. The Next.js
 Plugin caches User and Image reads. Page writes revalidate the Page's public, editor, and preview
-paths, plus the Pages list. Shared component writes invalidate Shared component cache tags and
-revalidate the Shared component editor, preview, and library paths.
+paths, plus the Pages list. Custom component writes invalidate Custom component cache tags and
+revalidate the Custom component editor, preview, and Library paths.
 
-Render public Pages with `<Render data={page.data} />`. `Render` loads published Shared components
+Render public Pages with `<Render data={page.data} />`. `Render` loads published Custom components
 automatically through `adapter`.
 
 ## Bootstrap

@@ -23,8 +23,9 @@ Rules for OberonCMS admin and editor views (`@oberoncms/core`) and the shared co
   duplicate submissions.
 - Show inline errors with `role="alert"` inside forms and dialogs. Use toasts for non-blocking
   toolbar and background action outcomes.
-- Write concise, active-voice UI copy using [CONTEXT.md](CONTEXT.md) terms. Use "source" in UI text
-  for Shared components (for example, "Edit source").
+- Write concise, active-voice UI copy using [CONTEXT.md](CONTEXT.md) terms. Use "Custom component"
+  and "Library" in UI text, with "Edit" in Library rows and "Edit component" in the
+  selected-instance panel.
 - Write empty states that explain what is missing and offer the primary action.
 
 ## Accessibility and verification

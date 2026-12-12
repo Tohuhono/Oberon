@@ -53,7 +53,7 @@ export function getReleaseComponentLabel(
   const page = pagesByKey.get(componentKey)
   if (page) return `${page.path} (Page)`
   const shared = sharedByKey.get(componentKey)
-  if (shared) return `${getSharedComponentTitle(shared.data, shared.key)} (Shared)`
+  if (shared) return `${getSharedComponentTitle(shared.data, shared.key)} (Custom component)`
   return `${componentKey} (Deleted)`
 }
 

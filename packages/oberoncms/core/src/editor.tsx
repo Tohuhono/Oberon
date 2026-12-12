@@ -38,6 +38,7 @@ export function OberonClient({ config }: { config: OberonClientConfig }) {
       <Editor
         component={data}
         revisions={context.revisions}
+        releases={context.releases}
         config={withSharedComponents(config, context.sharedComponents, PuckRender, {
           mode: "edit",
           componentType: data.type,
@@ -61,11 +62,7 @@ export function OberonClient({ config }: { config: OberonClientConfig }) {
     )
   }
 
-  if (action === "releases") {
-    return <Releases data={data} />
-  }
-
-  if (["users", "images", "pages", "site", "library"].includes(action)) {
+  if (["users", "images", "pages", "site", "library", "releases"].includes(action)) {
     return (
       <>
         {/* TODO fix path to be dynamic */}
@@ -83,6 +80,7 @@ export function OberonClient({ config }: { config: OberonClientConfig }) {
             {action === "pages" && <Pages pages={data} />}
             {action === "site" && <Site config={data} />}
             {action === "library" && <SharedComponents sharedComponents={data} />}
+            {action === "releases" && <Releases data={data} />}
           </div>
         </div>
       </>

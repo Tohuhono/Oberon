@@ -6,7 +6,14 @@ import { createContext, useContext, useState, type PropsWithChildren, type React
 
 import { Preview, PreviewHeading, useViewPort } from "./preview"
 import { PreviewIframe, type PreviewMode } from "./preview-iframe"
-import { Drawer, DrawerItem, Sidebar, SidebarHeading, SidebarTabs, useSidebarTab } from "./sidebar"
+import {
+  Drawer,
+  DrawerItem,
+  Sidebar,
+  SidebarHeading,
+  SidebarTabs,
+  type SidebarTab,
+} from "./sidebar"
 
 const PreviewModeContext = createContext<PreviewMode>("follow")
 
@@ -37,6 +44,9 @@ export function EditorWorkspace({
   onPublish,
   header,
   fieldsFooter,
+  historyContent,
+  activeTab,
+  setActiveTab,
 }: {
   config: Config
   data: Data
@@ -45,8 +55,10 @@ export function EditorWorkspace({
   onPublish: (data: Data) => Promise<void>
   header: ReactNode
   fieldsFooter: ReactNode
+  historyContent?: ReactNode
+  activeTab: SidebarTab
+  setActiveTab: (tab: SidebarTab) => void
 }) {
-  const { activeTab, setActiveTab } = useSidebarTab()
   const { currentViewport, setCurrentViewport } = useViewPort()
   const [previewMode, setPreviewMode] = useState<PreviewMode>("follow")
   return (
@@ -103,6 +115,7 @@ export function EditorWorkspace({
           "
             activeTab={activeTab}
             fieldsFooter={fieldsFooter}
+            historyContent={historyContent}
           />
         </div>
       </Puck>

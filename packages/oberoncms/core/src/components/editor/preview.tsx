@@ -1,7 +1,7 @@
 "use client"
 
 import "@puckeditor/core/puck.css"
-import { Puck } from "@puckeditor/core"
+import { createUsePuck, Puck, useGetPuck } from "@puckeditor/core"
 import {
   MobileIcon,
   LaptopIcon,
@@ -9,6 +9,7 @@ import {
   WidthIcon,
   SunIcon,
   MoonIcon,
+  ResetIcon,
 } from "@radix-ui/react-icons"
 import { Button } from "@tohuhono/ui/button"
 import {
@@ -159,6 +160,41 @@ const PreviewModeSwitcher = ({
   )
 }
 
+const usePuck = createUsePuck()
+
+const EditorHistory = () => {
+  const getPuck = useGetPuck()
+  const hasPast = usePuck(({ history }) => history.hasPast)
+  const hasFuture = usePuck(({ history }) => history.hasFuture)
+
+  return (
+    <div role="group" aria-label="Edit history" className="flex flex-row">
+      <Button
+        title="Undo"
+        aria-label="Undo"
+        variant="ghost"
+        size="sm"
+        disabled={!hasPast}
+        onClick={() => getPuck().history.back()}
+      >
+        <ResetIcon />
+        <span className="sr-only">Undo</span>
+      </Button>
+      <Button
+        title="Redo"
+        aria-label="Redo"
+        variant="ghost"
+        size="sm"
+        disabled={!hasFuture}
+        onClick={() => getPuck().history.forward()}
+      >
+        <ResetIcon className="-scale-x-100" />
+        <span className="sr-only">Redo</span>
+      </Button>
+    </div>
+  )
+}
+
 export const PreviewHeading = ({
   currentViewport,
   setCurrentViewport,
@@ -174,6 +210,7 @@ export const PreviewHeading = ({
 }) => {
   return (
     <div className={className}>
+      <EditorHistory />
       <ViewPortSwitcher currentViewport={currentViewport} setCurrentViewport={setCurrentViewport} />
       <PreviewModeSwitcher previewMode={previewMode} setPreviewMode={setPreviewMode} />
     </div>

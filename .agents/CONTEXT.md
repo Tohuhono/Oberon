@@ -33,26 +33,28 @@ names, not planned implementation.
 
 ## Content
 
-| Term                          | Definition                                                                                                       | Aliases to avoid                                          |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
-| **Component**                 | An immutable-keyed record of authored Puck data and its publication state.                                       | fragment, document, entry                                 |
-| **Component type**            | A Component's classification, such as `page` or `shared`.                                                        | collection                                                |
-| **Revision**                  | An immutable saved snapshot of a Component's authored Puck data.                                                 | draft, version, snapshot                                  |
-| **Release**                   | A publishable batch of Component changes that can be previewed together and published atomically.                | changeset, bundle, publication                            |
-| **Page**                      | A Component of type `page` mapped from a slash-prefixed public path.                                             | document, route, entry                                    |
-| **Puck component**            | A configured component used within an authored Puck tree.                                                        | block, widget                                             |
-| **Shared component**          | A named Component authored for reuse inside Pages or other Shared components.                                    | Named composition, shell, partial Page, Shared definition |
-| **Shared component instance** | A reference to a Shared component in a component tree, with its own prop values.                                 | Composition instance                                      |
-| **Exposed prop**              | A selected internal component prop surfaced as a prop of a Shared component.                                     |                                                           |
-| **Exposed slot**              | An Exposed prop whose field is a slot.                                                                           |                                                           |
-| **Instance-owned content**    | The Puck components inside an Exposed slot of one Shared component instance.                                     | local content, override                                   |
-| **Instance rendering**        | Rendering a Shared component instance from its Shared component, Exposed prop values and Instance-owned content. | render bridge                                             |
-| **Consumer**                  | A Component that contains a Shared component instance.                                                           | host, parent Page                                         |
-| **Image**                     | A media record managed through storage and database capabilities.                                                | file, asset                                               |
-| **Oberon Image component**    | A component that displays an Image through framework image support.                                              | Next Image                                                |
-| **User**                      | An authenticated identity used by CMS permission checks.                                                         | account, editor                                           |
-| **Site state**                | Stored CMS-wide version and component migration data.                                                            | config, settings                                          |
-| **Tailwind style assets**     | CSS generated from published Component data.                                                                     | Tailwind config                                           |
+| Term                          | Definition                                                                                                               | Aliases to avoid                                          |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------- |
+| **Component**                 | An immutable-keyed record of authored Puck data and its publication state.                                               | fragment, document, entry                                 |
+| **Component type**            | A Component's classification, such as `page` or `shared`.                                                                | collection                                                |
+| **Revision**                  | An immutable saved snapshot of a Component's authored Puck data.                                                         | draft, version, snapshot                                  |
+| **Release**                   | A publishable batch of Component changes that can be previewed together and published atomically.                        | changeset, bundle, publication                            |
+| **Page**                      | A Component of type `page` mapped from a slash-prefixed public path.                                                     | document, route, entry                                    |
+| **Puck component**            | A configured component used within an authored Puck tree.                                                                | block, widget                                             |
+| **Custom component**          | A reusable Component managed in the Library. Currently stored as a Shared component (`type: "shared"`, `/_shared/` key). | Named composition, shell, partial Page, Shared definition |
+| **Library**                   | The CMS view (`/cms/library`) where Custom components are created and managed.                                           | Shared list                                               |
+| **Shared component**          | The current Custom component type (`type: "shared"`), authored for reuse inside Pages or other Custom components.        | Named composition, shell, partial Page, Shared definition |
+| **Shared component instance** | A reference to a Shared component in a component tree, with its own prop values.                                         | Composition instance                                      |
+| **Exposed prop**              | A selected internal component prop surfaced as a prop of a Shared component.                                             |                                                           |
+| **Exposed slot**              | An Exposed prop whose field is a slot.                                                                                   |                                                           |
+| **Instance-owned content**    | The Puck components inside an Exposed slot of one Shared component instance.                                             | local content, override                                   |
+| **Instance rendering**        | Rendering a Shared component instance from its Shared component, Exposed prop values and Instance-owned content.         | render bridge                                             |
+| **Consumer**                  | A Component that contains a Shared component instance.                                                                   | host, parent Page                                         |
+| **Image**                     | A media record managed through storage and database capabilities.                                                        | file, asset                                               |
+| **Oberon Image component**    | A component that displays an Image through framework image support.                                                      | Next Image                                                |
+| **User**                      | An authenticated identity used by CMS permission checks.                                                                 | account, editor                                           |
+| **Site state**                | Stored CMS-wide version and component migration data.                                                                    | config, settings                                          |
+| **Tailwind style assets**     | CSS generated from published Component data.                                                                             | Tailwind config                                           |
 
 ## Project surfaces
 
@@ -98,6 +100,8 @@ names, not planned implementation.
 - Use **Component** for the stored record and **Puck component** for a component within that tree.
   Reserve "block" for package names.
 - Use **Component type** for record classification. Use **key** for record identity.
-- Use **Shared component** for the authored, reusable Component. Use "source" only in UI text, such
-  as "Edit source". Do not use "definition".
+- Use **Custom component** and **Library** in UI copy and user-facing documentation, with "Edit" in
+  Library rows and "Edit component" in the selected-instance panel. Keep **Shared component**
+  (`type: "shared"`, `/_shared/`) for database records and internal code. Do not use "source" or
+  "definition" in UI text.
 - Use **Oberon runtime** for the composed system. Reserve "core package" for `@oberoncms/core`.
