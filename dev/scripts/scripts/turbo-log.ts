@@ -4,9 +4,35 @@ import { spawn } from "node:child_process"
 import { createInterface } from "node:readline"
 import { pathToFileURL } from "node:url"
 
-export function runTurboLog(turboArgs: string[], env?: NodeJS.ProcessEnv) {
+export function runTurboStream(turboArgs: string[], env?: NodeJS.ProcessEnv) {
   if (turboArgs.length === 0) {
     process.stderr.write("Usage: odt turbo <turbo-task> [...turbo-options]\n")
+    process.exit(1)
+  }
+
+  const child = spawn("pnpm", ["exec", "turbo", ...turboArgs], {
+    stdio: "inherit",
+    env,
+  })
+
+  child.on("error", (error) => {
+    process.stderr.write(`Failed to start Turbo: ${error.message}\n`)
+    process.exitCode = 1
+  })
+
+  child.on("close", (code, signal) => {
+    if (signal) {
+      process.kill(process.pid, signal)
+      return
+    }
+
+    process.exit(code ?? 1)
+  })
+}
+
+export function runTurboLog(turboArgs: string[], env?: NodeJS.ProcessEnv) {
+  if (turboArgs.length === 0) {
+    process.stderr.write("Usage: odt turbo:quiet <turbo-task> [...turbo-options]\n")
     process.exit(1)
   }
 

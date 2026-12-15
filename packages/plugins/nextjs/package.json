@@ -46,8 +46,8 @@
   },
   "dependencies": {
     "@oberoncms/core": "workspace:*",
-    "better-auth": "^1.7.18",
-    "next": "^16.4.5"
+    "better-auth": "^1.7.30",
+    "next": "^16.5.1"
   },
   "devDependencies": {
     "@dev/oxlint": "workspace:*",
@@ -56,8 +56,8 @@
     "@dev/vite": "workspace:*",
     "@dev/vitest": "workspace:*",
     "@oberoncms/testing": "workspace:*",
-    "@types/node": "26.6.6",
-    "@types/react": "19.3.0",
+    "@types/node": "26.6.12",
+    "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

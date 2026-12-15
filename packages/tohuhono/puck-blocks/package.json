@@ -55,15 +55,15 @@
     "@tanstack/react-table": "^9.3.1",
     "@tohuhono/ui": "workspace:*",
     "@tohuhono/utils": "workspace:*",
-    "recharts": "^3.10.1"
+    "recharts": "^3.11.3"
   },
   "devDependencies": {
     "@dev/oxlint": "workspace:*",
     "@dev/scripts": "workspace:*",
     "@dev/vite": "workspace:*",
     "@dev/vitest": "workspace:*",
-    "@puckeditor/core": "^0.24.0",
-    "@types/react": "19.3.0",
+    "@puckeditor/core": "^0.24.3",
+    "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
