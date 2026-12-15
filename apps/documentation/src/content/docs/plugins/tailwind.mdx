@@ -11,26 +11,7 @@ Install the plugin:
 npm install @oberoncms/plugin-tailwind
 ```
 
-Import it in `oberon/config.ts`:
-
-```tsx
-import { plugin as tailwindPlugin } from "@oberoncms/plugin-tailwind"
-```
-
-Add `tailwindPlugin` before the framework and auth plugins. See [Configuration](/docs/configuration)
-for plugin order. The installer does not add this plugin automatically.
-
-### Custom `app.css` bundling
-
-The default `plugin` export compiles published classes with stock Tailwind theme tokens and requires
-no bundler setup.
-
-To compile published classes against your app's theme tokens (`@theme`), custom variants
-(`@custom-variant`), and plugins (`@plugin`) in serverless runtimes without runtime filesystem
-access:
-
-1. Pass your stylesheet path to `createTailwindPlugin` in `oberon/config.ts` so bootstrap loads it
-   from disk:
+Create the plugin with your Tailwind stylesheet path in `oberon/config.ts`:
 
 ```tsx
 import { createTailwindPlugin } from "@oberoncms/plugin-tailwind"
@@ -38,7 +19,13 @@ import { createTailwindPlugin } from "@oberoncms/plugin-tailwind"
 const tailwindPlugin = createTailwindPlugin({ css: "./app/app.css" })
 ```
 
-2. Bundle the stylesheet at build time with your framework adapter:
+Add `tailwindPlugin` before the framework and auth plugins. See [Configuration](/docs/configuration)
+for plugin order. The installer does not add this plugin automatically.
+
+### Serverless bundling
+
+To compile published classes against your app's `app.css` in serverless runtimes without runtime
+filesystem access, bundle the stylesheet at build time with your framework adapter:
 
 For Next.js (Turbopack), wrap `next.config.mjs` with `withTailwind`:
 

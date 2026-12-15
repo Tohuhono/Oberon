@@ -224,17 +224,17 @@ function createRefreshQueue(buildCss: CssBuilder) {
   }
 }
 
-export function createTailwindPlugin(options?: { css?: string }): OberonPlugin {
-  return ({ getAdapter: getBootstrapAdapter, phase }) => {
+export function createTailwindPlugin({ css: cssPath }: { css: string }): OberonPlugin {
+  return ({ getAdapter: getBootstrapAdapter }) => {
     const buildCss = createCssBuilder(async () => {
-      if (phase === "bootstrap" && !tailwindEntry.isBundled && options?.css) {
+      if (!tailwindEntry.isBundled) {
         const { loadTailwindEntryFromDisk } = await import(
           /* @vite-ignore */
           /* turbopackIgnore: true */
           /* webpackIgnore: true */
           "./resolve.js"
         )
-        return loadTailwindEntryFromDisk(options.css)
+        return loadTailwindEntryFromDisk(cssPath)
       }
       return tailwindEntry
     })
@@ -319,5 +319,3 @@ export function createTailwindPlugin(options?: { css?: string }): OberonPlugin {
     }
   }
 }
-
-export const plugin: OberonPlugin = createTailwindPlugin()

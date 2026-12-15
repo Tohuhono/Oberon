@@ -8,18 +8,9 @@ export function createCssBuilder(
   getEntry: () => Promise<TailwindEntry> | TailwindEntry = () => tailwindEntry,
 ) {
   let cachedCompiler: Awaited<ReturnType<typeof compile>> | null = null
-  let cachedClasses = new Set<string>()
 
   return async function buildCss(classes: string[]) {
     try {
-      const nextSet = new Set(classes)
-      const hasRemovedClasses = [...cachedClasses].some((cls) => !nextSet.has(cls))
-
-      if (hasRemovedClasses) {
-        cachedCompiler = null
-        cachedClasses = new Set()
-      }
-
       const compiler =
         cachedCompiler ??
         (await (async () => {
@@ -47,11 +38,9 @@ export function createCssBuilder(
 
       const css = compiler.build(classes)
       cachedCompiler = compiler
-      cachedClasses = nextSet
       return css
     } catch (error) {
       cachedCompiler = null
-      cachedClasses = new Set()
       throw error
     }
   }

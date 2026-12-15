@@ -1,8 +1,5 @@
 import type { compile } from "tailwindcss"
 
-import { tailwindLookupKey } from "./lookup-key"
-import { themeCss } from "./theme-css"
-
 export type TailwindCompileModule = Awaited<
   ReturnType<NonNullable<NonNullable<Parameters<typeof compile>[1]>["loadModule"]>>
 >["module"]
@@ -15,19 +12,8 @@ export type TailwindEntry = {
 }
 
 export const tailwindEntry: TailwindEntry = {
-  css: [
-    '@import "tailwindcss/theme" theme(reference);',
-    "@layer utilities {",
-    "  @tailwind utilities;",
-    "}",
-  ].join("\n"),
-  stylesheets: {
-    [tailwindLookupKey("", "tailwindcss/theme")]: {
-      path: "tailwindcss/theme",
-      base: "",
-      content: themeCss,
-    },
-  },
+  css: "",
+  stylesheets: {},
   modules: {},
   isBundled: false,
 }
