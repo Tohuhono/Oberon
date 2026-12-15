@@ -1,7 +1,7 @@
 import { transformProps } from "@puckeditor/core"
 import { streamResponse } from "@tohuhono/utils"
 import { mapConcurrent } from "@tohuhono/utils/map-concurrent"
-import { createElement } from "react"
+import { createElement, type ReactNode } from "react"
 import { z } from "zod"
 
 import { version } from "../../package.json" with { type: "json" }
@@ -588,19 +588,28 @@ export function initAdapter(config: OberonConfig) {
 }
 
 export function initOberon(config: OberonConfig) {
-  const adapter = initAdapter(config)
+  console.info("Initialise Oberon adapter")
+  const { adapter, plugins } = composeAdapter(config, "runtime")
+  const renderProviders = plugins.flatMap((plugin) =>
+    plugin.renderProvider ? [plugin.renderProvider] : [],
+  )
 
   async function Render({ data }: { data: PageData }) {
     const previewRelease = await getActivePreviewRelease(adapter)
     const sharedComponents = previewRelease
       ? await getReleasePreviewSharedComponents(adapter, previewRelease)
       : await getSharedComponentLibrary(adapter)
-    return createElement(BaseRender, {
+    const content = createElement(BaseRender, {
       data,
       config: config.client,
       sharedComponents,
       previewRelease: previewRelease ? { title: previewRelease.title } : undefined,
     })
+
+    return renderProviders.reduceRight<ReactNode>(
+      (children, Provider) => createElement(Provider, null, children),
+      content,
+    )
   }
 
   return { adapter, Render }

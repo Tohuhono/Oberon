@@ -12,6 +12,7 @@ import { notFound, redirect } from "next/navigation"
 import { connection } from "next/server"
 
 import { name, version } from "../package.json" with { type: "json" }
+import { NextRenderProvider } from "./render-provider.client"
 
 export { createRestHandler } from "./handler"
 
@@ -40,6 +41,7 @@ export const plugin: OberonPlugin = ({ phase }) => {
   return {
     name,
     version,
+    renderProvider: phase === "runtime" ? NextRenderProvider : undefined,
     adapter:
       phase === "runtime"
         ? {

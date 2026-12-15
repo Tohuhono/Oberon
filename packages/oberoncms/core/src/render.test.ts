@@ -1,10 +1,14 @@
 import { describe, expect, fromPartial, it } from "@dev/vitest"
 import type { Data, SlotComponent } from "@puckeditor/core"
-import { createElement, type ReactNode } from "react"
+import { Image } from "@tohuhono/ui/image"
+import { Link, type LinkComponent } from "@tohuhono/ui/link"
+import { createElement, type PropsWithChildren, type ReactNode } from "react"
 import { renderToReadableStream } from "react-dom/server"
 
-import type { OberonClientConfig, SharedComponentLibrary } from "./lib/dtd"
+import { initOberon } from "./adapter/runtime"
+import type { OberonClientConfig, OberonPlugin, SharedComponentLibrary } from "./lib/dtd"
 import { Render } from "./render"
+import { OberonRenderProvider } from "./render.client"
 
 describe(
   "Shared component instance rendering",
@@ -207,3 +211,107 @@ describe(
     })
   },
 )
+
+describe("Published Render providers", { tags: ["ai", "feature-render-providers"] }, () => {
+  const createPageConfig = () =>
+    fromPartial<OberonClientConfig>({
+      version: 1,
+      components: {
+        Card: {
+          render: () =>
+            createElement(
+              "section",
+              null,
+              createElement(Link, { href: "/about" }, "About"),
+              createElement(Image, { src: "/hero.jpg", width: 100, height: 100, alt: "Hero" }),
+            ),
+        },
+      },
+    })
+
+  const pageData: Data = {
+    root: {},
+    content: [{ type: "Card", props: { id: "card-1" } }],
+  }
+
+  const baseStoragePlugin: OberonPlugin = () => ({
+    name: "storage",
+    adapter: {
+      listComponents: () => async () => [],
+    },
+  })
+
+  it("provides LinkContext and ImageContext from enabled plugin renderProviders", async () => {
+    const CustomLink: LinkComponent = ({ href, children, ...props }) =>
+      createElement("a", { ...props, href, "data-router": "custom" }, children)
+
+    const frameworkPlugin: OberonPlugin = () => ({
+      name: "framework",
+      renderProvider: ({ children }: PropsWithChildren) =>
+        createElement(
+          OberonRenderProvider,
+          { imageTransform: { cdn: "nextjs" }, linkComponent: CustomLink },
+          children,
+        ),
+    })
+
+    const { Render: BoundRender } = initOberon({
+      client: createPageConfig(),
+      plugins: [baseStoragePlugin, frameworkPlugin],
+    })
+
+    const html = await new Response(
+      await renderToReadableStream(await BoundRender({ data: pageData })),
+    ).text()
+
+    expect(html).toContain('data-router="custom"')
+    expect(html).toContain('href="/about"')
+    expect(html).toContain("/_next/image?")
+    expect(html).toContain("url=%2Fhero.jpg")
+  })
+
+  it("lets later plugins override LinkContext without clobbering earlier ImageContext and skips disabled plugins", async () => {
+    const FirstLink: LinkComponent = ({ href, children, ...props }) =>
+      createElement("a", { ...props, href, "data-router": "first" }, children)
+    const SecondLink: LinkComponent = ({ href, children, ...props }) =>
+      createElement("a", { ...props, href, "data-router": "second" }, children)
+    const DisabledLink: LinkComponent = ({ href, children, ...props }) =>
+      createElement("a", { ...props, href, "data-router": "disabled" }, children)
+
+    const firstPlugin: OberonPlugin = () => ({
+      name: "first",
+      renderProvider: ({ children }: PropsWithChildren) =>
+        createElement(
+          OberonRenderProvider,
+          { imageTransform: { cdn: "nextjs" }, linkComponent: FirstLink },
+          children,
+        ),
+    })
+    const secondPlugin: OberonPlugin = () => ({
+      name: "second",
+      renderProvider: ({ children }: PropsWithChildren) =>
+        createElement(OberonRenderProvider, { linkComponent: SecondLink }, children),
+    })
+    const disabledPlugin: OberonPlugin = () => ({
+      name: "disabled",
+      disabled: true,
+      renderProvider: ({ children }: PropsWithChildren) =>
+        createElement(OberonRenderProvider, { linkComponent: DisabledLink }, children),
+    })
+
+    const { Render: BoundRender } = initOberon({
+      client: createPageConfig(),
+      plugins: [baseStoragePlugin, firstPlugin, secondPlugin, disabledPlugin],
+    })
+
+    const html = await new Response(
+      await renderToReadableStream(await BoundRender({ data: pageData })),
+    ).text()
+
+    expect(html).toContain('data-router="second"')
+    expect(html).not.toContain('data-router="first"')
+    expect(html).not.toContain('data-router="disabled"')
+    expect(html).toContain("/_next/image?")
+    expect(html).toContain("url=%2Fhero.jpg")
+  })
+})

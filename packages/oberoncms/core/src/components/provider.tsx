@@ -1,7 +1,6 @@
 "use client"
 
-import { ImageContext } from "@tohuhono/ui/image"
-import { LinkContext, type LinkComponent } from "@tohuhono/ui/link"
+import { type LinkComponent } from "@tohuhono/ui/link"
 import { Toaster, toast } from "@tohuhono/ui/toast"
 import { createContext, useMemo, type PropsWithChildren } from "react"
 
@@ -14,6 +13,7 @@ import type {
   OberonClientActions,
   OberonContext,
 } from "../lib/dtd"
+import { OberonRenderProvider } from "../render.client"
 
 function unwrapServerAction<TProps extends unknown[], TResult>(
   key: keyof OberonServerActions,
@@ -110,12 +110,10 @@ export const OberonClientProvider = ({
 
   return (
     <OberonClient.Provider value={oberonContext}>
-      <ImageContext.Provider value={imageTransform}>
-        <LinkContext.Provider value={linkComponent}>
-          {children}
-          <Toaster />
-        </LinkContext.Provider>
-      </ImageContext.Provider>
+      <OberonRenderProvider imageTransform={imageTransform} linkComponent={linkComponent}>
+        {children}
+        <Toaster />
+      </OberonRenderProvider>
     </OberonClient.Provider>
   )
 }

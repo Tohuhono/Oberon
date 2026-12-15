@@ -9,7 +9,7 @@ import type {
 import type { ImageTransform } from "@tohuhono/ui/image"
 import type { StreamResponseChunk } from "@tohuhono/utils"
 import type { BetterAuthOptions } from "better-auth/minimal"
-import type { ReactNode } from "react"
+import type { ComponentType as ReactComponentType, PropsWithChildren, ReactNode } from "react"
 import { z } from "zod"
 
 // Compatible with Nextjs
@@ -623,6 +623,7 @@ type OberonPluginBase = {
   disabled?: boolean
   handlers?: Record<string, (adapter: OberonAdapter) => OberonHandler>
   bootstrap?: () => Promise<void>
+  renderProvider?: ReactComponentType<PropsWithChildren>
 }
 
 export type OberonDatabasePlugin = (context: OberonPluginContext) => OberonPluginBase & {

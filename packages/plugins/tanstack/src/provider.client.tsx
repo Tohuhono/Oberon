@@ -2,11 +2,10 @@
 
 import type { OberonServerActions } from "@oberoncms/core"
 import { OberonClientProvider } from "@oberoncms/core/provider/client"
-import { Link, notFound, useRouter } from "@tanstack/react-router"
-import type { LinkComponent } from "@tohuhono/ui/link"
+import { notFound, useRouter } from "@tanstack/react-router"
 import { useMemo, type ComponentProps } from "react"
 
-const TohuhonoLink: LinkComponent = ({ href, ...props }) => <Link to={href} {...props} />
+import { TohuhonoLink } from "./render-provider.client"
 
 function useInvalidatingServerActions(serverActions: OberonServerActions) {
   const router = useRouter()
