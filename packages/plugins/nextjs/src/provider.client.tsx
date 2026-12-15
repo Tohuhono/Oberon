@@ -1,9 +1,10 @@
 "use client"
 
 import { OberonClientProvider } from "@oberoncms/core/provider/client"
-import NextLink from "next/link"
 import { notFound, useRouter } from "next/navigation"
 import { type ComponentProps } from "react"
+
+import { nextRenderProps } from "./render-provider.client"
 
 export function NextOberonClientProvider({
   context,
@@ -14,8 +15,7 @@ export function NextOberonClientProvider({
   return (
     <OberonClientProvider
       context={context}
-      imageTransform={{ cdn: "nextjs" }}
-      linkComponent={NextLink}
+      {...nextRenderProps}
       navigate={(href) => router.push(href)}
       notFound={notFound}
       refresh={() => router.refresh()}

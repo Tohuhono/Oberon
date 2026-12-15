@@ -24,7 +24,7 @@ describe("tanstack plugin render provider", { tags: ["ai", "feature-render-provi
     expect(tanstackPlugin({ getAdapter, phase: "runtime" }).renderProvider).toBeTypeOf("function")
   })
 
-  it("provides TohuhonoLink to published Render without overriding ImageContext", async () => {
+  it("provides TohuhonoLink to published Render without overriding outer ImageContext", async () => {
     let observedLink: LinkComponent | undefined
     let observedImageTransform: unknown
 
@@ -46,17 +46,19 @@ describe("tanstack plugin render provider", { tags: ["ai", "feature-render-provi
 
     const html = await new Response(
       await renderToReadableStream(
-        await Render({
-          data: {
-            root: {},
-            content: [{ type: "Probe", props: { id: "probe-1" } }],
-          },
-        }),
+        <ImageContext.Provider value={{ cdn: "cloudinary" }}>
+          {await Render({
+            data: {
+              root: {},
+              content: [{ type: "Probe", props: { id: "probe-1" } }],
+            },
+          })}
+        </ImageContext.Provider>,
       ),
     ).text()
 
     expect(html).toContain("ok")
     expect(observedLink).toBe(TohuhonoLink)
-    expect(observedImageTransform).toBeUndefined()
+    expect(observedImageTransform).toEqual({ cdn: "cloudinary" })
   })
 })
