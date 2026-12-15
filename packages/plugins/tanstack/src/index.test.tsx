@@ -46,14 +46,14 @@ describe("tanstack plugin render provider", { tags: ["ai", "feature-render-provi
 
     const html = await new Response(
       await renderToReadableStream(
-        <ImageContext.Provider value={{ cdn: "cloudinary" }}>
+        <ImageContext value={{ cdn: "cloudinary" }}>
           {await Render({
             data: {
               root: {},
               content: [{ type: "Probe", props: { id: "probe-1" } }],
             },
           })}
-        </ImageContext.Provider>,
+        </ImageContext>,
       ),
     ).text()
 

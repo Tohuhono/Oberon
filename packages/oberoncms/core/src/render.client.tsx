@@ -2,7 +2,7 @@
 
 import { ImageContext } from "@tohuhono/ui/image"
 import { LinkContext, type LinkComponent } from "@tohuhono/ui/link"
-import type { PropsWithChildren } from "react"
+import { useContext, type PropsWithChildren } from "react"
 
 import type { OberonImageTransform } from "./lib/dtd"
 
@@ -14,15 +14,12 @@ export function OberonRenderProvider({
   imageTransform?: OberonImageTransform
   linkComponent?: LinkComponent
 }>) {
-  let content = children
+  const parentImageTransform = useContext(ImageContext)
+  const parentLinkComponent = useContext(LinkContext)
 
-  if (linkComponent) {
-    content = <LinkContext.Provider value={linkComponent}>{content}</LinkContext.Provider>
-  }
-
-  if (imageTransform) {
-    content = <ImageContext.Provider value={imageTransform}>{content}</ImageContext.Provider>
-  }
-
-  return content
+  return (
+    <ImageContext value={imageTransform ?? parentImageTransform}>
+      <LinkContext value={linkComponent ?? parentLinkComponent}>{children}</LinkContext>
+    </ImageContext>
+  )
 }
