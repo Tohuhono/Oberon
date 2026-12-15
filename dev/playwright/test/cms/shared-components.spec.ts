@@ -73,7 +73,6 @@ test.describe("CMS Shared components", { tag: "@cms" }, () => {
       await cms.goto(`/cms/edit${pageKey}`)
       await insertComponent(cms, sharedName)
       await expect(instance).toBeVisible()
-      await instance.click()
       await cms.getByRole("link", { name: "Edit component", exact: true }).click()
       const backToPage = cms.getByRole("button", { name: "Back to Page", exact: true })
       await expect(backToPage).toBeVisible()
@@ -263,7 +262,7 @@ test.describe("CMS Shared components", { tag: "@cms" }, () => {
       await cms.goto(`/cms/edit${pageKey}`)
       await insertComponent(cms, sharedName)
       const canvas = cms.frameLocator("iframe#preview-frame")
-      await canvas.getByText(sharedText, { exact: true }).click()
+      await expect(canvas.getByText(sharedText, { exact: true })).toBeVisible()
       await cms.getByRole("combobox", { name: "Custom classes", exact: true }).fill("p-2")
 
       await cms.getByRole("button", { name: "Publish", exact: true }).click()

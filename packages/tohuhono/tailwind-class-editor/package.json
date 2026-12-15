@@ -44,7 +44,7 @@
     "@dev/typescript": "workspace:*",
     "@dev/vite": "workspace:*",
     "@dev/vitest": "workspace:*",
-    "@types/node": "26.6.6",
+    "@types/node": "26.6.12",
     "typescript": "7.0.2"
   }
 }

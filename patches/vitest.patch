@@ -1,7 +1,7 @@
-diff --git a/dist/chunks/run.CjdgFZiW.js b/dist/chunks/run.CjdgFZiW.js
---- a/dist/chunks/run.CjdgFZiW.js
-+++ b/dist/chunks/run.CjdgFZiW.js
-@@ -2404,10 +2404,8 @@
+diff --git a/dist/chunks/run.zBhXlcZQ.js b/dist/chunks/run.zBhXlcZQ.js
+--- a/dist/chunks/run.zBhXlcZQ.js
++++ b/dist/chunks/run.zBhXlcZQ.js
+@@ -2467,10 +2467,8 @@
  function resolveTagPattern(tagPattern, availableTags) {
  	if (tagPattern.includes("*")) {
  		const regex = createWildcardRegex(tagPattern);

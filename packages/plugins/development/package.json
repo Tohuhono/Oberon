@@ -51,7 +51,7 @@
     "@oberoncms/core": "workspace:*",
     "@oberoncms/sqlite": "workspace:*",
     "drizzle-orm": "1.0.0-rc.6",
-    "next": "^16.4.5",
+    "next": "^16.5.1",
     "server-cli-only": "^0.3.2"
   },
   "devDependencies": {
@@ -61,9 +61,9 @@
     "@dev/vite": "workspace:*",
     "@dev/vitest": "workspace:*",
     "@oberoncms/testing": "workspace:*",
-    "@puckeditor/core": "^0.24.0",
-    "@types/node": "26.6.6",
-    "@types/react": "19.3.0",
+    "@puckeditor/core": "^0.24.3",
+    "@types/node": "26.6.12",
+    "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "drizzle-kit": "1.0.0-rc.6",
     "react": "^19.3.1",

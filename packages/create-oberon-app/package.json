@@ -61,14 +61,14 @@
     "@sendgrid/mail": "8.1.6",
     "@tohuhono/utils": "workspace:*",
     "@types/ignore-walk": "^4.0.3",
-    "@types/node": "26.6.6",
+    "@types/node": "26.6.12",
     "@types/prompts": "^2.4.9",
     "@types/validate-npm-package-name": "^4.0.2",
-    "ignore-walk": "^9.0.0",
-    "resend": "^6.37.0",
+    "ignore-walk": "^9.0.1",
+    "resend": "^6.44.0",
     "server-cli-only": "^0.3.2",
     "typescript": "7.0.2",
-    "verdaccio": "^7.0.2"
+    "verdaccio": "^7.2.0"
   },
   "engines": {
     "node": ">=24.21.0"

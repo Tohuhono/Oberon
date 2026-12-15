@@ -24,10 +24,10 @@
     "@oberoncms/plugin-tailwind": "workspace:*",
     "@oberoncms/plugin-uploadthing": "workspace:*",
     "@tohuhono/puck-blocks": "workspace:*",
-    "next": "^16.4.5",
+    "next": "^16.5.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "resend": "^6.37.0",
+    "resend": "^6.44.0",
     "server-cli-only": "^0.3.2"
   },
   "devDependencies": {
@@ -36,15 +36,15 @@
     "@dev/scripts": "workspace:*",
     "@dev/typescript": "workspace:*",
     "@dev/vitest": "workspace:*",
-    "@next/bundle-analyzer": "^16.4.5",
+    "@next/bundle-analyzer": "^16.5.1",
     "@tailwindcss/typography": "^0.5.20",
-    "@types/node": "26.6.6",
-    "@types/react": "19.3.0",
+    "@types/node": "26.6.12",
+    "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
-    "postcss": "^8.5.32",
+    "postcss": "^8.5.35",
     "tailwindcss": "^4.3.5",
     "tailwindcss-animate": "^1.0.7",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "typescript": "7.0.2"
   }
 }

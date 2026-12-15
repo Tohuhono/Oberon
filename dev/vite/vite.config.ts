@@ -94,6 +94,7 @@ export function initConfig({
     },
     build: {
       minify: false,
+      sourcemap: true,
       lib: {
         entry: parseEntryPoints(entryPoints),
         name: "MyLib",
