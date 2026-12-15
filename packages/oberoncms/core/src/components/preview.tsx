@@ -3,6 +3,7 @@ import { DynamicTailwind } from "@tohuhono/ui/theme"
 
 import { useLocalData } from "../hooks/use-local-data"
 import type { OberonEditorComponent } from "../lib/dtd"
+import { oberonFieldTransforms } from "../lib/rich-text-render"
 
 export function Preview({
   component,
@@ -18,7 +19,7 @@ export function Preview({
   return (
     <>
       <DynamicTailwind />
-      <Render data={preview} config={config} />
+      <Render data={preview} config={config} fieldTransforms={oberonFieldTransforms} />
     </>
   )
 }

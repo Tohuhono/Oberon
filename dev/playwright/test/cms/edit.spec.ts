@@ -1,7 +1,7 @@
 import { expect, test } from "@dev/playwright/helpers/fixtures"
 import type { Locator, Page } from "@playwright/test"
 
-import { insertTextComponent } from "../helpers/editor"
+import { insertTextComponent, replaceRichText } from "../helpers/editor"
 
 async function waitForEditorPreview(cms: Page) {
   await expect(cms.getByRole("group", { name: "Viewport size", exact: true })).toBeVisible()
@@ -66,7 +66,7 @@ test.describe("CMS Edit Actions", { tag: "@cms" }, () => {
       await cms.clock.runFor(250)
 
       await undo.click()
-      await expect(content).toHaveValue("")
+      await expect(content).toHaveText("")
       await expect(previewText).toHaveCount(0)
 
       await redo.click()
@@ -176,7 +176,10 @@ test.describe("CMS Edit Actions", { tag: "@cms" }, () => {
       ).toBeVisible()
 
       expect((await page.goto(cmsSeededPageKey))?.status()).toBe(200)
-      await expect(page.getByText(firstText, { exact: true })).toHaveCSS("padding", "4px")
+      await expect(page.getByText(firstText, { exact: true }).locator("..")).toHaveCSS(
+        "padding",
+        "4px",
+      )
       const stylesheets = await page
         .locator('link[rel="stylesheet"]')
         .evaluateAll((links) => links.map((link) => link.getAttribute("href")))
@@ -195,20 +198,85 @@ test.describe("CMS Edit Actions", { tag: "@cms" }, () => {
       await expect(preview.getByText(firstText, { exact: true })).toHaveCount(1)
       await expect(preview.getByText(secondText, { exact: true })).toHaveCount(0)
       await preview.getByText(firstText, { exact: true }).click()
-      await cms.getByRole("textbox", { name: "text", exact: true }).fill(secondText)
+      await replaceRichText(cms.getByRole("textbox", { name: "text", exact: true }), secondText)
       await cms.getByRole("button", { name: "Publish", exact: true }).click()
       await expect(
         cms.getByText(`Successfully published ${cmsSeededPageKey}`, { exact: true }),
       ).toBeVisible()
 
       expect((await page.goto(cmsSeededPageKey))?.status()).toBe(200)
-      await expect(page.getByText(secondText, { exact: true })).toHaveCSS("padding", "4px")
+      await expect(page.getByText(secondText, { exact: true }).locator("..")).toHaveCSS(
+        "padding",
+        "4px",
+      )
       await expect(page.getByText(firstText, { exact: true })).toBeHidden()
       for (const { href, css } of assets) {
         const unchanged = await request.get(href)
         expect(unchanged.status()).toBe(200)
         expect(await unchanged.text()).toBe(css)
       }
+    },
+  )
+
+  test(
+    "authors, edits, and removes rich text links with the Oberon page picker",
+    { tag: "@playground" },
+    async ({ cms, cmsSeededPageKey, page }) => {
+      await cms.goto(`/cms/edit${cmsSeededPageKey}`)
+      await waitForEditorPreview(cms)
+      await insertTextComponent(cms)
+
+      const content = cms.getByRole("textbox", { name: "text", exact: true })
+      await content.fill("Read our docs")
+      await content.press("ControlOrMeta+a")
+
+      await cms.getByRole("button", { name: "Add link", exact: true }).click()
+      const linkInput = cms.getByRole("combobox", { name: "Link URL", exact: true })
+      await expect(linkInput).toBeVisible()
+      await expect(cms.getByRole("option", { name: "/example", exact: true })).toBeVisible()
+      await cms.getByRole("option", { name: "/example", exact: true }).click()
+
+      const preview = cms.frameLocator("iframe#preview-frame")
+      const canvasLink = preview.getByRole("link", { name: "Read our docs", exact: true })
+      await expect(canvasLink).toHaveAttribute("href", "/example")
+
+      await expect(linkInput).toBeHidden()
+      await canvasLink.click({ position: { x: 4, y: 4 } })
+      await expect(cms).toHaveURL(new RegExp(`/cms/edit${cmsSeededPageKey}$`, "u"))
+      const inlineEditLink = preview.getByRole("button", { name: "Edit link", exact: true })
+      await expect(inlineEditLink).toBeVisible()
+      await inlineEditLink.click()
+      await expect(linkInput).toHaveValue("/example")
+      await linkInput.fill("https://oberoncms.com")
+      await cms.getByRole("switch", { name: "Open in new tab", exact: true }).click()
+      await cms.getByRole("button", { name: "Apply", exact: true }).click()
+
+      await cms.getByRole("button", { name: "Publish", exact: true }).click()
+      await expect(
+        cms.getByText(`Successfully published ${cmsSeededPageKey}`, { exact: true }),
+      ).toBeVisible()
+
+      expect((await page.goto(cmsSeededPageKey))?.status()).toBe(200)
+      const publishedLink = page.getByRole("link", { name: "Read our docs", exact: true })
+      await expect(publishedLink).toHaveAttribute("href", "https://oberoncms.com")
+      await expect(publishedLink).toHaveAttribute("target", "_blank")
+      await expect(publishedLink).toHaveAttribute("rel", "noopener noreferrer")
+
+      await cms.goto(`/cms/edit${cmsSeededPageKey}`)
+      await waitForEditorPreview(cms)
+      await preview
+        .getByRole("link", { name: "Read our docs", exact: true })
+        .click({ position: { x: 4, y: 4 } })
+      const sidebarLink = cms
+        .getByRole("tabpanel")
+        .getByRole("link", { name: "Read our docs", exact: true })
+      await sidebarLink.click()
+      await expect(cms).toHaveURL(new RegExp(`/cms/edit${cmsSeededPageKey}$`, "u"))
+      await cms.getByRole("button", { name: "Edit link", exact: true }).click()
+      await expect(linkInput).toHaveValue("https://oberoncms.com")
+      await cms.getByRole("button", { name: "Remove", exact: true }).click()
+      await expect(preview.getByRole("link", { name: "Read our docs", exact: true })).toHaveCount(0)
+      await expect(preview.getByText("Read our docs", { exact: true })).toBeVisible()
     },
   )
 })

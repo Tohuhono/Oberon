@@ -4,6 +4,7 @@ import type { ComponentProps, ComponentType, PropsWithChildren } from "react"
 
 import { withSharedComponents } from "./components/shared-components/render"
 import type { OberonClientConfig, PageData, SharedComponentLibrary } from "./lib/dtd"
+import { oberonFieldTransforms } from "./lib/rich-text-render"
 
 export async function Render({
   data,
@@ -62,7 +63,15 @@ async function ResolvedPuckTree({
   config,
   data,
   metadata,
+  fieldTransforms,
 }: ComponentProps<typeof PuckClientRender>) {
   const resolvedData = await resolveAllData(data, config, metadata)
-  return <PuckRender data={resolvedData} config={config} metadata={metadata} />
+  return (
+    <PuckRender
+      data={resolvedData}
+      config={config}
+      metadata={metadata}
+      fieldTransforms={{ ...oberonFieldTransforms, ...fieldTransforms }}
+    />
+  )
 }

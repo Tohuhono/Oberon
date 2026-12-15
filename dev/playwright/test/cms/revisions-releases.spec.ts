@@ -1,6 +1,6 @@
 import { expect, expectCmsPagePersisted, test } from "@dev/playwright/helpers/fixtures"
 
-import { insertTextComponent } from "../helpers/editor"
+import { insertTextComponent, replaceRichText } from "../helpers/editor"
 
 test.describe("CMS Revisions, Unpublish, Rename, and Releases", { tag: "@cms" }, () => {
   test(
@@ -27,7 +27,7 @@ test.describe("CMS Revisions, Unpublish, Rename, and Releases", { tag: "@cms" },
       await expect(page.getByText(v1Text, { exact: true })).toBeVisible()
 
       await cms.frameLocator("iframe#preview-frame").getByText(v1Text, { exact: true }).click()
-      await cms.getByRole("textbox", { name: "text", exact: true }).fill(v2Text)
+      await replaceRichText(cms.getByRole("textbox", { name: "text", exact: true }), v2Text)
       await cms.getByRole("button", { name: "Save", exact: true }).click()
       await expect(cms.getByText("Saved revision", { exact: true })).toBeVisible()
 
@@ -129,7 +129,7 @@ test.describe("CMS Revisions, Unpublish, Rename, and Releases", { tag: "@cms" },
         .frameLocator("iframe#preview-frame")
         .getByText(initialStagedText, { exact: true })
         .click()
-      await cms.getByRole("textbox", { name: "text", exact: true }).fill(stagedText)
+      await replaceRichText(cms.getByRole("textbox", { name: "text", exact: true }), stagedText)
       await stageButton.click()
       await expect(updatedToast).toBeVisible()
       await expect(stageDialog).toBeHidden()

@@ -64,7 +64,11 @@
     "dotenv": "^18.0.10",
     "filesize": "^11.0.36",
     "react-hook-form": "^7.93.0",
+    "rehype-parse": "^9.0.1",
+    "rehype-react": "^8.0.0",
+    "rehype-sanitize": "^6.0.0",
     "swr": "^2.5.1",
+    "unified": "^11.0.5",
     "use-debounce": "^10.1.1",
     "walkjs": "^6.0.1",
     "zod": "^4.6.7"

@@ -65,3 +65,10 @@ export async function insertTextComponent(page: Page) {
   )
   await expect(page.getByRole("textbox", { name: "text", exact: true })).toBeEditable()
 }
+
+export async function replaceRichText(locator: Locator, value: string) {
+  await locator.click()
+  await locator.press("ControlOrMeta+a")
+  await locator.page().keyboard.insertText(value)
+  await expect(locator).toHaveText(value)
+}

@@ -1,0 +1,391 @@
+import { describe, expect, fromPartial, it, vi } from "@dev/vitest"
+import type { Data } from "@puckeditor/core"
+import { LinkContext, type LinkComponent } from "@tohuhono/ui/link"
+import { createElement, type ReactNode } from "react"
+import { renderToReadableStream } from "react-dom/server"
+
+import { Preview } from "../components/preview"
+import { withSharedComponents } from "../components/shared-components/render"
+import * as coreExports from "../index"
+import { Render } from "../render"
+import type { OberonClientConfig, OberonEditorComponent, SharedComponentLibrary } from "./dtd"
+import { oberonRichText } from "./rich-text-field"
+import {
+  applyEditorLink,
+  filterPagePaths,
+  normalizePagePaths,
+  removeEditorLink,
+  type RichTextEditor,
+} from "./rich-text-link"
+import { oberonFieldTransforms } from "./rich-text-render"
+
+const CustomLink: LinkComponent = ({ href, children, ...props }) =>
+  createElement("a", { ...props, href, "data-oberon-link": "true" }, children)
+
+async function renderHtml(node: ReactNode) {
+  return new Response(await renderToReadableStream(node)).text()
+}
+
+function createEditorStub({
+  activeLink = false,
+  selectionEmpty = false,
+}: {
+  activeLink?: boolean
+  selectionEmpty?: boolean
+} = {}) {
+  let appliedLink: Record<string, unknown> | null = null
+  let insertedContent: unknown = null
+  let linkRemoved = false
+  const run = vi.fn(() => true)
+  const setLink = vi.fn((attrs: Record<string, unknown>) => {
+    appliedLink = attrs
+    return { run }
+  })
+  const unsetLink = vi.fn(() => {
+    linkRemoved = true
+    return { run }
+  })
+  const insertContent = vi.fn((content: unknown) => {
+    insertedContent = content
+    return { run }
+  })
+  const extendMarkRange = vi.fn(() => ({ setLink, unsetLink }))
+  const focus = vi.fn(() => ({ extendMarkRange, insertContent }))
+  const chain = vi.fn(() => ({ focus }))
+
+  const editor = fromPartial<NonNullable<RichTextEditor>>({
+    isActive: (name: string) => name === "link" && activeLink,
+    state: { selection: { empty: selectionEmpty } },
+    chain,
+  })
+
+  return {
+    editor,
+    getAppliedLink: () => appliedLink,
+    getInsertedContent: () => insertedContent,
+    wasLinkRemoved: () => linkRemoved,
+  }
+}
+
+describe("oberonRichText field helper", { tags: ["ai", "issue-448"] }, () => {
+  it("configures inline editing, horizontalRule disabled, openOnClick false, and both menus", () => {
+    const field = oberonRichText()
+
+    expect(field.type).toBe("richtext")
+    expect(field.contentEditable).toBe(true)
+    expect(field.options).toEqual({
+      horizontalRule: false,
+      link: {
+        openOnClick: false,
+        HTMLAttributes: {
+          target: null,
+          rel: null,
+        },
+      },
+    })
+    expect(typeof field.renderMenu).toBe("function")
+    expect(typeof field.renderInlineMenu).toBe("function")
+    expect("Link" in coreExports).toBe(false)
+  })
+
+  it("allows overriding field properties, options, and menus per component", () => {
+    const customMenu = () => null
+    const field = oberonRichText({
+      label: "Body copy",
+      contentEditable: false,
+      options: {
+        horizontalRule: {},
+        bold: false,
+        link: {
+          openOnClick: true,
+        },
+      },
+      renderMenu: customMenu,
+    })
+
+    expect(field.label).toBe("Body copy")
+    expect(field.contentEditable).toBe(false)
+    expect(field.options?.horizontalRule).toEqual({})
+    expect(field.options?.bold).toBe(false)
+    expect(field.options?.link).toEqual({
+      openOnClick: true,
+      HTMLAttributes: {
+        target: null,
+        rel: null,
+      },
+    })
+    expect(field.renderMenu).toBe(customMenu)
+  })
+
+  it("preserves options.link = false when links are disabled", () => {
+    const field = oberonRichText({
+      options: {
+        link: false,
+      },
+    })
+
+    expect(field.options?.link).toBe(false)
+  })
+})
+
+describe("rich text link picker behavior", { tags: ["ai", "issue-448"] }, () => {
+  it("normalizes getAllPaths rows to slash-prefixed unique paths", () => {
+    expect(
+      normalizePagePaths([
+        { path: [""] },
+        { path: [] },
+        { path: ["about"] },
+        { path: ["blog", "post"] },
+        { path: ["about"] },
+      ]),
+    ).toEqual(["/", "/about", "/blog/post"])
+  })
+
+  it("filters Oberon Pages while allowing freeform internal, external, mailto, tel, and anchor links", () => {
+    const pages = ["/", "/about", "/blog/post"]
+
+    expect(filterPagePaths(pages, "blog")).toEqual({
+      trimmedHref: "blog",
+      filteredPages: ["/blog/post"],
+      showCustomOption: true,
+    })
+
+    expect(filterPagePaths(pages, "/about")).toEqual({
+      trimmedHref: "/about",
+      filteredPages: ["/about"],
+      showCustomOption: false,
+    })
+
+    for (const freeform of [
+      "/pricing",
+      "https://example.com/docs",
+      "mailto:hello@example.com",
+      "tel:+15551234567",
+      "#section-1",
+    ]) {
+      expect(filterPagePaths(pages, `  ${freeform}  `)).toEqual({
+        trimmedHref: freeform,
+        filteredPages: [],
+        showCustomOption: true,
+      })
+    }
+  })
+
+  it("applies links to selected text with optional new-tab attributes", () => {
+    const sameTab = createEditorStub({ selectionEmpty: false })
+    expect(applyEditorLink(sameTab.editor, { href: " /pricing ", openInNewTab: false })).toBe(true)
+    expect(sameTab.getAppliedLink()).toEqual({
+      href: "/pricing",
+      target: null,
+      rel: null,
+    })
+
+    const newTab = createEditorStub({ selectionEmpty: false })
+    expect(
+      applyEditorLink(newTab.editor, { href: "https://example.com", openInNewTab: true }),
+    ).toBe(true)
+    expect(newTab.getAppliedLink()).toEqual({
+      href: "https://example.com",
+      target: "_blank",
+      rel: "noopener noreferrer",
+    })
+  })
+
+  it("inserts linked text when selection is empty and not inside a link", () => {
+    const empty = createEditorStub({ activeLink: false, selectionEmpty: true })
+    expect(applyEditorLink(empty.editor, { href: "/blog/post", openInNewTab: false })).toBe(true)
+    expect(empty.getInsertedContent()).toEqual({
+      type: "text",
+      text: "/blog/post",
+      marks: [
+        {
+          type: "link",
+          attrs: { href: "/blog/post", target: null, rel: null },
+        },
+      ],
+    })
+  })
+
+  it("updates and removes an active link even with a collapsed cursor", () => {
+    const active = createEditorStub({ activeLink: true, selectionEmpty: true })
+    expect(
+      applyEditorLink(active.editor, { href: "mailto:hi@example.com", openInNewTab: false }),
+    ).toBe(true)
+    expect(active.getAppliedLink()).toEqual({
+      href: "mailto:hi@example.com",
+      target: null,
+      rel: null,
+    })
+
+    expect(removeEditorLink(active.editor)).toBe(true)
+    expect(active.wasLinkRemoved()).toBe(true)
+  })
+})
+
+describe(
+  "fieldTransforms.richtext sanitization and Link mapping",
+  { tags: ["ai", "issue-448"] },
+  () => {
+    const transform = (value: unknown) =>
+      oberonFieldTransforms.richtext?.({
+        value,
+        propName: "text",
+        propPath: "text",
+        field: oberonRichText(),
+        isReadOnly: false,
+        componentId: "text-1",
+      })
+
+    it("maps rich-text links through @tohuhono/ui/link without .rich-text wrapper divs", async () => {
+      const rendered = transform(
+        '<h2>Heading</h2><p style="text-align: center">Visit <a href="/about">About</a>, <a href="https://example.com" target="_blank">Docs</a>, <a href="mailto:hi@example.com">Email</a>, <a href="tel:+15551234567">Call</a>, or <a href="#top">Top</a> with <u>underline</u>.</p>',
+      )
+      const html = await renderHtml(createElement(LinkContext, { value: CustomLink }, rendered))
+
+      expect(html).not.toContain("rich-text")
+      expect(html).toContain("<h2>Heading</h2>")
+      expect(html).toContain('style="text-align:center"')
+      expect(html).toContain("<u>underline</u>")
+      expect(html).toContain('href="/about" data-oberon-link="true">About</a>')
+      expect(html).toContain(
+        'target="_blank" rel="noopener noreferrer" href="https://example.com" data-oberon-link="true">Docs</a>',
+      )
+      expect(html).toContain('href="mailto:hi@example.com" data-oberon-link="true">Email</a>')
+      expect(html).toContain('href="tel:+15551234567" data-oberon-link="true">Call</a>')
+      expect(html).toContain('href="#top" data-oberon-link="true">Top</a>')
+    })
+
+    it("sanitizes unsafe HTML, scripts, event handlers, and javascript URLs", async () => {
+      const rendered = transform(
+        '<p onclick="alert(1)" style="background:url(javascript:alert(1))">Safe<script>alert(1)</script><img src=x onerror=alert(1) /><a href="javascript:alert(1)">Bad link</a></p>',
+      )
+      const html = await renderHtml(createElement(LinkContext, { value: CustomLink }, rendered))
+
+      expect(html).toContain("Safe")
+      expect(html).toContain("<span>Bad link</span>")
+      expect(html).not.toContain("<script")
+      expect(html).not.toContain("onclick")
+      expect(html).not.toContain("onerror")
+      expect(html).not.toContain("javascript:")
+      expect(html).not.toContain("background:")
+    })
+
+    it("normalizes plain text values and preserves already-rendered React elements", async () => {
+      const plainHtml = await renderHtml(transform("Welcome to OberonCMS"))
+      expect(plainHtml).toBe("<p>Welcome to OberonCMS</p>")
+
+      expect(transform("")).toBeNull()
+      expect(transform(undefined)).toBeNull()
+
+      const existingElement = createElement("p", null, "Already rendered")
+      expect(transform(existingElement)).toBe(existingElement)
+    })
+  },
+)
+
+describe(
+  "Oberon Render, Preview, and SharedComponentInstance richtext integration",
+  { tags: ["ai", "issue-448"] },
+  () => {
+    const richTextConfig = fromPartial<OberonClientConfig>({
+      version: 1,
+      components: {
+        Text: {
+          fields: {
+            text: oberonRichText(),
+          },
+          render: ({ text }: { text: ReactNode }) =>
+            createElement("div", { className: "prose" }, text),
+        },
+      },
+    })
+
+    const linkProvider = ({ children }: { children?: ReactNode }) =>
+      createElement(LinkContext, { value: CustomLink }, children)
+
+    it("renders rich-text links through @tohuhono/ui/link in published Render and SharedComponentInstance", async () => {
+      const sharedComponents: SharedComponentLibrary = {
+        "/_shared/cta": {
+          root: {
+            props: {
+              title: "CTA",
+              exposures: [{ key: "text__body", nodeId: "cta-body", prop: "text", label: "Body" }],
+            },
+          },
+          content: [
+            {
+              type: "Text",
+              props: { id: "cta-static", text: '<p><a href="/contact">Contact</a></p>' },
+            },
+            {
+              type: "Text",
+              props: { id: "cta-body", text: "Default CTA copy" },
+            },
+          ],
+        },
+      }
+      const data: Data = {
+        root: {},
+        content: [
+          { type: "Text", props: { id: "page-text", text: '<p><a href="/about">About</a></p>' } },
+          { type: "Text", props: { id: "plain-text", text: "Legacy plain text" } },
+          {
+            type: "/_shared/cta",
+            props: {
+              id: "cta-instance",
+              text__body: '<p><a href="/pricing">Pricing</a></p>',
+            },
+          },
+        ],
+      }
+
+      const html = await renderHtml(
+        await Render({
+          config: richTextConfig,
+          data,
+          sharedComponents,
+          providers: [linkProvider],
+        }),
+      )
+
+      expect(html).toContain('href="/about" data-oberon-link="true">About</a>')
+      expect(html).toContain("<p>Legacy plain text</p>")
+      expect(html).toContain('href="/contact" data-oberon-link="true">Contact</a>')
+      expect(html).toContain('href="/pricing" data-oberon-link="true">Pricing</a>')
+      expect(html).not.toContain("rich-text")
+    })
+
+    it("renders rich-text links through @tohuhono/ui/link in CMS Preview", async () => {
+      const component = fromPartial<OberonEditorComponent>({
+        key: "/preview-page",
+        type: "page",
+        revisionId: "rev-1",
+        latestRevisionId: "rev-1",
+        data: {
+          root: {},
+          content: [
+            {
+              type: "Text",
+              props: { id: "preview-text", text: '<p><a href="/docs">Docs</a></p>' },
+            },
+          ],
+        },
+      })
+      const previewConfig = withSharedComponents(richTextConfig, {}, () => null, {
+        mode: "preview",
+        componentType: "page",
+      })
+
+      const html = await renderHtml(
+        createElement(
+          LinkContext,
+          { value: CustomLink },
+          createElement(Preview, { component, config: previewConfig }),
+        ),
+      )
+
+      expect(html).toContain('href="/docs" data-oberon-link="true">Docs</a>')
+      expect(html).not.toContain("rich-text")
+    })
+  },
+)

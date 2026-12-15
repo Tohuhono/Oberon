@@ -1,4 +1,4 @@
-import { defineOberonComponent, tailwindClassField } from "@oberoncms/core"
+import { defineOberonComponent, oberonRichText, tailwindClassField } from "@oberoncms/core"
 import type { OberonClientConfig } from "@oberoncms/core"
 
 import { Container } from "./blocks/container"
@@ -60,10 +60,7 @@ const cards = {
 
 const Text = defineOberonComponent({
   fields: {
-    text: {
-      type: "textarea",
-      contentEditable: true,
-    },
+    text: oberonRichText(),
     className: tailwindClassField(),
   },
   defaultProps: {
