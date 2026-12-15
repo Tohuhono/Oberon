@@ -13,6 +13,7 @@ import { z } from "zod"
 
 import { name, version } from "../package.json" with { type: "json" }
 import { createCssBuilder } from "./compiler"
+import { tailwindEntry } from "./entry.oberon-tailwind"
 
 const tailwindStateSchema = z.object({
   activeHash: z.string().nullable(),
@@ -230,23 +231,51 @@ function createRefreshQueue(buildCss: CssBuilder) {
   }
 }
 
-export const plugin: OberonPlugin = ({ getAdapter: getBootstrapAdapter }) => {
-  const buildCss = createCssBuilder()
-  const refreshStyles = createRefreshQueue(buildCss)
+export function createTailwindPlugin(options?: { css?: string }): OberonPlugin {
+  return ({ getAdapter: getBootstrapAdapter, phase }) => {
+    const buildCss = createCssBuilder(async () => {
+      if (phase === "bootstrap" && !tailwindEntry.isBundled && options?.css) {
+        const { loadTailwindEntryFromDisk } = await import(
+          /* turbopackIgnore: true */
+          /* webpackIgnore: true */
+          "./resolve"
+        )
+        return loadTailwindEntryFromDisk(options.css)
+      }
+      return tailwindEntry
+    })
+    const refreshStyles = createRefreshQueue(buildCss)
 
-  return {
-    name,
-    version,
-    handlers: {
-      tailwind: (adapter) => ({
-        GET: async (request) => {
-          try {
-            const pathname = new URL(request.url).pathname
-            const filename = pathname.split("/").pop()
-            const hash = filename?.endsWith(".css") ? filename.slice(0, -4) : undefined
-            const css = await getAsset(adapter, hash)
+    return {
+      name,
+      version,
+      handlers: {
+        tailwind: (adapter) => ({
+          GET: async (request) => {
+            try {
+              const pathname = new URL(request.url).pathname
+              const filename = pathname.split("/").pop()
+              const hash = filename?.endsWith(".css") ? filename.slice(0, -4) : undefined
+              const css = await getAsset(adapter, hash)
 
-            if (!css) {
+              if (!css) {
+                return new Response("", {
+                  status: 404,
+                  headers: {
+                    "Cache-Control": "no-store",
+                    "Content-Type": "text/css; charset=utf-8",
+                  },
+                })
+              }
+
+              return new Response(css, {
+                status: 200,
+                headers: {
+                  "Cache-Control": "public, max-age=31536000, immutable",
+                  "Content-Type": "text/css; charset=utf-8",
+                },
+              })
+            } catch {
               return new Response("", {
                 status: 404,
                 headers: {
@@ -255,60 +284,46 @@ export const plugin: OberonPlugin = ({ getAdapter: getBootstrapAdapter }) => {
                 },
               })
             }
-
-            return new Response(css, {
-              status: 200,
-              headers: {
-                "Cache-Control": "public, max-age=31536000, immutable",
-                "Content-Type": "text/css; charset=utf-8",
-              },
-            })
-          } catch {
-            return new Response("", {
-              status: 404,
-              headers: {
-                "Cache-Control": "no-store",
-                "Content-Type": "text/css; charset=utf-8",
-              },
-            })
-          }
-        },
-      }),
-    },
-    bootstrap: async () => {
-      try {
-        await syncStyles(getBootstrapAdapter(), buildCss)
-      } catch (error) {
-        throw toResponseError(error, "Failed to prepare Tailwind styles")
-      }
-    },
-    adapter: {
-      createComponent:
-        ({ getAdapter, next }) =>
-        async (input) => {
-          const created = await next(input)
-          if (created.publishedData) {
-            await refreshStyles(getAdapter, [created.publishedData])
-          }
-          return created
-        },
-      publishComponent:
-        ({ getAdapter, next }) =>
-        async (input) => {
-          const published = await next(input)
-          await refreshStyles(getAdapter, [published.publishedData])
-          return published
-        },
-      publishRelease:
-        ({ getAdapter, next }) =>
-        async (input) => {
-          const result = await next(input)
-          await refreshStyles(
-            getAdapter,
-            result.publishedComponents.map(({ data }) => data),
-          )
-          return result
-        },
-    },
+          },
+        }),
+      },
+      bootstrap: async () => {
+        try {
+          await syncStyles(getBootstrapAdapter(), buildCss)
+        } catch (error) {
+          throw toResponseError(error, "Failed to prepare Tailwind styles")
+        }
+      },
+      adapter: {
+        createComponent:
+          ({ getAdapter, next }) =>
+          async (input) => {
+            const created = await next(input)
+            if (created.publishedData) {
+              await refreshStyles(getAdapter, [created.publishedData])
+            }
+            return created
+          },
+        publishComponent:
+          ({ getAdapter, next }) =>
+          async (input) => {
+            const published = await next(input)
+            await refreshStyles(getAdapter, [published.publishedData])
+            return published
+          },
+        publishRelease:
+          ({ getAdapter, next }) =>
+          async (input) => {
+            const result = await next(input)
+            await refreshStyles(
+              getAdapter,
+              result.publishedComponents.map(({ data }) => data),
+            )
+            return result
+          },
+      },
+    }
   }
 }
+
+export const plugin: OberonPlugin = createTailwindPlugin()

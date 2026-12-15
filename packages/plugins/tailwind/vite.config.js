@@ -1,3 +1,7 @@
 import { initConfig } from "@dev/vite"
 
-export default initConfig()
+import { inlineTailwindTheme } from "./inline-tailwind-theme.js"
+
+export default initConfig({
+  plugins: [inlineTailwindTheme()],
+})

@@ -1,12 +1,13 @@
 // @ts-check
 
+import { withTailwind } from "@oberoncms/plugin-tailwind/next"
+
 // TODO bundle analyzer is not compatible with turbo
 // import withBundleAnalyzer from "@next/bundle-analyzer"
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
-  serverExternalPackages: ["@tailwindcss/node"],
   typescript: {
     // !! WARN !!
     // Dangerously allow production builds to successfully complete even if
@@ -29,4 +30,4 @@ const nextConfig = {
 // TODO bundle analyzer is not compatible with turbo
 //withBundleAnalyzer({ enabled: process.env.ANALYZE === "true" })(nextConfig)
 
-export default nextConfig
+export default withTailwind({ css: "./app/app.css" })(nextConfig)

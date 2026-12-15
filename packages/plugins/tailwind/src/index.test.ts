@@ -7,7 +7,8 @@ import { createAdapterTest, createStorageAdapterFactory } from "@oberoncms/testi
 import { z } from "zod"
 
 import { name as pluginName } from "../package.json" with { type: "json" }
-import { plugin as tailwindPlugin } from "./index"
+import { createTailwindPlugin, plugin as tailwindPlugin } from "./index"
+import { generateTailwindEntryModule } from "./resolve"
 
 const rootDirectory = resolve(import.meta.dirname, "../../../..")
 
@@ -711,6 +712,67 @@ tailwindTest.describe("tailwind plugin", { tags: ["ai", "issue-314", "issue-407"
         expect(retriedCss).toContain(".underline")
         expect(retriedCss).toContain(".font-bold")
         expect(retriedCss).toContain(".text-red-500")
+      },
+    )
+  })
+
+  tailwindTest.describe("custom app.css resolution", { tags: ["ai"] }, () => {
+    const playgroundCss = resolve(rootDirectory, "apps/playground/app/app.css")
+
+    tailwindTest(
+      "generates a bundled entry module from app.css with theme, variants, plugins, and dependencies",
+      async ({ expect }) => {
+        const dependencies: string[] = []
+        const code = await generateTailwindEntryModule(playgroundCss, {
+          onDependency: (dep) => {
+            dependencies.push(dep)
+          },
+        })
+
+        expect(code).toContain("isBundled: true")
+        expect(code).toContain("tailwindcss-animate")
+        expect(code).toContain("@tailwindcss/typography")
+        expect(code).toContain("corner-shape.ts")
+        expect(dependencies).toContain(playgroundCss)
+        expect(dependencies.some((dep) => dep.endsWith("corner-shape.ts"))).toBe(true)
+      },
+    )
+
+    tailwindTest(
+      "compiles app.css @theme inline, @custom-variant dark, and @plugin classes during bootstrap without preflight or @font-face",
+      async ({ expect, adapter }) => {
+        const now = new Date("2025-01-01T00:00:00.000Z")
+        const configuredPlugin = createTailwindPlugin({ css: playgroundCss })({
+          getAdapter: () => adapter,
+          phase: "bootstrap",
+        })
+
+        await adapter.createComponent({
+          key: "page-themed",
+          type: "page",
+          path: "/themed",
+          revisionId: createTimeOrderedId(),
+          data: pageData("bg-primary dark:bg-card prose animate-in corner-squircle"),
+          publish: true,
+          createdAt: now,
+          createdBy: "test@oberon.invalid",
+        })
+
+        await configuredPlugin.bootstrap?.()
+
+        const css = await (
+          await requestStylesheet(configuredPlugin, adapter, await getStylesheetPath(adapter))
+        ).text()
+
+        expect(css).toContain("@layer utilities")
+        expect(css).toContain(".bg-primary")
+        expect(css).toContain("var(--primary)")
+        expect(css).toContain(".dark\\:bg-card")
+        expect(css).toContain(":is(.dark *)")
+        expect(css).toContain(".prose")
+        expect(css).toContain(".animate-in")
+        expect(css).toContain(".corner-squircle")
+        expect(css).not.toContain("@font-face")
       },
     )
   })
