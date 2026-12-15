@@ -13,7 +13,6 @@ import { z } from "zod"
 
 import { name, version } from "../package.json" with { type: "json" }
 import { createCssBuilder } from "./compiler"
-import { tailwindEntry } from "./entry.oberon-tailwind"
 
 const tailwindStateSchema = z.object({
   activeHash: z.string().nullable(),
@@ -226,18 +225,7 @@ function createRefreshQueue(buildCss: CssBuilder) {
 
 export function createTailwindPlugin({ css: cssPath }: { css: string }): OberonPlugin {
   return ({ getAdapter: getBootstrapAdapter }) => {
-    const buildCss = createCssBuilder(async () => {
-      if (!tailwindEntry.isBundled) {
-        const { loadTailwindEntryFromDisk } = await import(
-          /* @vite-ignore */
-          /* turbopackIgnore: true */
-          /* webpackIgnore: true */
-          "./resolve.js"
-        )
-        return loadTailwindEntryFromDisk(cssPath)
-      }
-      return tailwindEntry
-    })
+    const buildCss = createCssBuilder(cssPath)
     const refreshStyles = createRefreshQueue(buildCss)
 
     return {

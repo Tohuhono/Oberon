@@ -1,5 +1,5 @@
 import fs from "node:fs"
-import { readFile, stat } from "node:fs/promises"
+import { readFile } from "node:fs/promises"
 import path from "node:path"
 import { pathToFileURL } from "node:url"
 
@@ -8,7 +8,6 @@ import { compile } from "tailwindcss"
 import tailwindPlugin from "tailwindcss/plugin"
 
 import type { TailwindCompileModule, TailwindEntry } from "./entry.oberon-tailwind"
-import { tailwindLookupKey } from "./lookup-key"
 
 const REFERENCE_ENTRY_CSS = [
   '@reference "entry";',
@@ -30,18 +29,11 @@ function createResolvers() {
     conditionNames: ["style"],
   })
 
-  const esmResolver = ResolverFactory.createResolver({
+  const moduleResolver = ResolverFactory.createResolver({
     fileSystem,
     useSyncFileSystemCalls: true,
     extensions: [".js", ".cjs", ".mjs", ".ts", ".cts", ".mts", ".json"],
-    conditionNames: ["node", "import"],
-  })
-
-  const cjsResolver = ResolverFactory.createResolver({
-    fileSystem,
-    useSyncFileSystemCalls: true,
-    extensions: [".js", ".cjs", ".mjs", ".ts", ".cts", ".mts", ".json"],
-    conditionNames: ["node", "require"],
+    conditionNames: ["node", "import", "require"],
   })
 
   function resolveWith(
@@ -49,21 +41,14 @@ function createResolvers() {
     id: string,
     dir: string,
   ) {
-    return new Promise<string>((resolve, reject) => {
-      resolver.resolve({}, dir, id, {}, (error, result) => {
-        if (error || !result) {
-          reject(error ?? new Error(`Could not resolve '${id}' from '${dir}'`))
-          return
-        }
-        resolve(result)
-      })
-    })
+    const result = resolver.resolveSync({}, dir, id)
+    if (!result) throw new Error(`Could not resolve '${id}' from '${dir}'`)
+    return result
   }
 
   return {
     resolveCss: (id: string, dir: string) => resolveWith(cssResolver, id, dir),
-    resolveModule: (id: string, dir: string) =>
-      resolveWith(esmResolver, id, dir).catch(() => resolveWith(cjsResolver, id, dir)),
+    resolveModule: (id: string, dir: string) => resolveWith(moduleResolver, id, dir),
   }
 }
 
@@ -71,15 +56,9 @@ async function readStylesheetContent(resolvedPath: string) {
   const dir = path.dirname(resolvedPath)
   const file = path.basename(resolvedPath)
 
-  if (file === "index.css" && path.basename(dir) === "tailwindcss") {
-    const themePath = path.join(dir, "theme.css")
-    if ((await stat(themePath).catch(() => null))?.isFile()) {
-      return readFile(themePath, "utf8")
-    }
-  }
-
-  if (file === "preflight.css" && path.basename(dir) === "tailwindcss") {
-    return ""
+  if (path.basename(dir) === "tailwindcss") {
+    if (file === "index.css") return readFile(path.join(dir, "theme.css"), "utf8")
+    if (file === "preflight.css") return ""
   }
 
   return readFile(resolvedPath, "utf8")
@@ -107,7 +86,7 @@ async function traceTailwindCss(cssPath: string, onDependency?: (filePath: strin
       const resolvedPath =
         base === "" && id === "entry"
           ? entryPath
-          : await resolvers.resolveCss(id, keyToDir.get(base) ?? path.dirname(entryPath))
+          : resolvers.resolveCss(id, keyToDir.get(base) ?? path.dirname(entryPath))
 
       onDependency?.(resolvedPath)
 
@@ -115,15 +94,15 @@ async function traceTailwindCss(cssPath: string, onDependency?: (filePath: strin
       keyToDir.set(key, path.dirname(resolvedPath))
       const content = await readStylesheetContent(resolvedPath)
       const record = { path: key, base: key, content }
-      stylesheets[tailwindLookupKey(base, id)] = record
+      stylesheets[`${base}\0${id}`] = record
       return record
     },
     loadModule: async (id, base, resourceHint) => {
       const fromDir = keyToDir.get(base) ?? path.dirname(entryPath)
-      const resolvedPath = await resolvers.resolveModule(id, fromDir)
+      const resolvedPath = resolvers.resolveModule(id, fromDir)
 
       const key = `m${nextModuleId++}`
-      modules.push({ lookupKey: tailwindLookupKey(base, id), path: key, base, resolvedPath })
+      modules.push({ lookupKey: `${base}\0${id}`, path: key, base, resolvedPath })
       return {
         path: key,
         base,
@@ -156,6 +135,17 @@ export async function generateTailwindEntryModule(
     return `import _mod${index} from ${JSON.stringify(specifier)}`
   })
 
+  const unwrapHelper = traced.modules.length
+    ? [
+        "const unwrap = (mod, id) => {",
+        '  const first = mod && typeof mod === "object" && "default" in mod ? mod.default : mod',
+        '  const second = first && typeof first === "object" && "default" in first ? first.default : first',
+        '  if (typeof second === "function" || (typeof second === "object" && second !== null)) return second',
+        "  throw new Error(`Invalid Tailwind module export: ${id}`)",
+        "}",
+      ]
+    : []
+
   const moduleEntries = traced.modules.map(
     (mod, index) =>
       `  ${JSON.stringify(mod.lookupKey)}: { path: ${JSON.stringify(mod.path)}, base: ${JSON.stringify(mod.base)}, module: unwrap(_mod${index}, ${JSON.stringify(mod.path)}) },`,
@@ -163,19 +153,13 @@ export async function generateTailwindEntryModule(
 
   return [
     ...imports,
-    "const unwrap = (mod, id) => {",
-    '  const first = mod && typeof mod === "object" && "default" in mod ? mod.default : mod',
-    '  const second = first && typeof first === "object" && "default" in first ? first.default : first',
-    '  if (typeof second === "function" || (typeof second === "object" && second !== null)) return second',
-    "  throw new Error(`Invalid Tailwind module export: ${id}`)",
-    "}",
+    ...unwrapHelper,
     "export const tailwindEntry = {",
     `  css: ${JSON.stringify(traced.css)},`,
     `  stylesheets: ${JSON.stringify(traced.stylesheets)},`,
     "  modules: {",
     ...moduleEntries,
     "  },",
-    "  isBundled: true,",
     "}",
     "",
   ].join("\n")
@@ -207,6 +191,5 @@ export async function loadTailwindEntryFromDisk(cssPath: string): Promise<Tailwi
     css: traced.css,
     stylesheets: traced.stylesheets,
     modules,
-    isBundled: false,
   }
 }

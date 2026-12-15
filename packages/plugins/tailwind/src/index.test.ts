@@ -901,7 +901,7 @@ test.describe("bundler integrations and app.css resolution", { tags: ["ai"] }, (
         },
       })
 
-      expect(code).toContain("isBundled: true")
+      expect(code).toContain("export const tailwindEntry = {")
       expect(code).toContain("custom-plugin.mjs")
       expect(dependencies).toContain(cssPath)
       expect(dependencies).toContain(importedCssPath)
@@ -1027,7 +1027,7 @@ test.describe("bundler integrations and app.css resolution", { tags: ["ai"] }, (
         })
       })
 
-      expect(code).toContain("isBundled: true")
+      expect(code).toContain("export const tailwindEntry = {")
       expect(dependencies).toContain(cssPath)
       expect(dependencies).toContain(importedCssPath)
 
@@ -1091,7 +1091,7 @@ test.describe("bundler integrations and app.css resolution", { tags: ["ai"] }, (
           `${join(dir, "entry.oberon-tailwind.js")}?v=123`,
         )
 
-        expect(loaded).toContain("isBundled: true")
+        expect(loaded).toContain("export const tailwindEntry = {")
         expect(watchFiles).toContain(cssPath)
         expect(watchFiles).toContain(importedCssPath)
       }
