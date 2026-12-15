@@ -17,12 +17,6 @@ const REFERENCE_ENTRY_CSS = [
   "}",
 ].join("\n")
 
-const RELATIVE_IMPORT_PATTERNS = [
-  /\b(?:import|export)\s+[^'";]*?\bfrom\s+['"]([^'"\n]+)['"]/gu,
-  /\bimport\s+['"]([^'"\n]+)['"]/gu,
-  /\brequire\s*\(\s*['"`]([^'"`\n]+)['"`]\s*\)/gu,
-]
-
 const { CachedInputFileSystem, ResolverFactory } = enhancedResolve
 
 function createResolvers() {
@@ -71,32 +65,6 @@ function createResolvers() {
     resolveModule: (id: string, dir: string) =>
       resolveWith(esmResolver, id, dir).catch(() => resolveWith(cjsResolver, id, dir)),
   }
-}
-
-async function collectRelativeJsDeps(
-  entryFile: string,
-  resolveModule: (id: string, dir: string) => Promise<string>,
-  seen = new Set<string>(),
-) {
-  if (seen.has(entryFile)) return seen
-  seen.add(entryFile)
-
-  const content = await readFile(entryFile, "utf8").catch(() => null)
-  if (!content) return seen
-
-  const dir = path.dirname(entryFile)
-  for (const pattern of RELATIVE_IMPORT_PATTERNS) {
-    for (const match of content.matchAll(pattern)) {
-      const specifier = match[1]
-      if (!specifier?.startsWith(".")) continue
-      const resolved = await resolveModule(specifier, dir).catch(() => null)
-      if (resolved) {
-        await collectRelativeJsDeps(resolved, resolveModule, seen)
-      }
-    }
-  }
-
-  return seen
 }
 
 async function readStylesheetContent(resolvedPath: string) {
@@ -153,13 +121,6 @@ async function traceTailwindCss(cssPath: string, onDependency?: (filePath: strin
     loadModule: async (id, base, resourceHint) => {
       const fromDir = keyToDir.get(base) ?? path.dirname(entryPath)
       const resolvedPath = await resolvers.resolveModule(id, fromDir)
-
-      onDependency?.(resolvedPath)
-      if (id.startsWith(".")) {
-        for (const dep of await collectRelativeJsDeps(resolvedPath, resolvers.resolveModule)) {
-          onDependency?.(dep)
-        }
-      }
 
       const key = `m${nextModuleId++}`
       modules.push({ lookupKey: tailwindLookupKey(base, id), path: key, base, resolvedPath })

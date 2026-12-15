@@ -817,27 +817,32 @@ async function withCssFixture(
   run: (fixture: {
     dir: string
     cssPath: string
+    importedCssPath: string
     pluginPath: string
-    helperPath: string
   }) => Promise<void>,
 ) {
   const tmpRoot = resolve(rootDirectory, ".tmp")
   await mkdir(tmpRoot, { recursive: true })
   const dir = await mkdtemp(join(tmpRoot, "tailwind-fixture-"))
-  const helperPath = join(dir, "plugin-helper.mjs")
+  const importedCssPath = join(dir, "tokens.css")
   const pluginPath = join(dir, "custom-plugin.mjs")
   const cssPath = join(dir, "app.css")
 
   await writeFile(
-    helperPath,
-    'export const badgeRule = { ".custom-badge": { display: "inline-flex" } }\n',
+    importedCssPath,
+    [
+      "@theme inline {",
+      "  --color-brand: var(--brand);",
+      "  --color-surface: var(--surface);",
+      "}",
+      "",
+    ].join("\n"),
   )
   await writeFile(
     pluginPath,
     [
-      'import { badgeRule } from "./plugin-helper.mjs"',
       "export default function ({ addUtilities }) {",
-      "  addUtilities(badgeRule)",
+      '  addUtilities({ ".custom-badge": { display: "inline-flex" } })',
       "}",
       "",
     ].join("\n"),
@@ -846,29 +851,26 @@ async function withCssFixture(
     cssPath,
     [
       '@import "tailwindcss";',
+      '@import "./tokens.css";',
       '@plugin "./custom-plugin.mjs";',
       "@custom-variant dark (&:is(.dark *));",
       "@font-face { font-family: TestFont; src: local('Arial'); }",
-      "@theme inline {",
-      "  --color-brand: var(--brand);",
-      "  --color-surface: var(--surface);",
-      "}",
       "",
     ].join("\n"),
   )
 
   try {
-    await run({ dir, cssPath, pluginPath, helperPath })
+    await run({ dir, cssPath, importedCssPath, pluginPath })
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
 }
 
 test.describe("bundler integrations and app.css resolution", { tags: ["ai"] }, () => {
-  test("generates a bundled entry module with stylesheets, plugins, and transitive local deps", async ({
+  test("generates a bundled entry module with stylesheets, plugins, and CSS dependencies", async ({
     expect,
   }) => {
-    await withCssFixture(async ({ cssPath, pluginPath, helperPath }) => {
+    await withCssFixture(async ({ cssPath, importedCssPath }) => {
       const dependencies: string[] = []
       const code = await generateTailwindEntryModule(cssPath, {
         onDependency: (dep) => {
@@ -879,8 +881,7 @@ test.describe("bundler integrations and app.css resolution", { tags: ["ai"] }, (
       expect(code).toContain("isBundled: true")
       expect(code).toContain("custom-plugin.mjs")
       expect(dependencies).toContain(cssPath)
-      expect(dependencies).toContain(pluginPath)
-      expect(dependencies).toContain(helperPath)
+      expect(dependencies).toContain(importedCssPath)
     })
   })
 
@@ -987,7 +988,7 @@ test.describe("bundler integrations and app.css resolution", { tags: ["ai"] }, (
   test("oberonTailwindLoader generates module code, registers dependencies, and validates options", async ({
     expect,
   }) => {
-    await withCssFixture(async ({ dir, cssPath, pluginPath }) => {
+    await withCssFixture(async ({ dir, cssPath, importedCssPath }) => {
       const dependencies: string[] = []
       const code = await new Promise<string>((resolvePromise, rejectPromise) => {
         oberonTailwindLoader.call({
@@ -1005,7 +1006,7 @@ test.describe("bundler integrations and app.css resolution", { tags: ["ai"] }, (
 
       expect(code).toContain("isBundled: true")
       expect(dependencies).toContain(cssPath)
-      expect(dependencies).toContain(pluginPath)
+      expect(dependencies).toContain(importedCssPath)
 
       await expect(
         new Promise<string>((resolvePromise, rejectPromise) => {
@@ -1026,7 +1027,7 @@ test.describe("bundler integrations and app.css resolution", { tags: ["ai"] }, (
   test("oberonTailwind Vite plugin scopes to non-client environments and loads marker modules", async ({
     expect,
   }) => {
-    await withCssFixture(async ({ dir, cssPath, pluginPath }) => {
+    await withCssFixture(async ({ dir, cssPath, importedCssPath }) => {
       const plugin = oberonTailwind({ css: cssPath })
 
       const applyToEnvironment = plugin.applyToEnvironment
@@ -1069,7 +1070,7 @@ test.describe("bundler integrations and app.css resolution", { tags: ["ai"] }, (
 
         expect(loaded).toContain("isBundled: true")
         expect(watchFiles).toContain(cssPath)
-        expect(watchFiles).toContain(pluginPath)
+        expect(watchFiles).toContain(importedCssPath)
       }
     })
   })
