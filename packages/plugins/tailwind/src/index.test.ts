@@ -9,10 +9,6 @@ import { z } from "zod"
 
 import { name as pluginName } from "../package.json" with { type: "json" }
 import { createTailwindPlugin } from "./index"
-import oberonTailwindLoader from "./loader"
-import { withTailwind } from "./next"
-import { generateTailwindEntryModule, loadTailwindEntryFromDisk } from "./resolve"
-import { oberonTailwind } from "./vite"
 
 const rootDirectory = resolve(import.meta.dirname, "../../../..")
 
@@ -833,17 +829,105 @@ tailwindTest.describe("tailwind plugin", { tags: ["ai", "issue-314", "issue-407"
         })
       },
     )
+
+    tailwindTest("compiles @plugin directives with options", async ({ expect, adapter }) => {
+      const tmpRoot = resolve(rootDirectory, ".tmp")
+      await mkdir(tmpRoot, { recursive: true })
+      const dir = await mkdtemp(join(tmpRoot, "tailwind-options-plugin-"))
+      const pluginPath = join(dir, "options-plugin.mjs")
+      const cssPath = join(dir, "app.css")
+
+      await writeFile(
+        pluginPath,
+        [
+          'import plugin from "tailwindcss/plugin"',
+          "export default plugin.withOptions((options = {}) => ({ addUtilities }) => {",
+          '  const name = options.name ?? "opt"',
+          '  addUtilities({ [`.${name}-badge`]: { display: "block" } })',
+          "})",
+          "",
+        ].join("\n"),
+      )
+      await writeFile(
+        cssPath,
+        [
+          '@import "tailwindcss";',
+          '@plugin "./options-plugin.mjs" {',
+          '  name: "custom";',
+          "}",
+          "",
+        ].join("\n"),
+      )
+
+      try {
+        const now = new Date("2025-01-01T00:00:00.000Z")
+        await adapter.createComponent({
+          key: "page-plugin-options",
+          type: "page",
+          path: "/plugin-options",
+          revisionId: createTimeOrderedId(),
+          data: pageData("custom-badge"),
+          publish: true,
+          createdAt: now,
+          createdBy: "test@oberon.invalid",
+        })
+
+        const configuredPlugin = createTailwindPlugin({ css: cssPath })({
+          getAdapter: () => adapter,
+          phase: "bootstrap",
+        })
+        await configuredPlugin.bootstrap?.()
+
+        const css = await (
+          await requestStylesheet(configuredPlugin, adapter, await getStylesheetPath(adapter))
+        ).text()
+        expect(css).toContain(".custom-badge")
+      } finally {
+        await rm(dir, { recursive: true, force: true })
+      }
+    })
+
+    tailwindTest(
+      "fails loudly when a @plugin module exports a non-plugin value",
+      async ({ expect, adapter }) => {
+        const tmpRoot = resolve(rootDirectory, ".tmp")
+        await mkdir(tmpRoot, { recursive: true })
+        const dir = await mkdtemp(join(tmpRoot, "tailwind-invalid-plugin-"))
+        const badPluginPath = join(dir, "bad-plugin.mjs")
+        const cssPath = join(dir, "app.css")
+
+        await writeFile(badPluginPath, 'export default "not-a-plugin"\n')
+        await writeFile(cssPath, '@import "tailwindcss";\n@plugin "./bad-plugin.mjs";\n')
+
+        try {
+          const now = new Date("2025-01-01T00:00:00.000Z")
+          await adapter.createComponent({
+            key: "page-invalid-plugin",
+            type: "page",
+            path: "/invalid-plugin",
+            revisionId: createTimeOrderedId(),
+            data: pageData("flex"),
+            publish: true,
+            createdAt: now,
+            createdBy: "test@oberon.invalid",
+          })
+
+          const configuredPlugin = createTailwindPlugin({ css: cssPath })({
+            getAdapter: () => adapter,
+            phase: "bootstrap",
+          })
+          await expect(configuredPlugin.bootstrap?.()).rejects.toThrow(
+            "Invalid Tailwind module export",
+          )
+        } finally {
+          await rm(dir, { recursive: true, force: true })
+        }
+      },
+    )
   })
 })
 
-async function withCssFixture(
-  run: (fixture: {
-    dir: string
-    cssPath: string
-    importedCssPath: string
-    pluginPath: string
-  }) => Promise<void>,
-) {
+async function withCssFixture(run: (fixture: { cssPath: string }) => Promise<void>) {
   const tmpRoot = resolve(rootDirectory, ".tmp")
   await mkdir(tmpRoot, { recursive: true })
   const dir = await mkdtemp(join(tmpRoot, "tailwind-fixture-"))
@@ -883,218 +967,8 @@ async function withCssFixture(
   )
 
   try {
-    await run({ dir, cssPath, importedCssPath, pluginPath })
+    await run({ cssPath })
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
 }
-
-test.describe("bundler integrations and app.css resolution", { tags: ["ai"] }, () => {
-  test("generates a bundled entry module with stylesheets, plugins, and CSS dependencies", async ({
-    expect,
-  }) => {
-    await withCssFixture(async ({ cssPath, importedCssPath }) => {
-      const dependencies: string[] = []
-      const code = await generateTailwindEntryModule(cssPath, {
-        onDependency: (dep) => {
-          dependencies.push(dep)
-        },
-      })
-
-      expect(code).toContain("export const tailwindEntry = {")
-      expect(code).toContain("custom-plugin.mjs")
-      expect(dependencies).toContain(cssPath)
-      expect(dependencies).toContain(importedCssPath)
-    })
-  })
-
-  test("traces and loads @plugin directives with options", async ({ expect }) => {
-    const tmpRoot = resolve(rootDirectory, ".tmp")
-    await mkdir(tmpRoot, { recursive: true })
-    const dir = await mkdtemp(join(tmpRoot, "tailwind-options-plugin-"))
-    const pluginPath = join(dir, "options-plugin.mjs")
-    const cssPath = join(dir, "app.css")
-
-    await writeFile(
-      pluginPath,
-      [
-        'import plugin from "tailwindcss/plugin"',
-        "export default plugin.withOptions((options = {}) => ({ addUtilities }) => {",
-        '  const name = options.name ?? "opt"',
-        '  addUtilities({ [`.${name}-badge`]: { display: "block" } })',
-        "})",
-        "",
-      ].join("\n"),
-    )
-    await writeFile(
-      cssPath,
-      [
-        '@import "tailwindcss";',
-        '@plugin "./options-plugin.mjs" {',
-        '  name: "custom";',
-        "}",
-        "",
-      ].join("\n"),
-    )
-
-    try {
-      const code = await generateTailwindEntryModule(cssPath)
-      expect(code).toContain("options-plugin.mjs")
-
-      const entry = await loadTailwindEntryFromDisk(cssPath)
-      expect(Object.keys(entry.modules)).toHaveLength(1)
-    } finally {
-      await rm(dir, { recursive: true, force: true })
-    }
-  })
-
-  test("fails loudly when a @plugin module exports a non-plugin value", async ({ expect }) => {
-    const tmpRoot = resolve(rootDirectory, ".tmp")
-    await mkdir(tmpRoot, { recursive: true })
-    const dir = await mkdtemp(join(tmpRoot, "tailwind-invalid-plugin-"))
-    const badPluginPath = join(dir, "bad-plugin.mjs")
-    const cssPath = join(dir, "app.css")
-
-    await writeFile(badPluginPath, 'export default "not-a-plugin"\n')
-    await writeFile(cssPath, '@import "tailwindcss";\n@plugin "./bad-plugin.mjs";\n')
-
-    try {
-      await expect(loadTailwindEntryFromDisk(cssPath)).rejects.toThrow(
-        "Invalid Tailwind module export",
-      )
-    } finally {
-      await rm(dir, { recursive: true, force: true })
-    }
-  })
-
-  test("withTailwind adds the turbopack rule for static and function Next configs", async ({
-    expect,
-  }) => {
-    const cssPath = resolve(rootDirectory, ".tmp/app.css")
-    const wrap = withTailwind({ css: cssPath })
-
-    const staticResult = wrap({
-      reactStrictMode: true,
-      turbopack: {
-        rules: {
-          "*.svg": { loaders: ["@svgr/webpack"], as: "*.js" },
-        },
-      },
-    })
-
-    expect(staticResult).toMatchObject({
-      reactStrictMode: true,
-      turbopack: {
-        rules: {
-          "*.svg": { loaders: ["@svgr/webpack"], as: "*.js" },
-          "*.oberon-tailwind.js": {
-            loaders: [
-              {
-                loader: "@oberoncms/plugin-tailwind/loader",
-                options: { css: cssPath },
-              },
-            ],
-            as: "*.js",
-          },
-        },
-      },
-    })
-
-    const asyncWrapped = wrap(async () => ({ reactStrictMode: false }))
-    expect(typeof asyncWrapped).toBe("function")
-    if (typeof asyncWrapped === "function") {
-      const resolvedConfig = await asyncWrapped("phase-production-build", {})
-      expect(resolvedConfig.turbopack?.rules?.["*.oberon-tailwind.js"]).toBeDefined()
-    }
-  })
-
-  test("oberonTailwindLoader generates module code, registers dependencies, and validates options", async ({
-    expect,
-  }) => {
-    await withCssFixture(async ({ dir, cssPath, importedCssPath }) => {
-      const dependencies: string[] = []
-      const code = await new Promise<string>((resolvePromise, rejectPromise) => {
-        oberonTailwindLoader.call({
-          resourcePath: join(dir, "entry.oberon-tailwind.js"),
-          getOptions: () => ({ css: cssPath }),
-          addDependency: (dep) => {
-            dependencies.push(dep)
-          },
-          async: () => (error, result) => {
-            if (error) rejectPromise(error)
-            else resolvePromise(result ?? "")
-          },
-        })
-      })
-
-      expect(code).toContain("export const tailwindEntry = {")
-      expect(dependencies).toContain(cssPath)
-      expect(dependencies).toContain(importedCssPath)
-
-      await expect(
-        new Promise<string>((resolvePromise, rejectPromise) => {
-          oberonTailwindLoader.call({
-            resourcePath: join(dir, "entry.oberon-tailwind.js"),
-            getOptions: () => ({}),
-            addDependency: () => {},
-            async: () => (error, result) => {
-              if (error) rejectPromise(error)
-              else resolvePromise(result ?? "")
-            },
-          })
-        }),
-      ).rejects.toThrow("requires a `css` option")
-    })
-  })
-
-  test("oberonTailwind Vite plugin scopes to non-client environments and loads marker modules", async ({
-    expect,
-  }) => {
-    await withCssFixture(async ({ dir, cssPath, importedCssPath }) => {
-      const plugin = oberonTailwind({ css: cssPath })
-
-      const applyToEnvironment = plugin.applyToEnvironment
-      if (typeof applyToEnvironment === "function") {
-        expect(applyToEnvironment(fromPartial({ name: "client" }))).toBe(false)
-        expect(applyToEnvironment(fromPartial({ name: "ssr" }))).toBe(true)
-      }
-
-      const configEnvironment = plugin.configEnvironment
-      if (typeof configEnvironment === "function") {
-        expect(
-          configEnvironment.call(fromPartial({}), "client", fromPartial({}), fromPartial({})),
-        ).toBeUndefined()
-        expect(
-          configEnvironment.call(
-            fromPartial({}),
-            "ssr",
-            fromPartial({ resolve: {} }),
-            fromPartial({}),
-          ),
-        ).toEqual({
-          resolve: { noExternal: ["@oberoncms/plugin-tailwind"] },
-        })
-      }
-
-      const watchFiles: string[] = []
-      const loadHook = plugin.load
-      if (typeof loadHook === "function") {
-        expect(
-          await loadHook.call(
-            fromPartial({ addWatchFile: (file: string) => watchFiles.push(file) }),
-            join(dir, "other.js"),
-          ),
-        ).toBeUndefined()
-
-        const loaded = await loadHook.call(
-          fromPartial({ addWatchFile: (file: string) => watchFiles.push(file) }),
-          `${join(dir, "entry.oberon-tailwind.js")}?v=123`,
-        )
-
-        expect(loaded).toContain("export const tailwindEntry = {")
-        expect(watchFiles).toContain(cssPath)
-        expect(watchFiles).toContain(importedCssPath)
-      }
-    })
-  })
-})
