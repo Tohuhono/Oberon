@@ -960,6 +960,9 @@ importers:
       '@oberoncms/testing':
         specifier: workspace:*
         version: link:../../oberoncms/testing
+      '@tohuhono/ui':
+        specifier: workspace:*
+        version: link:../../tohuhono/ui
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
@@ -1143,6 +1146,9 @@ importers:
       '@oberoncms/testing':
         specifier: workspace:*
         version: link:../../oberoncms/testing
+      '@tohuhono/ui':
+        specifier: workspace:*
+        version: link:../../tohuhono/ui
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12

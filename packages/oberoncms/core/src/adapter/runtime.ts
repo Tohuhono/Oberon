@@ -588,7 +588,11 @@ export function initAdapter(config: OberonConfig) {
 }
 
 export function initOberon(config: OberonConfig) {
-  const adapter = initAdapter(config)
+  console.info("Initialise Oberon adapter")
+  const { adapter, plugins } = composeAdapter(config, "runtime")
+  const renderProviders = plugins.flatMap((plugin) =>
+    plugin.renderProvider ? [plugin.renderProvider] : [],
+  )
 
   async function Render({ data }: { data: PageData }) {
     const previewRelease = await getActivePreviewRelease(adapter)
@@ -600,6 +604,7 @@ export function initOberon(config: OberonConfig) {
       config: config.client,
       sharedComponents,
       previewRelease: previewRelease ? { title: previewRelease.title } : undefined,
+      providers: renderProviders,
     })
   }
 

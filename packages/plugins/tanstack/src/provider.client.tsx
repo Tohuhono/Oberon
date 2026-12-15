@@ -2,11 +2,10 @@
 
 import type { OberonServerActions } from "@oberoncms/core"
 import { OberonClientProvider } from "@oberoncms/core/provider/client"
-import { Link, notFound, useRouter } from "@tanstack/react-router"
-import type { LinkComponent } from "@tohuhono/ui/link"
+import { notFound, useRouter } from "@tanstack/react-router"
 import { useMemo, type ComponentProps } from "react"
 
-const TohuhonoLink: LinkComponent = ({ href, ...props }) => <Link to={href} {...props} />
+import { TanstackRenderProvider } from "./render-provider.client"
 
 function useInvalidatingServerActions(serverActions: OberonServerActions) {
   const router = useRouter()
@@ -50,16 +49,17 @@ export function TanstackOberonClientProvider({
   const invalidatingServerActions = useInvalidatingServerActions(serverActions)
 
   return (
-    <OberonClientProvider
-      context={context}
-      serverActions={invalidatingServerActions}
-      linkComponent={TohuhonoLink}
-      navigate={(href) => router.navigate({ to: href })}
-      notFound={() => {
-        throw notFound()
-      }}
-      refresh={() => router.invalidate({ sync: true })}
-      {...props}
-    />
+    <TanstackRenderProvider>
+      <OberonClientProvider
+        context={context}
+        serverActions={invalidatingServerActions}
+        navigate={(href) => router.navigate({ to: href })}
+        notFound={() => {
+          throw notFound()
+        }}
+        refresh={() => router.invalidate({ sync: true })}
+        {...props}
+      />
+    </TanstackRenderProvider>
   )
 }

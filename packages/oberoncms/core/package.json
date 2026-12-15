@@ -34,6 +34,7 @@
     "./adapter": "./dist/adapter.js",
     "./schemas": "./dist/lib/dtd.js",
     "./render": "./dist/render.js",
+    "./render/client": "./dist/render.client.js",
     "./editor": "./dist/editor.js",
     "./provider": "./dist/provider.js",
     "./provider/client": "./dist/provider.client.js",

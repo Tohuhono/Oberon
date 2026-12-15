@@ -1,6 +1,6 @@
 import { resolveAllData, type Render as PuckClientRender } from "@puckeditor/core"
 import { Render as PuckRender } from "@puckeditor/core/rsc"
-import type { ComponentProps } from "react"
+import type { ComponentProps, ComponentType, PropsWithChildren } from "react"
 
 import { withSharedComponents } from "./components/shared-components/render"
 import type { OberonClientConfig, PageData, SharedComponentLibrary } from "./lib/dtd"
@@ -10,16 +10,18 @@ export async function Render({
   config,
   sharedComponents = {},
   previewRelease,
+  providers = [],
 }: {
   data: PageData
   config: OberonClientConfig
   sharedComponents?: SharedComponentLibrary
   previewRelease?: { title: string }
+  providers?: ComponentType<PropsWithChildren>[]
 }) {
   const sharedConfig = withSharedComponents(config, sharedComponents, ResolvedPuckTree)
 
   return (
-    <>
+    <RenderProviders providers={providers}>
       {previewRelease && (
         <div
           className="
@@ -36,7 +38,23 @@ export async function Render({
         </div>
       )}
       <ResolvedPuckTree data={data} config={sharedConfig} />
-    </>
+    </RenderProviders>
+  )
+}
+
+function RenderProviders({
+  providers,
+  children,
+}: PropsWithChildren<{ providers: ComponentType<PropsWithChildren>[] }>) {
+  const [Provider, ...rest] = providers
+  if (!Provider) {
+    return children
+  }
+
+  return (
+    <Provider>
+      <RenderProviders providers={rest}>{children}</RenderProviders>
+    </Provider>
   )
 }
 
