@@ -5,8 +5,10 @@ import { pathToFileURL } from "node:url"
 
 import enhancedResolve from "enhanced-resolve"
 import { compile } from "tailwindcss"
+import tailwindPlugin from "tailwindcss/plugin"
 
 import type { TailwindCompileModule, TailwindEntry } from "./entry.oberon-tailwind"
+import { tailwindLookupKey } from "./lookup-key"
 
 const REFERENCE_ENTRY_CSS = [
   '@reference "entry";',
@@ -16,13 +18,10 @@ const REFERENCE_ENTRY_CSS = [
 ].join("\n")
 
 const RELATIVE_IMPORT_PATTERNS = [
-  /import[\s\S]*?['"](.{1,}?)['"]/giu,
-  /import[\s\S]*from[\s\S]*?['"](.{1,}?)['"]/giu,
-  /export[\s\S]*from[\s\S]*?['"](.{1,}?)['"]/giu,
-  /require\(['"`](.+?)['"`]\)/giu,
+  /\b(?:import|export)\s+[^'";]*?\bfrom\s+['"]([^'"\n]+)['"]/gu,
+  /\bimport\s+['"]([^'"\n]+)['"]/gu,
+  /\brequire\s*\(\s*['"`]([^'"`\n]+)['"`]\s*\)/gu,
 ]
-
-const JS_EXTENSIONS = ["", ".ts", ".cts", ".mts", ".tsx", ".js", ".cjs", ".mjs", ".jsx"]
 
 const { CachedInputFileSystem, ResolverFactory } = enhancedResolve
 
@@ -74,23 +73,11 @@ function createResolvers() {
   }
 }
 
-async function resolveRelativeFile(basePath: string) {
-  for (const ext of JS_EXTENSIONS) {
-    const candidate = `${basePath}${ext}`
-    if ((await stat(candidate).catch(() => null))?.isFile()) {
-      return candidate
-    }
-  }
-  for (const ext of JS_EXTENSIONS) {
-    const candidate = path.join(basePath, `index${ext}`)
-    if ((await stat(candidate).catch(() => null))?.isFile()) {
-      return candidate
-    }
-  }
-  return null
-}
-
-async function collectRelativeJsDeps(entryFile: string, seen = new Set<string>()) {
+async function collectRelativeJsDeps(
+  entryFile: string,
+  resolveModule: (id: string, dir: string) => Promise<string>,
+  seen = new Set<string>(),
+) {
   if (seen.has(entryFile)) return seen
   seen.add(entryFile)
 
@@ -102,9 +89,9 @@ async function collectRelativeJsDeps(entryFile: string, seen = new Set<string>()
     for (const match of content.matchAll(pattern)) {
       const specifier = match[1]
       if (!specifier?.startsWith(".")) continue
-      const resolved = await resolveRelativeFile(path.resolve(dir, specifier))
+      const resolved = await resolveModule(specifier, dir).catch(() => null)
       if (resolved) {
-        await collectRelativeJsDeps(resolved, seen)
+        await collectRelativeJsDeps(resolved, resolveModule, seen)
       }
     }
   }
@@ -116,8 +103,6 @@ async function readStylesheetContent(resolvedPath: string) {
   const dir = path.dirname(resolvedPath)
   const file = path.basename(resolvedPath)
 
-  // Under @reference, preflight and @layer rules inside tailwindcss/index.css are dropped;
-  // substituting theme.css avoids inlining dead preflight CSS.
   if (file === "index.css" && path.basename(dir) === "tailwindcss") {
     const themePath = path.join(dir, "theme.css")
     if ((await stat(themePath).catch(() => null))?.isFile()) {
@@ -132,9 +117,7 @@ async function readStylesheetContent(resolvedPath: string) {
   return readFile(resolvedPath, "utf8")
 }
 
-const noopPlugin: TailwindCompileModule = {
-  handler() {},
-}
+const noopPlugin = tailwindPlugin.withOptions(() => () => {})
 
 async function traceTailwindCss(cssPath: string, onDependency?: (filePath: string) => void) {
   const entryPath = path.resolve(cssPath)
@@ -164,26 +147,26 @@ async function traceTailwindCss(cssPath: string, onDependency?: (filePath: strin
       keyToDir.set(key, path.dirname(resolvedPath))
       const content = await readStylesheetContent(resolvedPath)
       const record = { path: key, base: key, content }
-      stylesheets[`${base}\0${id}`] = record
+      stylesheets[tailwindLookupKey(base, id)] = record
       return record
     },
-    loadModule: async (id, base) => {
+    loadModule: async (id, base, resourceHint) => {
       const fromDir = keyToDir.get(base) ?? path.dirname(entryPath)
       const resolvedPath = await resolvers.resolveModule(id, fromDir)
 
       onDependency?.(resolvedPath)
       if (id.startsWith(".")) {
-        for (const dep of await collectRelativeJsDeps(resolvedPath)) {
+        for (const dep of await collectRelativeJsDeps(resolvedPath, resolvers.resolveModule)) {
           onDependency?.(dep)
         }
       }
 
       const key = `m${nextModuleId++}`
-      modules.push({ lookupKey: `${base}\0${id}`, path: key, base, resolvedPath })
+      modules.push({ lookupKey: tailwindLookupKey(base, id), path: key, base, resolvedPath })
       return {
         path: key,
         base,
-        module: noopPlugin,
+        module: resourceHint === "config" ? {} : noopPlugin,
       }
     },
   })
@@ -214,12 +197,17 @@ export async function generateTailwindEntryModule(
 
   const moduleEntries = traced.modules.map(
     (mod, index) =>
-      `  ${JSON.stringify(mod.lookupKey)}: { path: ${JSON.stringify(mod.path)}, base: ${JSON.stringify(mod.base)}, module: unwrap(_mod${index}) },`,
+      `  ${JSON.stringify(mod.lookupKey)}: { path: ${JSON.stringify(mod.path)}, base: ${JSON.stringify(mod.base)}, module: unwrap(_mod${index}, ${JSON.stringify(mod.path)}) },`,
   )
 
   return [
     ...imports,
-    "const unwrap = (mod) => (mod && typeof mod === 'object' && 'default' in mod ? mod.default : mod)",
+    "const unwrap = (mod, id) => {",
+    '  const first = mod && typeof mod === "object" && "default" in mod ? mod.default : mod',
+    '  const second = first && typeof first === "object" && "default" in first ? first.default : first',
+    '  if (typeof second === "function" || (typeof second === "object" && second !== null)) return second',
+    "  throw new Error(`Invalid Tailwind module export: ${id}`)",
+    "}",
     "export const tailwindEntry = {",
     `  css: ${JSON.stringify(traced.css)},`,
     `  stylesheets: ${JSON.stringify(traced.stylesheets)},`,
@@ -232,13 +220,13 @@ export async function generateTailwindEntryModule(
   ].join("\n")
 }
 
-function unwrapImportedModule(mod: unknown): TailwindCompileModule {
+function unwrapImportedModule(mod: unknown, resolvedPath: string): TailwindCompileModule {
   const first = mod && typeof mod === "object" && "default" in mod ? mod.default : mod
   const second = first && typeof first === "object" && "default" in first ? first.default : first
   if (typeof second === "function" || (typeof second === "object" && second !== null)) {
     return second
   }
-  return noopPlugin
+  throw new Error(`Invalid Tailwind module export from ${resolvedPath}`)
 }
 
 export async function loadTailwindEntryFromDisk(cssPath: string): Promise<TailwindEntry> {
@@ -250,7 +238,7 @@ export async function loadTailwindEntryFromDisk(cssPath: string): Promise<Tailwi
     modules[mod.lookupKey] = {
       path: mod.path,
       base: mod.base,
-      module: unwrapImportedModule(imported),
+      module: unwrapImportedModule(imported, mod.resolvedPath),
     }
   }
 

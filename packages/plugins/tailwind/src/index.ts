@@ -95,42 +95,22 @@ async function writeState(
 type CssBuilder = ReturnType<typeof createCssBuilder>
 
 async function writeStyles(
-  adapter: Pick<OberonPluginAdapter, "putKV">,
+  adapter: Pick<OberonPluginAdapter, "getKV" | "putKV">,
   buildCss: CssBuilder,
+  state: z.infer<typeof tailwindStateSchema>,
   classes: string[],
 ) {
   const css = await buildCss(classes)
   const hash = createHash("sha256").update(css).digest("hex")
-  await adapter.putKV({ namespace: name, key: `asset:${hash}`, value: css })
-  await writeState(adapter, { activeHash: hash, classes })
-}
+  const hasAsset = hash === state.activeHash && Boolean(await getAsset(adapter, hash))
 
-async function updateStyleState(
-  adapter: Pick<OberonPluginAdapter, "putKV">,
-  buildCss: CssBuilder,
-  state: z.infer<typeof tailwindStateSchema>,
-  next: {
-    classes: string[]
-    hasActiveAsset: boolean
-  },
-) {
-  const classesUnchanged = arraysEqual(next.classes, state.classes)
-
-  if (!next.classes.length) {
-    if (state.activeHash !== null || state.classes.length > 0) {
-      await writeState(adapter, {
-        activeHash: null,
-        classes: [],
-      })
-    }
-    return
+  if (!hasAsset) {
+    await adapter.putKV({ namespace: name, key: `asset:${hash}`, value: css })
   }
 
-  if (classesUnchanged && next.hasActiveAsset) {
-    return
+  if (hash !== state.activeHash || !arraysEqual(classes, state.classes)) {
+    await writeState(adapter, { activeHash: hash, classes })
   }
-
-  await writeStyles(adapter, buildCss, next.classes)
 }
 
 async function syncStyles(
@@ -142,12 +122,15 @@ async function syncStyles(
 ) {
   const classes = await getAllPublishedClasses(adapter)
   const state = await getState(adapter)
-  const hasActiveAsset =
-    classes.length > 0 &&
-    arraysEqual(classes, state.classes) &&
-    Boolean(await getAsset(adapter, state.activeHash))
 
-  await updateStyleState(adapter, buildCss, state, { classes, hasActiveAsset })
+  if (!classes.length) {
+    if (state.activeHash !== null || state.classes.length > 0) {
+      await writeState(adapter, { activeHash: null, classes: [] })
+    }
+    return
+  }
+
+  await writeStyles(adapter, buildCss, state, classes)
 }
 
 async function mergeComponentStyles(
@@ -161,10 +144,20 @@ async function mergeComponentStyles(
     collectTailwindClasses(data, mergedClasses)
   }
 
-  await updateStyleState(adapter, buildCss, state, {
-    classes: mergedClasses.size > state.classes.length ? [...mergedClasses].sort() : state.classes,
-    hasActiveAsset: state.activeHash !== null,
-  })
+  if (!mergedClasses.size) {
+    if (state.activeHash !== null || state.classes.length > 0) {
+      await writeState(adapter, { activeHash: null, classes: [] })
+    }
+    return
+  }
+
+  if (mergedClasses.size === state.classes.length && state.activeHash !== null) {
+    return
+  }
+
+  const classes =
+    mergedClasses.size > state.classes.length ? [...mergedClasses].sort() : state.classes
+  await writeStyles(adapter, buildCss, state, classes)
 }
 
 function toResponseError(error: unknown, fallbackMessage: string) {
@@ -236,9 +229,10 @@ export function createTailwindPlugin(options?: { css?: string }): OberonPlugin {
     const buildCss = createCssBuilder(async () => {
       if (phase === "bootstrap" && !tailwindEntry.isBundled && options?.css) {
         const { loadTailwindEntryFromDisk } = await import(
+          /* @vite-ignore */
           /* turbopackIgnore: true */
           /* webpackIgnore: true */
-          "./resolve"
+          "./resolve.js"
         )
         return loadTailwindEntryFromDisk(options.css)
       }

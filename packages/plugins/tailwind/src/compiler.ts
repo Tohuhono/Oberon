@@ -2,6 +2,7 @@ import "server-cli-only"
 import { compile } from "tailwindcss"
 
 import { tailwindEntry, type TailwindEntry } from "./entry.oberon-tailwind"
+import { tailwindLookupKey } from "./lookup-key"
 
 export function createCssBuilder(
   getEntry: () => Promise<TailwindEntry> | TailwindEntry = () => tailwindEntry,
@@ -26,13 +27,13 @@ export function createCssBuilder(
           return compile(entry.css, {
             base: "",
             loadStylesheet: (id, base) => {
-              const found = entry.stylesheets[`${base}\0${id}`]
+              const found = entry.stylesheets[tailwindLookupKey(base, id)]
               return found
                 ? Promise.resolve(found)
                 : Promise.reject(new Error(`Unexpected stylesheet import: ${id}`))
             },
             loadModule: (id, base) => {
-              const found = entry.modules[`${base}\0${id}`]
+              const found = entry.modules[tailwindLookupKey(base, id)]
               return found
                 ? Promise.resolve({
                     path: found.path,

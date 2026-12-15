@@ -1,22 +1,28 @@
 import path from "node:path"
 
+import { z } from "zod"
+
 import { generateTailwindEntryModule } from "./resolve"
+
+const loaderOptionsSchema = z.object({
+  css: z.string().min(1),
+})
 
 function oberonTailwindLoader(this: {
   resourcePath: string
   async: () => (error: Error | null, result?: string) => void
-  getOptions: () => { css?: string }
+  getOptions: () => unknown
   addDependency: (filePath: string) => void
 }) {
   const callback = this.async()
-  const { css } = this.getOptions()
+  const parsed = loaderOptionsSchema.safeParse(this.getOptions())
 
-  if (!css) {
+  if (!parsed.success) {
     callback(new Error("@oberoncms/plugin-tailwind loader requires a `css` option"))
     return
   }
 
-  generateTailwindEntryModule(css, {
+  generateTailwindEntryModule(parsed.data.css, {
     importerDir: path.dirname(this.resourcePath),
     onDependency: (dep) => {
       this.addDependency(dep)

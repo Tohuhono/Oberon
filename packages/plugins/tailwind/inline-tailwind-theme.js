@@ -4,8 +4,6 @@ import path from "node:path"
 
 const require = createRequire(import.meta.url)
 
-// Inline tailwindcss/theme.css into theme-css.ts at Vite build/test time so serverless
-// runtimes do not depend on untraced CSS files in node_modules.
 export function inlineTailwindTheme() {
   const targetPath = path.resolve(import.meta.dirname, "src/theme-css.ts")
   return {

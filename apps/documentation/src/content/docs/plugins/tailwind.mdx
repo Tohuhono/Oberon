@@ -20,6 +20,44 @@ import { plugin as tailwindPlugin } from "@oberoncms/plugin-tailwind"
 Add `tailwindPlugin` before the framework and auth plugins. See [Configuration](/docs/configuration)
 for plugin order. The installer does not add this plugin automatically.
 
+### Custom `app.css` bundling
+
+The default `plugin` export compiles published classes with stock Tailwind theme tokens and requires
+no bundler setup.
+
+To compile published classes against your app's theme tokens (`@theme`), custom variants
+(`@custom-variant`), and plugins (`@plugin`) in serverless runtimes without runtime filesystem
+access:
+
+1. Pass your stylesheet path to `createTailwindPlugin` in `oberon/config.ts` so bootstrap loads it
+   from disk:
+
+```tsx
+import { createTailwindPlugin } from "@oberoncms/plugin-tailwind"
+
+const tailwindPlugin = createTailwindPlugin({ css: "./app/app.css" })
+```
+
+2. Bundle the stylesheet at build time with your framework adapter:
+
+For Next.js (Turbopack), wrap `next.config.mjs` with `withTailwind`:
+
+```js
+import { withTailwind } from "@oberoncms/plugin-tailwind/next"
+
+export default withTailwind({ css: "./app/app.css" })(nextConfig)
+```
+
+For Vite, add `oberonTailwind` to `vite.config.ts`:
+
+```ts
+import { oberonTailwind } from "@oberoncms/plugin-tailwind/vite"
+
+export default defineConfig({
+  plugins: [oberonTailwind({ css: "./src/app.css" })],
+})
+```
+
 ## Generated styles
 
 Bootstrap collects classes from all published Components and stores the sorted list as the baseline.

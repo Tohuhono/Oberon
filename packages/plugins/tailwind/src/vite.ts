@@ -1,16 +1,11 @@
 import path from "node:path"
 
-import type { Plugin, ViteDevServer } from "vite"
+import type { Plugin } from "vite"
 
 import { generateTailwindEntryModule } from "./resolve"
 
-const MARKER_PATTERN = /\.oberon-tailwind\.js(?:\?.*)?$/u
-
 export function oberonTailwind({ css }: { css: string }): Plugin {
   const resolvedCss = path.resolve(css)
-  const watchedDeps = new Set<string>()
-  let markerModuleId: string | null = null
-  let watcher: ViteDevServer["watcher"] | null = null
 
   return {
     name: "oberon-tailwind",
@@ -29,32 +24,16 @@ export function oberonTailwind({ css }: { css: string }): Plugin {
         },
       }
     },
-    configureServer(server) {
-      watcher = server.watcher
-      for (const dep of watchedDeps) {
-        watcher.add(dep)
-      }
-    },
     async load(id) {
-      if (!MARKER_PATTERN.test(id)) return
-      markerModuleId = id
-      watchedDeps.clear()
+      const filePath = id.split("?")[0] ?? id
+      if (!filePath.endsWith(".oberon-tailwind.js")) return
 
       return generateTailwindEntryModule(resolvedCss, {
-        importerDir: path.dirname(id.split("?")[0] ?? id),
+        importerDir: path.dirname(filePath),
         onDependency: (dep) => {
-          watchedDeps.add(dep)
           this.addWatchFile(dep)
-          watcher?.add(dep)
         },
       })
-    },
-    hotUpdate(ctx) {
-      if (!markerModuleId || !watchedDeps.has(path.resolve(ctx.file))) return
-      const mod = this.environment.moduleGraph.getModuleById(markerModuleId)
-      if (mod) {
-        this.environment.moduleGraph.invalidateModule(mod)
-      }
     },
   }
 }
