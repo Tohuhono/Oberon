@@ -1,26 +1,43 @@
 import "server-cli-only"
-import { compile } from "@tailwindcss/node"
+import { compile } from "tailwindcss"
 
-const tailwindEntry = [
-  '@import "tailwindcss/theme" theme(reference);',
-  '@import "tailwindcss/utilities";',
-].join("\n")
+import { tailwindEntry } from "./entry.oberon-tailwind"
 
-export function createCssBuilder() {
+async function loadEntry(cssPath: string) {
+  if (tailwindEntry.css) return tailwindEntry
+
+  const { loadTailwindEntryFromDisk } = await import(
+    /* @vite-ignore */
+    /* turbopackIgnore: true */
+    /* webpackIgnore: true */
+    "./resolve.js"
+  )
+  return loadTailwindEntryFromDisk(cssPath)
+}
+
+export function createCssBuilder(cssPath: string) {
   let cachedCompiler: Awaited<ReturnType<typeof compile>> | null = null
 
   return async function buildCss(classes: string[]) {
     try {
-      const compiler =
-        cachedCompiler ??
-        (await compile(tailwindEntry, {
-          base: process.cwd(),
-          onDependency() {},
-        }))
+      if (!cachedCompiler) {
+        const entry = await loadEntry(cssPath)
+        cachedCompiler = await compile(entry.css, {
+          base: "",
+          loadStylesheet: async (id, base) => {
+            const found = entry.stylesheets[`${base}\0${id}`]
+            if (!found) throw new Error(`Unexpected stylesheet import: ${id}`)
+            return found
+          },
+          loadModule: async (id, base) => {
+            const found = entry.modules[`${base}\0${id}`]
+            if (!found) throw new Error(`Unexpected module import: ${id}`)
+            return found
+          },
+        })
+      }
 
-      const css = compiler.build(classes)
-      cachedCompiler = compiler
-      return css
+      return cachedCompiler.build(classes)
     } catch (error) {
       cachedCompiler = null
       throw error

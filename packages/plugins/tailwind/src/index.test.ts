@@ -1,4 +1,5 @@
-import { resolve } from "path"
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
+import { join, resolve } from "node:path"
 
 import { fromPartial, test } from "@dev/vitest"
 import type { OberonAdapter, OberonPluginAdapter, PageData } from "@oberoncms/core"
@@ -7,7 +8,7 @@ import { createAdapterTest, createStorageAdapterFactory } from "@oberoncms/testi
 import { z } from "zod"
 
 import { name as pluginName } from "../package.json" with { type: "json" }
-import { plugin as tailwindPlugin } from "./index"
+import { createTailwindPlugin } from "./index"
 
 const rootDirectory = resolve(import.meta.dirname, "../../../..")
 
@@ -48,7 +49,7 @@ async function getStylesheetPath(adapter: Pick<OberonPluginAdapter, "getKV">) {
 }
 
 async function requestStylesheet(
-  plugin: ReturnType<typeof tailwindPlugin>,
+  plugin: ReturnType<ReturnType<typeof createTailwindPlugin>>,
   adapter: OberonAdapter,
   path: string | null,
 ) {
@@ -69,8 +70,25 @@ const tailwindTest = createAdapterTest(test)
       return createAdapter(onCleanup)
     },
   )
-  .extend("plugin", async ({ adapter }) => {
-    return tailwindPlugin({ getAdapter: () => adapter, phase: "runtime" })
+  .extend(
+    "baseCssPath",
+    { scope: "worker" },
+    // oxlint-disable-next-line no-empty-pattern
+    async ({}, { onCleanup }) => {
+      const tmpRoot = resolve(rootDirectory, ".tmp")
+      await mkdir(tmpRoot, { recursive: true })
+      const dir = await mkdtemp(join(tmpRoot, "tailwind-base-"))
+      const cssPath = join(dir, "app.css")
+      await writeFile(cssPath, '@import "tailwindcss";\n')
+      onCleanup(() => rm(dir, { recursive: true, force: true }))
+      return cssPath
+    },
+  )
+  .extend("plugin", async ({ adapter, baseCssPath }) => {
+    return createTailwindPlugin({ css: baseCssPath })({
+      getAdapter: () => adapter,
+      phase: "runtime",
+    })
   })
   .extend("create", async ({ adapter, plugin }) =>
     plugin.adapter!.createComponent!({
@@ -131,7 +149,7 @@ tailwindTest.describe("tailwind plugin", { tags: ["ai", "issue-314", "issue-407"
       await adapter.saveRevision({
         componentKey: "page-home",
         revisionId: rev2,
-        data: pageData("text-red-500 md:grid p-1"),
+        data: pageData("text-[#ef4444] hover:grid p-[4px]"),
         createdAt: now,
         createdBy: "test@oberon.invalid",
       })
@@ -171,9 +189,9 @@ tailwindTest.describe("tailwind plugin", { tags: ["ai", "issue-314", "issue-407"
       expect(second.status).toBe(200)
       const css = await second.text()
       expect(css).toContain(".underline")
-      expect(css).toContain(".text-red-500")
-      expect(css).toContain(".md\\:grid")
-      expect(css).toContain(".p-1")
+      expect(css).toContain(".text-\\[\\#ef4444\\]")
+      expect(css).toContain(".hover\\:grid")
+      expect(css).toContain(".p-\\[4px\\]")
     },
   )
 
@@ -243,8 +261,8 @@ tailwindTest.describe("tailwind plugin", { tags: ["ai", "issue-314", "issue-407"
             {
               type: "Container",
               props: {
-                className: "font-bold",
-                slot: [{ type: "Text", props: { className: "text-lg" } }],
+                className: "flex",
+                slot: [{ type: "Text", props: { className: "text-center" } }],
               },
             },
           ],
@@ -279,14 +297,14 @@ tailwindTest.describe("tailwind plugin", { tags: ["ai", "issue-314", "issue-407"
       expect(addedPath).not.toBe(baselinePath)
       const addedCss = await (await requestStylesheet(plugin, adapter, addedPath)).text()
       expect(addedCss).toContain(".underline")
-      expect(addedCss).toContain(".font-bold")
-      expect(addedCss).toContain(".text-lg")
+      expect(addedCss).toContain(".flex")
+      expect(addedCss).toContain(".text-center")
     },
   )
 
   tailwindTest(
     "includes classes from published Shared components and Exposed className props",
-    async ({ expect, adapter, plugin, create, publish }) => {
+    async ({ expect, adapter, baseCssPath, plugin, create, publish }) => {
       const key = "className__11111111_2222_3333_4444_555555555555"
       const body = "content__66666666_7777_8888_9999_aaaaaaaaaaaa"
       const updatedAt = new Date()
@@ -330,7 +348,7 @@ tailwindTest.describe("tailwind plugin", { tags: ["ai", "issue-314", "issue-407"
               props: {
                 id: "instance",
                 [key]: "underline",
-                [body]: [{ type: "Text", props: { id: "owned-text", className: "font-bold" } }],
+                [body]: [{ type: "Text", props: { id: "owned-text", className: "flex" } }],
               },
             },
           ],
@@ -344,7 +362,7 @@ tailwindTest.describe("tailwind plugin", { tags: ["ai", "issue-314", "issue-407"
       )
       expect(initialResponse.status).toBe(200)
       const initialCss = await initialResponse.text()
-      for (const utility of [".block", ".font-bold", ".italic", ".underline"]) {
+      for (const utility of [".block", ".flex", ".italic", ".underline"]) {
         expect(initialCss).toContain(utility)
       }
 
@@ -369,7 +387,10 @@ tailwindTest.describe("tailwind plugin", { tags: ["ai", "issue-314", "issue-407"
         publishedBy: "test",
       })
 
-      await tailwindPlugin({ getAdapter: () => adapter, phase: "bootstrap" }).bootstrap?.()
+      await createTailwindPlugin({ css: baseCssPath })({
+        getAdapter: () => adapter,
+        phase: "bootstrap",
+      }).bootstrap?.()
       const reconciledResponse = await requestStylesheet(
         plugin,
         adapter,
@@ -377,7 +398,7 @@ tailwindTest.describe("tailwind plugin", { tags: ["ai", "issue-314", "issue-407"
       )
       expect(reconciledResponse.status).toBe(200)
       const reconciledCss = await reconciledResponse.text()
-      for (const utility of [".block", ".font-bold", ".underline", ".uppercase"]) {
+      for (const utility of [".block", ".flex", ".underline", ".uppercase"]) {
         expect(reconciledCss).toContain(utility)
       }
       expect(reconciledCss).not.toContain(".italic")
@@ -386,7 +407,7 @@ tailwindTest.describe("tailwind plugin", { tags: ["ai", "issue-314", "issue-407"
 
   tailwindTest(
     "fails loudly during bootstrap when KV storage is unavailable",
-    async ({ expect }) => {
+    async ({ expect, baseCssPath }) => {
       const now = new Date()
       const adapter = fromPartial<OberonAdapter>({
         listComponents: async () => [
@@ -416,7 +437,10 @@ tailwindTest.describe("tailwind plugin", { tags: ["ai", "issue-314", "issue-407"
           throw new NotImplementedError("This action is not available in the demo")
         },
       })
-      const plugin = tailwindPlugin({ getAdapter: () => adapter, phase: "bootstrap" })
+      const plugin = createTailwindPlugin({ css: baseCssPath })({
+        getAdapter: () => adapter,
+        phase: "bootstrap",
+      })
 
       await expect(plugin.bootstrap?.()).rejects.toThrow(
         new NotImplementedError("This action is not available in the demo"),
@@ -445,7 +469,7 @@ tailwindTest.describe("tailwind plugin", { tags: ["ai", "issue-314", "issue-407"
       await adapter.saveRevision({
         componentKey: "page-home",
         revisionId: rev2,
-        data: pageData("text-red-500"),
+        data: pageData("flex"),
         createdAt: now,
         createdBy: "test@oberon.invalid",
       })
@@ -481,7 +505,7 @@ tailwindTest.describe("tailwind plugin", { tags: ["ai", "issue-314", "issue-407"
       expect(retriedPath).not.toBe(href)
       const retriedCss = await (await requestStylesheet(plugin, adapter, retriedPath)).text()
       expect(retriedCss).toContain(".underline")
-      expect(retriedCss).toContain(".text-red-500")
+      expect(retriedCss).toContain(".flex")
     },
   )
 
@@ -493,12 +517,12 @@ tailwindTest.describe("tailwind plugin", { tags: ["ai", "issue-314", "issue-407"
         const classes = [
           "underline",
           "italic",
-          "font-bold",
+          "flex",
           "uppercase",
-          "p-1",
-          "p-2",
-          "text-red-500",
-          "md:grid",
+          "p-[4px]",
+          "p-[8px]",
+          "text-center",
+          "hover:grid",
         ]
 
         const revisions = await Promise.all(
@@ -585,12 +609,12 @@ tailwindTest.describe("tailwind plugin", { tags: ["ai", "issue-314", "issue-407"
         for (const selector of [
           ".underline",
           ".italic",
-          ".font-bold",
+          ".flex",
           ".uppercase",
-          ".p-1",
-          ".p-2",
-          ".text-red-500",
-          ".md\\:grid",
+          ".p-\\[4px\\]",
+          ".p-\\[8px\\]",
+          ".text-center",
+          ".hover\\:grid",
         ]) {
           expect(css).toContain(selector)
         }
@@ -620,7 +644,7 @@ tailwindTest.describe("tailwind plugin", { tags: ["ai", "issue-314", "issue-407"
           type: "page",
           path: "/fail",
           revisionId: failingRev,
-          data: pageData("text-red-500"),
+          data: pageData("text-center"),
           publish: false,
           createdAt: now,
           createdBy: "test@oberon.invalid",
@@ -632,7 +656,7 @@ tailwindTest.describe("tailwind plugin", { tags: ["ai", "issue-314", "issue-407"
           type: "page",
           path: "/succeed",
           revisionId: succeedingRev,
-          data: pageData("font-bold"),
+          data: pageData("flex"),
           publish: false,
           createdAt: now,
           createdBy: "test@oberon.invalid",
@@ -697,7 +721,7 @@ tailwindTest.describe("tailwind plugin", { tags: ["ai", "issue-314", "issue-407"
           await requestStylesheet(plugin, adapter, afterQueuedPath)
         ).text()
         expect(afterQueuedCss).toContain(".underline")
-        expect(afterQueuedCss).toContain(".font-bold")
+        expect(afterQueuedCss).toContain(".flex")
 
         await publish({
           key: "page-fail",
@@ -709,9 +733,242 @@ tailwindTest.describe("tailwind plugin", { tags: ["ai", "issue-314", "issue-407"
           await requestStylesheet(plugin, adapter, await getStylesheetPath(adapter))
         ).text()
         expect(retriedCss).toContain(".underline")
-        expect(retriedCss).toContain(".font-bold")
-        expect(retriedCss).toContain(".text-red-500")
+        expect(retriedCss).toContain(".flex")
+        expect(retriedCss).toContain(".text-center")
+      },
+    )
+  })
+
+  tailwindTest.describe("custom app.css bootstrap", { tags: ["ai"] }, () => {
+    tailwindTest(
+      "compiles app.css @theme inline, @custom-variant dark, and @plugin classes during bootstrap without preflight or @font-face",
+      async ({ expect, adapter }) => {
+        await withCssFixture(async ({ cssPath }) => {
+          const now = new Date("2025-01-01T00:00:00.000Z")
+          const configuredPlugin = createTailwindPlugin({ css: cssPath })({
+            getAdapter: () => adapter,
+            phase: "bootstrap",
+          })
+
+          await adapter.createComponent({
+            key: "page-themed",
+            type: "page",
+            path: "/themed",
+            revisionId: createTimeOrderedId(),
+            data: pageData("bg-brand dark:bg-surface custom-badge"),
+            publish: true,
+            createdAt: now,
+            createdBy: "test@oberon.invalid",
+          })
+
+          await configuredPlugin.bootstrap?.()
+
+          const css = await (
+            await requestStylesheet(configuredPlugin, adapter, await getStylesheetPath(adapter))
+          ).text()
+
+          expect(css).toContain("@layer utilities")
+          expect(css).toContain(".bg-brand")
+          expect(css).toContain("var(--brand)")
+          expect(css).toContain(".dark\\:bg-surface")
+          expect(css).toContain(":is(.dark *)")
+          expect(css).toContain(".custom-badge")
+          expect(css).not.toContain("@font-face")
+        })
+      },
+    )
+
+    tailwindTest(
+      "rebuilds styles during bootstrap when app.css changes without published class changes",
+      async ({ expect, adapter }) => {
+        await withCssFixture(async ({ cssPath }) => {
+          const now = new Date("2025-01-01T00:00:00.000Z")
+          await adapter.createComponent({
+            key: "page-css-change",
+            type: "page",
+            path: "/css-change",
+            revisionId: createTimeOrderedId(),
+            data: pageData("bg-brand"),
+            publish: true,
+            createdAt: now,
+            createdBy: "test@oberon.invalid",
+          })
+
+          const firstPlugin = createTailwindPlugin({ css: cssPath })({
+            getAdapter: () => adapter,
+            phase: "bootstrap",
+          })
+          await firstPlugin.bootstrap?.()
+          const firstHash = await getActiveHash(adapter)
+          expect(firstHash).toBeTruthy()
+
+          await writeFile(
+            cssPath,
+            [
+              '@import "tailwindcss";',
+              "@theme inline {",
+              "  --color-brand: var(--brand-v2);",
+              "}",
+              "",
+            ].join("\n"),
+          )
+
+          const secondPlugin = createTailwindPlugin({ css: cssPath })({
+            getAdapter: () => adapter,
+            phase: "bootstrap",
+          })
+          await secondPlugin.bootstrap?.()
+          const secondHash = await getActiveHash(adapter)
+          expect(secondHash).toBeTruthy()
+          expect(secondHash).not.toBe(firstHash)
+
+          const css = await (
+            await requestStylesheet(secondPlugin, adapter, await getStylesheetPath(adapter))
+          ).text()
+          expect(css).toContain("var(--brand-v2)")
+        })
+      },
+    )
+
+    tailwindTest("compiles @plugin directives with options", async ({ expect, adapter }) => {
+      const tmpRoot = resolve(rootDirectory, ".tmp")
+      await mkdir(tmpRoot, { recursive: true })
+      const dir = await mkdtemp(join(tmpRoot, "tailwind-options-plugin-"))
+      const pluginPath = join(dir, "options-plugin.mjs")
+      const cssPath = join(dir, "app.css")
+
+      await writeFile(
+        pluginPath,
+        [
+          'import plugin from "tailwindcss/plugin"',
+          "export default plugin.withOptions((options = {}) => ({ addUtilities }) => {",
+          '  const name = options.name ?? "opt"',
+          '  addUtilities({ [`.${name}-badge`]: { display: "block" } })',
+          "})",
+          "",
+        ].join("\n"),
+      )
+      await writeFile(
+        cssPath,
+        [
+          '@import "tailwindcss";',
+          '@plugin "./options-plugin.mjs" {',
+          '  name: "custom";',
+          "}",
+          "",
+        ].join("\n"),
+      )
+
+      try {
+        const now = new Date("2025-01-01T00:00:00.000Z")
+        await adapter.createComponent({
+          key: "page-plugin-options",
+          type: "page",
+          path: "/plugin-options",
+          revisionId: createTimeOrderedId(),
+          data: pageData("custom-badge"),
+          publish: true,
+          createdAt: now,
+          createdBy: "test@oberon.invalid",
+        })
+
+        const configuredPlugin = createTailwindPlugin({ css: cssPath })({
+          getAdapter: () => adapter,
+          phase: "bootstrap",
+        })
+        await configuredPlugin.bootstrap?.()
+
+        const css = await (
+          await requestStylesheet(configuredPlugin, adapter, await getStylesheetPath(adapter))
+        ).text()
+        expect(css).toContain(".custom-badge")
+      } finally {
+        await rm(dir, { recursive: true, force: true })
+      }
+    })
+
+    tailwindTest(
+      "fails loudly when a @plugin module exports a non-plugin value",
+      async ({ expect, adapter }) => {
+        const tmpRoot = resolve(rootDirectory, ".tmp")
+        await mkdir(tmpRoot, { recursive: true })
+        const dir = await mkdtemp(join(tmpRoot, "tailwind-invalid-plugin-"))
+        const badPluginPath = join(dir, "bad-plugin.mjs")
+        const cssPath = join(dir, "app.css")
+
+        await writeFile(badPluginPath, 'export default "not-a-plugin"\n')
+        await writeFile(cssPath, '@import "tailwindcss";\n@plugin "./bad-plugin.mjs";\n')
+
+        try {
+          const now = new Date("2025-01-01T00:00:00.000Z")
+          await adapter.createComponent({
+            key: "page-invalid-plugin",
+            type: "page",
+            path: "/invalid-plugin",
+            revisionId: createTimeOrderedId(),
+            data: pageData("flex"),
+            publish: true,
+            createdAt: now,
+            createdBy: "test@oberon.invalid",
+          })
+
+          const configuredPlugin = createTailwindPlugin({ css: cssPath })({
+            getAdapter: () => adapter,
+            phase: "bootstrap",
+          })
+          await expect(configuredPlugin.bootstrap?.()).rejects.toThrow(
+            "Invalid Tailwind module export",
+          )
+        } finally {
+          await rm(dir, { recursive: true, force: true })
+        }
       },
     )
   })
 })
+
+async function withCssFixture(run: (fixture: { cssPath: string }) => Promise<void>) {
+  const tmpRoot = resolve(rootDirectory, ".tmp")
+  await mkdir(tmpRoot, { recursive: true })
+  const dir = await mkdtemp(join(tmpRoot, "tailwind-fixture-"))
+  const importedCssPath = join(dir, "tokens.css")
+  const pluginPath = join(dir, "custom-plugin.mjs")
+  const cssPath = join(dir, "app.css")
+
+  await writeFile(
+    importedCssPath,
+    [
+      "@theme inline {",
+      "  --color-brand: var(--brand);",
+      "  --color-surface: var(--surface);",
+      "}",
+      "",
+    ].join("\n"),
+  )
+  await writeFile(
+    pluginPath,
+    [
+      "export default function ({ addUtilities }) {",
+      '  addUtilities({ ".custom-badge": { display: "inline-flex" } })',
+      "}",
+      "",
+    ].join("\n"),
+  )
+  await writeFile(
+    cssPath,
+    [
+      '@import "tailwindcss";',
+      '@import "./tokens.css";',
+      '@plugin "./custom-plugin.mjs";',
+      "@custom-variant dark (&:is(.dark *));",
+      "@font-face { font-family: TestFont; src: local('Arial'); }",
+      "",
+    ].join("\n"),
+  )
+
+  try {
+    await run({ cssPath })
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+}

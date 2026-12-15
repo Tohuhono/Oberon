@@ -11,14 +11,39 @@ Install the plugin:
 npm install @oberoncms/plugin-tailwind
 ```
 
-Import it in `oberon/config.ts`:
+Create the plugin with your Tailwind stylesheet path in `oberon/config.ts`:
 
 ```tsx
-import { plugin as tailwindPlugin } from "@oberoncms/plugin-tailwind"
+import { createTailwindPlugin } from "@oberoncms/plugin-tailwind"
+
+const tailwindPlugin = createTailwindPlugin({ css: "./app/app.css" })
 ```
 
 Add `tailwindPlugin` before the framework and auth plugins. See [Configuration](/docs/configuration)
 for plugin order. The installer does not add this plugin automatically.
+
+### Serverless bundling
+
+To compile published classes against your app's `app.css` in serverless runtimes without runtime
+filesystem access, bundle the stylesheet at build time with your framework adapter:
+
+For Next.js (Turbopack), wrap `next.config.mjs` with `withTailwind`:
+
+```js
+import { withTailwind } from "@oberoncms/plugin-tailwind/next"
+
+export default withTailwind({ css: "./app/app.css" })(nextConfig)
+```
+
+For Vite, add `oberonTailwind` to `vite.config.ts`:
+
+```ts
+import { oberonTailwind } from "@oberoncms/plugin-tailwind/vite"
+
+export default defineConfig({
+  plugins: [oberonTailwind({ css: "./src/app.css" })],
+})
+```
 
 ## Generated styles
 
