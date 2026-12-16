@@ -14,9 +14,9 @@ import {
 import { Label } from "@tohuhono/ui/label"
 import { Popover, PopoverContent } from "@tohuhono/ui/popover"
 import { Switch } from "@tohuhono/ui/switch"
-import { useCallback, useEffect, useId, useRef, useState, type RefObject } from "react"
+import { useCallback, useContext, useEffect, useId, useRef, useState, type RefObject } from "react"
 
-import { useOberonActions } from "../hooks/use-oberon"
+import { OberonClient } from "../components/provider"
 import {
   applyEditorLink,
   filterPagePaths,
@@ -74,7 +74,7 @@ function useRichTextLinkPicker(
   editLinkOnClick: boolean,
   anchorRef: RefObject<HTMLSpanElement | null>,
 ) {
-  const { getAllPaths } = useOberonActions()
+  const getAllPaths = useContext(OberonClient)?.actions.getAllPaths
   const [open, setOpen] = useState(false)
   const [href, setHref] = useState("")
   const [openInNewTab, setOpenInNewTab] = useState(false)
@@ -94,6 +94,13 @@ function useRichTextLinkPicker(
       setHref(initial?.href ?? (typeof attrs.href === "string" ? attrs.href : ""))
       setOpenInNewTab(initial?.openInNewTab ?? attrs.target === "_blank")
       setOpen(true)
+
+      if (!getAllPaths) {
+        setPages([])
+        setLoading(false)
+        setError(null)
+        return
+      }
 
       const loadId = loadIdRef.current + 1
       loadIdRef.current = loadId
@@ -230,6 +237,7 @@ function useRichTextLinkPicker(
     openInNewTab,
     filteredPages,
     showCustomOption,
+    hasPageLookup: Boolean(getAllPaths),
     loading,
     error,
     isLinkActive,
@@ -260,6 +268,7 @@ function RichTextLinkControl({
     openInNewTab,
     filteredPages,
     showCustomOption,
+    hasPageLookup,
     loading,
     error,
     isLinkActive,
@@ -295,7 +304,7 @@ function RichTextLinkControl({
           <CommandInput
             value={href}
             onValueChange={setHref}
-            placeholder="Search pages or enter URL..."
+            placeholder={hasPageLookup ? "Search pages or enter URL..." : "Enter URL..."}
             aria-label="Link URL"
           />
           <CommandList>
@@ -327,7 +336,11 @@ function RichTextLinkControl({
               </CommandGroup>
             )}
             {!loading && !error && !showCustomOption && filteredPages.length === 0 && (
-              <CommandEmpty>No matching pages. Type any path or URL.</CommandEmpty>
+              <CommandEmpty>
+                {hasPageLookup
+                  ? "No matching pages. Type any path or URL."
+                  : "Type any path or URL."}
+              </CommandEmpty>
             )}
           </CommandList>
         </Command>

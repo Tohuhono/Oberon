@@ -387,5 +387,74 @@ describe(
       expect(html).toContain('href="/docs" data-oberon-link="true">Docs</a>')
       expect(html).not.toContain("rich-text")
     })
+
+    it("allows overriding fieldTransforms via OberonClientConfig across Render, Preview, and SharedComponentInstance", async () => {
+      const customConfig: OberonClientConfig = {
+        ...richTextConfig,
+        fieldTransforms: {
+          richtext: ({ value }) =>
+            createElement("span", { "data-custom-richtext": "true" }, String(value)),
+        },
+      }
+      const sharedComponents: SharedComponentLibrary = {
+        "/_shared/cta": {
+          root: { props: { title: "CTA" } },
+          content: [{ type: "Text", props: { id: "cta-text", text: "Shared text" } }],
+        },
+      }
+      const data: Data = {
+        root: {},
+        content: [
+          { type: "Text", props: { id: "page-text", text: "Page text" } },
+          { type: "/_shared/cta", props: { id: "cta-instance" } },
+        ],
+      }
+
+      const renderedHtml = await renderHtml(
+        await Render({
+          config: customConfig,
+          data,
+          sharedComponents,
+        }),
+      )
+      expect(renderedHtml).toContain('<span data-custom-richtext="true">Page text</span>')
+      expect(renderedHtml).toContain('<span data-custom-richtext="true">Shared text</span>')
+
+      const previewComponent = fromPartial<OberonEditorComponent>({
+        key: "/preview-custom",
+        type: "page",
+        revisionId: "rev-1",
+        latestRevisionId: "rev-1",
+        data: {
+          root: {},
+          content: [{ type: "Text", props: { id: "preview-text", text: "Preview text" } }],
+        },
+      })
+      const previewConfig = withSharedComponents(customConfig, {}, () => null, {
+        mode: "preview",
+        componentType: "page",
+      })
+      const previewHtml = await renderHtml(
+        createElement(Preview, { component: previewComponent, config: previewConfig }),
+      )
+      expect(previewHtml).toContain('<span data-custom-richtext="true">Preview text</span>')
+    })
+
+    it("renders OberonRichTextMenu without throwing when outside OberonClientProvider", async () => {
+      const field = oberonRichText()
+      const editorStub = fromPartial<NonNullable<RichTextEditor>>({
+        isActive: () => false,
+      })
+      const menuElement = field.renderMenu?.({
+        children: createElement("span", null, "Controls"),
+        editor: editorStub,
+        editorState: null,
+        readOnly: false,
+      })
+
+      const html = await renderHtml(menuElement)
+      expect(html).toContain("Controls")
+      expect(html).toContain("Add link")
+    })
   },
 )

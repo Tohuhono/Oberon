@@ -46,6 +46,10 @@ function RichTextLink({ href, target, rel, children, ...props }: ComponentPropsW
   )
 }
 
+// Workaround: Puck's richtext field always stores HTML strings and renders them via
+// dangerouslySetInnerHTML without custom element hooks. Once Puck supports storing Tiptap JSON,
+// this rehype pipeline can be replaced with a lightweight JSON-to-React walker.
+// https://github.com/puckeditor/puck/issues/1963
 const richTextProcessor = unified()
   .use(rehypeParse, { fragment: true })
   .use(rehypeSanitize, richTextSanitizeSchema)
@@ -59,6 +63,8 @@ const richTextProcessor = unified()
   })
   .freeze()
 
+// Default richtext fieldTransform used until Puck supports JSON output / custom React rendering:
+// https://github.com/puckeditor/puck/issues/1963
 export const oberonFieldTransforms: FieldTransforms<Config> = {
   richtext: ({ value }) => {
     if (isValidElement(value)) {

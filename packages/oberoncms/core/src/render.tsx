@@ -1,4 +1,9 @@
-import { resolveAllData, type Render as PuckClientRender } from "@puckeditor/core"
+import {
+  resolveAllData,
+  type Config,
+  type FieldTransforms,
+  type Render as PuckClientRender,
+} from "@puckeditor/core"
 import { Render as PuckRender } from "@puckeditor/core/rsc"
 import type { ComponentProps, ComponentType, PropsWithChildren } from "react"
 
@@ -64,14 +69,20 @@ async function ResolvedPuckTree({
   data,
   metadata,
   fieldTransforms,
-}: ComponentProps<typeof PuckClientRender>) {
+}: ComponentProps<typeof PuckClientRender> & {
+  config: Config & { fieldTransforms?: FieldTransforms<Config> }
+}) {
   const resolvedData = await resolveAllData(data, config, metadata)
   return (
     <PuckRender
       data={resolvedData}
       config={config}
       metadata={metadata}
-      fieldTransforms={{ ...oberonFieldTransforms, ...fieldTransforms }}
+      fieldTransforms={{
+        ...oberonFieldTransforms,
+        ...config.fieldTransforms,
+        ...fieldTransforms,
+      }}
     />
   )
 }
