@@ -168,6 +168,7 @@ overrides:
 packageExtensionsChecksum: sha256-P3SO21k791Zu1RFJEVLUfYGfMsNKlyZQQwoB0GmXZbo=
 
 patchedDependencies:
+  '@puckeditor/core@0.24.3': d7ef9750ccfb39e6f889bdaa946b6c66fe9dcb9605e2f7c44a73c1dab7156103
   nextra: e126fb5434b48fe7fed66aacc3e96a98019ce108b59743fdbc31b899671ee265
   nextra-theme-docs: 09cd7f30b34f4c1d358ad563b21cce03f417ae8e9eed42c6ba83833dea51ea7f
   twoslash: 83147c1ba39eb82d35df9c99fedb4ac5566707062823ebb6af036f2918a6615a
@@ -626,7 +627,7 @@ importers:
         version: 7.0.16(@standard-schema/spec@1.1.0)(ajv-formats@3.0.1(ajv@8.20.0))(ajv@8.20.0)(joi@18.3.2)(react-hook-form@7.93.0(@types/react@19.3.3)(react@19.3.1))(typanion@3.14.0)(zod@4.6.7)
       '@puckeditor/core':
         specifier: ^0.24.3
-        version: 0.24.3(@floating-ui/dom@1.8.0)(@types/node@26.6.12)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(immer@11.2.14)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))
+        version: 0.24.3(patch_hash=d7ef9750ccfb39e6f889bdaa946b6c66fe9dcb9605e2f7c44a73c1dab7156103)(@floating-ui/dom@1.8.0)(@types/node@26.6.12)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(immer@11.2.14)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))
       '@tohuhono/ui':
         specifier: workspace:*
         version: link:../../tohuhono/ui
@@ -745,7 +746,7 @@ importers:
         version: link:../../../dev/vitest
       '@puckeditor/core':
         specifier: ^0.24.3
-        version: 0.24.3(@floating-ui/dom@1.8.0)(@types/node@26.6.12)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(immer@11.2.14)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))
+        version: 0.24.3(patch_hash=d7ef9750ccfb39e6f889bdaa946b6c66fe9dcb9605e2f7c44a73c1dab7156103)(@floating-ui/dom@1.8.0)(@types/node@26.6.12)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(immer@11.2.14)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
@@ -858,7 +859,7 @@ importers:
         version: link:../../oberoncms/testing
       '@puckeditor/core':
         specifier: ^0.24.3
-        version: 0.24.3(@floating-ui/dom@1.8.0)(@types/node@26.6.12)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(immer@11.2.14)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))
+        version: 0.24.3(patch_hash=d7ef9750ccfb39e6f889bdaa946b6c66fe9dcb9605e2f7c44a73c1dab7156103)(@floating-ui/dom@1.8.0)(@types/node@26.6.12)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(immer@11.2.14)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
@@ -919,7 +920,7 @@ importers:
         version: link:../../../dev/vitest
       '@puckeditor/core':
         specifier: ^0.24.3
-        version: 0.24.3(@floating-ui/dom@1.8.0)(@types/node@26.6.12)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(immer@11.2.14)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))
+        version: 0.24.3(patch_hash=d7ef9750ccfb39e6f889bdaa946b6c66fe9dcb9605e2f7c44a73c1dab7156103)(@floating-ui/dom@1.8.0)(@types/node@26.6.12)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(immer@11.2.14)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))
       '@types/react':
         specifier: 19.3.3
         version: 19.3.3
@@ -1218,7 +1219,7 @@ importers:
         version: link:../../oberoncms/testing
       '@puckeditor/core':
         specifier: ^0.24.3
-        version: 0.24.3(@floating-ui/dom@1.8.0)(@types/node@26.6.12)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(immer@11.2.14)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))
+        version: 0.24.3(patch_hash=d7ef9750ccfb39e6f889bdaa946b6c66fe9dcb9605e2f7c44a73c1dab7156103)(@floating-ui/dom@1.8.0)(@types/node@26.6.12)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(immer@11.2.14)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
@@ -1285,7 +1286,7 @@ importers:
         version: link:../../../dev/vitest
       '@puckeditor/core':
         specifier: ^0.24.3
-        version: 0.24.3(@floating-ui/dom@1.8.0)(@types/node@26.6.12)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(immer@11.2.14)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))
+        version: 0.24.3(patch_hash=d7ef9750ccfb39e6f889bdaa946b6c66fe9dcb9605e2f7c44a73c1dab7156103)(@floating-ui/dom@1.8.0)(@types/node@26.6.12)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(immer@11.2.14)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))
       '@types/react':
         specifier: 19.3.3
         version: 19.3.3
@@ -1334,7 +1335,7 @@ importers:
         version: link:../../../dev/vitest
       '@puckeditor/core':
         specifier: ^0.24.3
-        version: 0.24.3(@floating-ui/dom@1.8.0)(@types/node@26.6.12)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(immer@11.2.14)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))
+        version: 0.24.3(patch_hash=d7ef9750ccfb39e6f889bdaa946b6c66fe9dcb9605e2f7c44a73c1dab7156103)(@floating-ui/dom@1.8.0)(@types/node@26.6.12)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(immer@11.2.14)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))
       '@types/react':
         specifier: 19.3.3
         version: 19.3.3
@@ -12395,7 +12396,7 @@ snapshots:
     transitivePeerDependencies:
       - '@types/node'
 
-  '@puckeditor/core@0.24.3(@floating-ui/dom@1.8.0)(@types/node@26.6.12)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(immer@11.2.14)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))':
+  '@puckeditor/core@0.24.3(patch_hash=d7ef9750ccfb39e6f889bdaa946b6c66fe9dcb9605e2f7c44a73c1dab7156103)(@floating-ui/dom@1.8.0)(@types/node@26.6.12)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(immer@11.2.14)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))':
     dependencies:
       '@dnd-kit/abstract': 0.4.0
       '@dnd-kit/dom': 0.4.0
