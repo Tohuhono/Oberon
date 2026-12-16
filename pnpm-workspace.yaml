@@ -24,6 +24,8 @@ packageExtensions:
     dependencies:
       typescript-legacy: npm:typescript@6.0.3
 patchedDependencies:
+  # Opt-in rich text JSON output until https://github.com/puckeditor/puck/issues/1963
+  "@puckeditor/core@0.24.3": patches/@puckeditor__core@0.24.3.patch
   nextra: patches/nextra.patch
   # Zod >=4.4 compatibility; remove when a release includes this fix:
   # https://github.com/shuding/nextra/pull/4990
