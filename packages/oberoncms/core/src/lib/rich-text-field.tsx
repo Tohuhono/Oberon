@@ -5,7 +5,7 @@ import { OberonRichTextMenu } from "./rich-text-field.client"
 export type OberonRichTextConfig = Omit<RichtextField, "type">
 
 export function oberonRichText(config: OberonRichTextConfig = {}): RichtextField {
-  const { options, renderMenu, renderInlineMenu, ...fieldConfig } = config
+  const { options, tiptap, renderMenu, renderInlineMenu, ...fieldConfig } = config
   const linkOption =
     options?.link === false
       ? false
@@ -34,6 +34,11 @@ export function oberonRichText(config: OberonRichTextConfig = {}): RichtextField
     type: "richtext",
     contentEditable: true,
     ...fieldConfig,
+    // Requires Puck JSON output patch until https://github.com/puckeditor/puck/issues/1963
+    tiptap: {
+      output: "json",
+      ...tiptap,
+    },
     options: {
       horizontalRule: false,
       ...options,

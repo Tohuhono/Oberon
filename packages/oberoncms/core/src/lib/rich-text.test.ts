@@ -17,7 +17,7 @@ import {
   removeEditorLink,
   type RichTextEditor,
 } from "./rich-text-link"
-import { oberonFieldTransforms } from "./rich-text-render"
+import { mergeFieldTransforms, oberonFieldTransforms } from "./rich-text-render"
 
 const CustomLink: LinkComponent = ({ href, children, ...props }) =>
   createElement("a", { ...props, href, "data-oberon-link": "true" }, children)
@@ -73,6 +73,7 @@ describe("oberonRichText field helper", { tags: ["ai", "issue-448"] }, () => {
 
     expect(field.type).toBe("richtext")
     expect(field.contentEditable).toBe(true)
+    expect(field.tiptap).toEqual({ output: "json" })
     expect(field.options).toEqual({
       horizontalRule: false,
       link: {
@@ -223,7 +224,7 @@ describe("rich text link picker behavior", { tags: ["ai", "issue-448"] }, () => 
 })
 
 describe(
-  "fieldTransforms.richtext sanitization and Link mapping",
+  "fieldTransforms.richtext Tiptap JSON rendering and Link mapping",
   { tags: ["ai", "issue-448"] },
   () => {
     const transform = (value: unknown) =>
@@ -236,10 +237,60 @@ describe(
         componentId: "text-1",
       })
 
-    it("maps rich-text links through @tohuhono/ui/link without .rich-text wrapper divs", async () => {
-      const rendered = transform(
-        '<h2>Heading</h2><p style="text-align: center">Visit <a href="/about">About</a>, <a href="https://example.com" target="_blank">Docs</a>, <a href="mailto:hi@example.com">Email</a>, <a href="tel:+15551234567">Call</a>, or <a href="#top">Top</a> with <u>underline</u>.</p>',
-      )
+    it("maps Tiptap JSON rich-text links through @tohuhono/ui/link without .rich-text wrapper divs", async () => {
+      const rendered = transform({
+        type: "doc",
+        content: [
+          {
+            type: "heading",
+            attrs: { level: 2 },
+            content: [{ type: "text", text: "Heading" }],
+          },
+          {
+            type: "paragraph",
+            attrs: { textAlign: "center" },
+            content: [
+              { type: "text", text: "Visit " },
+              {
+                type: "text",
+                text: "About",
+                marks: [{ type: "link", attrs: { href: "/about" } }],
+              },
+              { type: "text", text: ", " },
+              {
+                type: "text",
+                text: "Docs",
+                marks: [{ type: "link", attrs: { href: "https://example.com", target: "_blank" } }],
+              },
+              { type: "text", text: ", " },
+              {
+                type: "text",
+                text: "Email",
+                marks: [{ type: "link", attrs: { href: "mailto:hi@example.com" } }],
+              },
+              { type: "text", text: ", " },
+              {
+                type: "text",
+                text: "Call",
+                marks: [{ type: "link", attrs: { href: "tel:+15551234567" } }],
+              },
+              { type: "text", text: ", or " },
+              {
+                type: "text",
+                text: "Top",
+                marks: [{ type: "link", attrs: { href: "#top" } }],
+              },
+              { type: "text", text: " with " },
+              {
+                type: "text",
+                text: "underline",
+                marks: [{ type: "underline" }],
+              },
+              { type: "text", text: "." },
+            ],
+          },
+        ],
+      })
       const html = await renderHtml(createElement(LinkContext, { value: CustomLink }, rendered))
 
       expect(html).not.toContain("rich-text")
@@ -255,19 +306,35 @@ describe(
       expect(html).toContain('href="#top" data-oberon-link="true">Top</a>')
     })
 
-    it("sanitizes unsafe HTML, scripts, event handlers, and javascript URLs", async () => {
-      const rendered = transform(
-        '<p onclick="alert(1)" style="background:url(javascript:alert(1))">Safe<script>alert(1)</script><img src=x onerror=alert(1) /><a href="javascript:alert(1)">Bad link</a></p>',
-      )
+    it("neutralizes unsafe link protocols in Tiptap JSON", async () => {
+      const rendered = transform({
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: [
+              { type: "text", text: "Safe " },
+              {
+                type: "text",
+                text: "Bad link",
+                marks: [{ type: "link", attrs: { href: "javascript:alert(1)" } }],
+              },
+              {
+                type: "text",
+                text: "Protocol-relative",
+                marks: [{ type: "link", attrs: { href: "//evil.example" } }],
+              },
+            ],
+          },
+        ],
+      })
       const html = await renderHtml(createElement(LinkContext, { value: CustomLink }, rendered))
 
       expect(html).toContain("Safe")
       expect(html).toContain("<span>Bad link</span>")
-      expect(html).not.toContain("<script")
-      expect(html).not.toContain("onclick")
-      expect(html).not.toContain("onerror")
+      expect(html).toContain("<span>Protocol-relative</span>")
       expect(html).not.toContain("javascript:")
-      expect(html).not.toContain("background:")
+      expect(html).not.toContain("evil.example")
     })
 
     it("normalizes plain text values and preserves already-rendered React elements", async () => {
@@ -279,6 +346,11 @@ describe(
 
       const existingElement = createElement("p", null, "Already rendered")
       expect(transform(existingElement)).toBe(existingElement)
+    })
+
+    it("drops richtext transform when opted out with richtext: undefined", () => {
+      const merged = mergeFieldTransforms({ richtext: undefined })
+      expect("richtext" in merged).toBe(false)
     })
   },
 )
@@ -303,6 +375,16 @@ describe(
     const linkProvider = ({ children }: { children?: ReactNode }) =>
       createElement(LinkContext, { value: CustomLink }, children)
 
+    const linkDoc = (href: string, label: string) => ({
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [{ type: "text", text: label, marks: [{ type: "link", attrs: { href } }] }],
+        },
+      ],
+    })
+
     it("renders rich-text links through @tohuhono/ui/link in published Render and SharedComponentInstance", async () => {
       const sharedComponents: SharedComponentLibrary = {
         "/_shared/cta": {
@@ -315,7 +397,7 @@ describe(
           content: [
             {
               type: "Text",
-              props: { id: "cta-static", text: '<p><a href="/contact">Contact</a></p>' },
+              props: { id: "cta-static", text: linkDoc("/contact", "Contact") },
             },
             {
               type: "Text",
@@ -327,13 +409,13 @@ describe(
       const data: Data = {
         root: {},
         content: [
-          { type: "Text", props: { id: "page-text", text: '<p><a href="/about">About</a></p>' } },
+          { type: "Text", props: { id: "page-text", text: linkDoc("/about", "About") } },
           { type: "Text", props: { id: "plain-text", text: "Legacy plain text" } },
           {
             type: "/_shared/cta",
             props: {
               id: "cta-instance",
-              text__body: '<p><a href="/pricing">Pricing</a></p>',
+              text__body: linkDoc("/pricing", "Pricing"),
             },
           },
         ],
@@ -366,7 +448,7 @@ describe(
           content: [
             {
               type: "Text",
-              props: { id: "preview-text", text: '<p><a href="/docs">Docs</a></p>' },
+              props: { id: "preview-text", text: linkDoc("/docs", "Docs") },
             },
           ],
         },

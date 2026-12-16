@@ -9,7 +9,7 @@ import type { ComponentProps, ComponentType, PropsWithChildren } from "react"
 
 import { withSharedComponents } from "./components/shared-components/render"
 import type { OberonClientConfig, PageData, SharedComponentLibrary } from "./lib/dtd"
-import { oberonFieldTransforms } from "./lib/rich-text-render"
+import { mergeFieldTransforms } from "./lib/rich-text-render"
 
 export async function Render({
   data,
@@ -78,11 +78,7 @@ async function ResolvedPuckTree({
       data={resolvedData}
       config={config}
       metadata={metadata}
-      fieldTransforms={{
-        ...oberonFieldTransforms,
-        ...config.fieldTransforms,
-        ...fieldTransforms,
-      }}
+      fieldTransforms={mergeFieldTransforms(config.fieldTransforms, fieldTransforms)}
     />
   )
 }

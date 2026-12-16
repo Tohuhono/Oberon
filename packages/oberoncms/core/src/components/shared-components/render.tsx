@@ -19,7 +19,7 @@ import type {
   PageData,
   SharedComponentLibrary,
 } from "../../lib/dtd"
-import { oberonFieldTransforms } from "../../lib/rich-text-render"
+import { mergeFieldTransforms } from "../../lib/rich-text-render"
 import {
   getExposureField,
   getSharedComponentExposures,
@@ -153,7 +153,7 @@ function SharedComponentInstance({
       config={{ ...config, components, root: undefined }}
       data={data}
       metadata={{ ...metadata, sharedComponentStack: [...stack, componentKey] }}
-      fieldTransforms={{ ...oberonFieldTransforms, ...config.fieldTransforms }}
+      fieldTransforms={mergeFieldTransforms(config.fieldTransforms)}
     />
   )
 

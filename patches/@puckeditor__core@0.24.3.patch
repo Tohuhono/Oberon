@@ -14,7 +14,7 @@ diff --git a/dist/Editor-2JZINCXP.mjs b/dist/Editor-2JZINCXP.mjs
          onFocusChange == null ? void 0 : onFocusChange(editor2);
        }
 -      const html = editor2.getHTML();
-+      const html = output === "json" ? editor2.getJSON() : editor2.getHTML();
++      const html = output === "json" ? JSON.parse(JSON.stringify(editor2.getJSON())) : editor2.getHTML();
        const { from, to } = editor2.state.selection;
        setDebouncedState({ from, to, html });
        resetTimer(html);
@@ -89,7 +89,7 @@ diff --git a/dist/index.js b/dist/index.js
          onFocusChange == null ? void 0 : onFocusChange(editor2);
        }
 -      const html = editor2.getHTML();
-+      const html = output === "json" ? editor2.getJSON() : editor2.getHTML();
++      const html = output === "json" ? JSON.parse(JSON.stringify(editor2.getJSON())) : editor2.getHTML();
        const { from, to } = editor2.state.selection;
        setDebouncedState({ from, to, html });
        resetTimer(html);
@@ -142,7 +142,7 @@ diff --git a/dist/no-external.js b/dist/no-external.js
          onFocusChange == null ? void 0 : onFocusChange(editor2);
        }
 -      const html = editor2.getHTML();
-+      const html = output === "json" ? editor2.getJSON() : editor2.getHTML();
++      const html = output === "json" ? JSON.parse(JSON.stringify(editor2.getJSON())) : editor2.getHTML();
        const { from, to } = editor2.state.selection;
        setDebouncedState({ from, to, html });
        resetTimer(html);

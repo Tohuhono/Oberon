@@ -250,6 +250,7 @@ test.describe("CMS Edit Actions", { tag: "@cms" }, () => {
       await linkInput.fill("https://oberoncms.com")
       await cms.getByRole("switch", { name: "Open in new tab", exact: true }).click()
       await cms.getByRole("button", { name: "Apply", exact: true }).click()
+      await expect(canvasLink).toHaveAttribute("href", "https://oberoncms.com")
 
       await cms.getByRole("button", { name: "Publish", exact: true }).click()
       await expect(

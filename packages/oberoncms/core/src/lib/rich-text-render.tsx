@@ -1,42 +1,50 @@
 import type { Config, FieldTransforms } from "@puckeditor/core"
+import type { Extensions, JSONContent } from "@tiptap/core"
+import TextAlign from "@tiptap/extension-text-align"
+import StarterKit from "@tiptap/starter-kit"
+import { renderToReactElement } from "@tiptap/static-renderer/pm/react"
 import { Link } from "@tohuhono/ui/link"
-import { isValidElement, type ComponentPropsWithoutRef } from "react"
-import { Fragment, jsx, jsxs } from "react/jsx-runtime"
-import rehypeParse from "rehype-parse"
-import rehypeReact from "rehype-react"
-import rehypeSanitize, { defaultSchema, type Options as SanitizeSchema } from "rehype-sanitize"
-import { unified } from "unified"
+import { isValidElement, type ReactNode } from "react"
 
-const textAlignPattern = /^text-align:\s*(?:left|center|right|justify);?$/iu
+const safeHrefPattern = /^(\/(?!\/)|\.{1,2}\/|#|https?:|mailto:|tel:)/iu
 
-const richTextSanitizeSchema: SanitizeSchema = {
-  ...defaultSchema,
-  tagNames: [...(defaultSchema.tagNames ?? []), "u"],
-  protocols: {
-    ...defaultSchema.protocols,
-    href: ["http", "https", "mailto", "tel"],
-  },
-  attributes: {
-    ...defaultSchema.attributes,
-    a: [...(defaultSchema.attributes?.a ?? []), ["target", "_blank"], "rel"],
-    p: [...(defaultSchema.attributes?.p ?? []), ["style", textAlignPattern]],
-    h1: [...(defaultSchema.attributes?.h1 ?? []), ["style", textAlignPattern]],
-    h2: [...(defaultSchema.attributes?.h2 ?? []), ["style", textAlignPattern]],
-    h3: [...(defaultSchema.attributes?.h3 ?? []), ["style", textAlignPattern]],
-    h4: [...(defaultSchema.attributes?.h4 ?? []), ["style", textAlignPattern]],
-    h5: [...(defaultSchema.attributes?.h5 ?? []), ["style", textAlignPattern]],
-    h6: [...(defaultSchema.attributes?.h6 ?? []), ["style", textAlignPattern]],
-  },
+function isRichTextDoc(value: unknown): value is JSONContent {
+  return typeof value === "object" && value !== null && "type" in value && value.type === "doc"
 }
 
-function RichTextLink({ href, target, rel, children, ...props }: ComponentPropsWithoutRef<"a">) {
-  if (!href) {
-    return <span {...props}>{children}</span>
+function getExtensions(
+  field: Parameters<NonNullable<FieldTransforms<Config>["richtext"]>>[0]["field"],
+): Extensions {
+  if (field.type !== "richtext" || !("options" in field || "tiptap" in field)) {
+    return [StarterKit, TextAlign.configure({ types: ["heading", "paragraph"] })]
+  }
+  const { textAlign, ...starterKitOptions } = field.options ?? {}
+  return [
+    StarterKit.configure(starterKitOptions),
+    ...(textAlign === false
+      ? []
+      : [TextAlign.configure({ types: ["heading", "paragraph"], ...textAlign })]),
+    ...(field.tiptap?.extensions ?? []),
+  ]
+}
+
+function renderLinkMark({
+  mark,
+  children,
+}: {
+  mark: { attrs: Record<string, unknown> }
+  children?: ReactNode
+}) {
+  const href = typeof mark.attrs.href === "string" ? mark.attrs.href.trim() : ""
+  const target = mark.attrs.target === "_blank" ? "_blank" : undefined
+  const rel = typeof mark.attrs.rel === "string" ? mark.attrs.rel : undefined
+
+  if (!safeHrefPattern.test(href)) {
+    return <span>{children}</span>
   }
 
   return (
     <Link
-      {...props}
       href={href}
       target={target}
       rel={target === "_blank" ? (rel ?? "noopener noreferrer") : rel}
@@ -46,39 +54,38 @@ function RichTextLink({ href, target, rel, children, ...props }: ComponentPropsW
   )
 }
 
-// Workaround: Puck's richtext field always stores HTML strings and renders them via
-// dangerouslySetInnerHTML without custom element hooks. Once Puck supports storing Tiptap JSON,
-// this rehype pipeline can be replaced with a lightweight JSON-to-React walker.
-// https://github.com/puckeditor/puck/issues/1963
-const richTextProcessor = unified()
-  .use(rehypeParse, { fragment: true })
-  .use(rehypeSanitize, richTextSanitizeSchema)
-  .use(rehypeReact, {
-    Fragment,
-    jsx,
-    jsxs,
-    components: {
-      a: RichTextLink,
-    },
-  })
-  .freeze()
-
-// Default richtext fieldTransform used until Puck supports JSON output / custom React rendering:
+// Renders Tiptap JSON stored via Puck's opt-in `tiptap: { output: "json" }` patch:
 // https://github.com/puckeditor/puck/issues/1963
 export const oberonFieldTransforms: FieldTransforms<Config> = {
-  richtext: ({ value }) => {
+  richtext: ({ value, field }) => {
     if (isValidElement(value)) {
       return value
     }
-
-    if (typeof value !== "string" || value.length === 0) {
-      return null
+    if (isRichTextDoc(value)) {
+      return renderToReactElement({
+        content: value,
+        extensions: getExtensions(field),
+        options: { markMapping: { link: renderLinkMark } },
+      })
     }
-
-    if (!/<\/?[a-z][\s\S]*>/iu.test(value)) {
-      return <p>{value}</p>
-    }
-
-    return richTextProcessor.processSync(value).result
+    return typeof value === "string" && value.length > 0 ? <p>{value}</p> : null
   },
+}
+
+export function mergeFieldTransforms(
+  ...groups: Array<FieldTransforms<Config> | undefined>
+): FieldTransforms<Config> {
+  const entries = new Map<string, FieldTransforms<Config>[string]>(
+    Object.entries(oberonFieldTransforms),
+  )
+  for (const group of groups) {
+    for (const [key, fn] of Object.entries(group ?? {})) {
+      if (fn === undefined) {
+        entries.delete(key)
+      } else {
+        entries.set(key, fn)
+      }
+    }
+  }
+  return Object.fromEntries(entries)
 }

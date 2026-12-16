@@ -1,5 +1,5 @@
 import { execSync } from "child_process"
-import { readFile, writeFile } from "fs/promises"
+import { copyFile, mkdir, readFile, writeFile } from "fs/promises"
 import path from "path"
 
 import { z } from "zod"
@@ -112,6 +112,27 @@ export async function installPackages({
 # https://github.com/tursodatabase/libsql-client-ts/issues/74
 shamefully-hoist=true
 `,
+    )
+    // https://github.com/puckeditor/puck/issues/1963
+    await mkdir(path.join(appPath, "patches"), { recursive: true })
+    await copyFile(
+      path.join(import.meta.dirname, "..", "patches", "@puckeditor__core@0.24.3.patch"),
+      path.join(appPath, "patches", "@puckeditor__core@0.24.3.patch"),
+    )
+    await writeFile(
+      path.join(appPath, "pnpm-workspace.yaml"),
+      `patchedDependencies:\n  "@puckeditor/core@0.24.3": patches/@puckeditor__core@0.24.3.patch\n`,
+    )
+  } else {
+    // https://github.com/puckeditor/puck/issues/1963
+    const clientConfigPath = path.join(appPath, "oberon", "client.config.tsx")
+    const clientConfig = await readFile(clientConfigPath, "utf-8")
+    await writeFile(
+      clientConfigPath,
+      clientConfig.replace(
+        "version: 1,",
+        "version: 1,\n  fieldTransforms: { richtext: undefined },",
+      ),
     )
   }
 
