@@ -58,6 +58,9 @@
   "dependencies": {
     "@hookform/resolvers": "^7.0.16",
     "@puckeditor/core": "^0.24.3",
+    "@tiptap/extension-text-align": "^3.30.4",
+    "@tiptap/starter-kit": "^3.30.4",
+    "@tiptap/static-renderer": "^3.30.4",
     "@tohuhono/ui": "workspace:*",
     "@tohuhono/utils": "workspace:*",
     "better-auth": "^1.7.30",

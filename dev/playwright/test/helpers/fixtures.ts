@@ -54,7 +54,6 @@ async function createCmsPage(page: Page, key: string) {
   const addPageButton = page.getByRole("button", { name: "Add Page" })
   await expect(addPageButton).toBeEnabled()
   await addPageButton.click()
-  await expect(page.getByRole("button", { name: key, exact: true })).toBeVisible()
   await expectCmsPagePersisted(page, key)
 }
 
@@ -75,7 +74,9 @@ async function deleteCmsPages(page: Page, key: string) {
     await deleteButton.click()
     const confirmation = page.getByRole("dialog", { name: "Delete Page?" })
     await confirmation.getByRole("button", { name: "Delete", exact: true }).click()
-    await expect(page.getByRole("button", { name: pageKey, exact: true })).not.toBeVisible()
+    await expect(confirmation).toBeHidden()
+    await expect(page.locator("[data-base-ui-inert]")).toHaveCount(0)
+    await expect(page.getByRole("button", { name: pageKey, exact: true })).toHaveCount(0)
   }
 
   expect(await pathButtons.count()).toBe(0)

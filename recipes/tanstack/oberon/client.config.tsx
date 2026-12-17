@@ -1,13 +1,11 @@
-import { type OberonClientConfig } from "@oberoncms/core"
+import { oberonRichText, type OberonClientConfig } from "@oberoncms/core"
 
 export const clientConfig: OberonClientConfig = {
   version: 1,
   components: {
     Text: {
       fields: {
-        text: {
-          type: "text",
-        },
+        text: oberonRichText(),
       },
       defaultProps: {
         text: "Welcome to OberonCMS",

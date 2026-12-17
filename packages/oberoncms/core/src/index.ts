@@ -1,4 +1,5 @@
 export * from "./lib/dtd"
+export * from "./lib/rich-text-field"
 export * from "./lib/tailwind-class-field"
 export * from "./lib/utils"
 export * from "./lib/get-metadata"

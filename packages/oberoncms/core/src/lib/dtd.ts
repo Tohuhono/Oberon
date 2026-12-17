@@ -4,6 +4,7 @@ import type {
   Data,
   DefaultComponentProps,
   DefaultComponents,
+  FieldTransforms,
   SlotComponent,
 } from "@puckeditor/core"
 import type { ImageTransform } from "@tohuhono/ui/image"
@@ -37,6 +38,7 @@ export type OberonClientConfig<Components extends DefaultComponents = DefaultCom
   components: Components
 }> & {
   version: 1
+  fieldTransforms?: FieldTransforms<Config>
   components: Record<
     string,
     {

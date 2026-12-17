@@ -12,10 +12,10 @@ async function openTextClassEditor(cms: Page, pageKey: string, label: string) {
   const textInput = inspectorPanel.getByRole("textbox", { name: "text", exact: true })
   await textInput.fill(label)
 
-  const previewElement = cms
-    .frameLocator("iframe#preview-frame")
-    .getByText(label, { exact: true })
-    .locator("..")
+  const previewFrame = cms.frameLocator("iframe#preview-frame")
+  const previewElement = previewFrame
+    .locator("div:has(> div[data-puck-overlay-portal] > div > .rich-text)")
+    .filter({ hasText: label })
   await expect(previewElement).toBeVisible()
 
   return { inspectorPanel, previewElement }

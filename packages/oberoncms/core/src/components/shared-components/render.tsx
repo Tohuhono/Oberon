@@ -1,4 +1,11 @@
-import { migrate, walkTree, type Config, type Render, type SlotComponent } from "@puckeditor/core"
+import {
+  migrate,
+  walkTree,
+  type Config,
+  type FieldTransforms,
+  type Render,
+  type SlotComponent,
+} from "@puckeditor/core"
 import {
   createElement,
   Fragment,
@@ -12,6 +19,7 @@ import type {
   PageData,
   SharedComponentLibrary,
 } from "../../lib/dtd"
+import { mergeFieldTransforms } from "../../lib/rich-text-render"
 import {
   getExposureField,
   getSharedComponentExposures,
@@ -115,7 +123,7 @@ function SharedComponentInstance({
 }: {
   componentKey: string
   instanceProps: Parameters<Config["components"][string]["render"]>[0]
-  config: Config
+  config: Config & { fieldTransforms?: FieldTransforms<Config> }
   library: SharedComponentLibrary
   RenderTree: ComponentType<ComponentProps<typeof Render>>
 }): ReactElement {
@@ -145,14 +153,17 @@ function SharedComponentInstance({
       config={{ ...config, components, root: undefined }}
       data={data}
       metadata={{ ...metadata, sharedComponentStack: [...stack, componentKey] }}
+      fieldTransforms={mergeFieldTransforms(config.fieldTransforms)}
     />
   )
 
   return isEditing && hasSlots ? <SharedSlotOwner>{rendered}</SharedSlotOwner> : rendered
 }
 
-export function withSharedComponents(
-  config: Config,
+export function withSharedComponents<
+  TConfig extends Config & { fieldTransforms?: FieldTransforms<Config> },
+>(
+  config: TConfig,
   library: SharedComponentLibrary,
   renderTree: ComponentType<ComponentProps<typeof Render>>,
   options?: {
@@ -160,13 +171,13 @@ export function withSharedComponents(
     componentType?: OberonComponentType
     previewRoot?: Config["root"]
   },
-): Config {
+): TConfig {
   const components: Config["components"] = { ...config.components }
   const categories: NonNullable<Config["categories"]> = {
     ...config.categories,
     "Custom components": { title: "Custom components", components: Object.keys(library) },
   }
-  const sharedConfig: Config = {
+  const sharedConfig: TConfig = {
     ...config,
     root: resolveSharedRoot(config.root, options),
     components,

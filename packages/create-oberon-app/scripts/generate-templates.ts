@@ -26,6 +26,13 @@ export const generateTemplates = async () => {
   await rm(pluginsTargetPath, { recursive: true, force: true })
   await rm(templateTargetPath, { recursive: true, force: true })
 
+  // https://github.com/puckeditor/puck/issues/1963
+  await mkdir(path.join(import.meta.dirname, "..", "dist", "patches"), { recursive: true })
+  await copyFile(
+    path.join(import.meta.dirname, "..", "..", "..", "patches", "@puckeditor__core@0.24.3.patch"),
+    path.join(import.meta.dirname, "..", "dist", "patches", "@puckeditor__core@0.24.3.patch"),
+  )
+
   await mkdir(templatePath, { recursive: true })
 
   if (!existsSync(templatePath)) {

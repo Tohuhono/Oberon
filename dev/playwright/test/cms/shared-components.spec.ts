@@ -1,7 +1,12 @@
 import { expect, test as base } from "@dev/playwright/helpers/fixtures"
 import type { Page } from "@playwright/test"
 
-import { dragComponent, insertComponent, insertTextComponent } from "../helpers/editor"
+import {
+  dragComponent,
+  insertComponent,
+  insertTextComponent,
+  replaceRichText,
+} from "../helpers/editor"
 
 async function createSharedComponent(cms: Page, name: string) {
   await cms.goto("/cms/library")
@@ -178,7 +183,7 @@ test.describe("CMS Shared components", { tag: "@cms" }, () => {
       for (const [index, caption] of ["First caption", "Second caption"].entries()) {
         const instance = containers.nth(index)
         await instance.getByText("Article caption", { exact: true }).click()
-        await cms.getByRole("textbox", { name: "Caption", exact: true }).fill(caption)
+        await replaceRichText(cms.getByRole("textbox", { name: "Caption", exact: true }), caption)
         await expect(instance.getByText(caption, { exact: true })).toBeVisible()
       }
 
@@ -209,7 +214,7 @@ test.describe("CMS Shared components", { tag: "@cms" }, () => {
       await expect(canvas.getByText(heading, { exact: true })).toHaveCount(1)
       await canvas.getByText(heading, { exact: true }).click()
       await cms.getByRole("tab", { name: "Page Settings", exact: true }).click()
-      await text.fill(revisedHeading)
+      await replaceRichText(text, revisedHeading)
       await publishSharedComponent(cms)
       await cms.getByRole("button", { name: "Back to Page", exact: true }).click()
 
@@ -272,8 +277,14 @@ test.describe("CMS Shared components", { tag: "@cms" }, () => {
 
       const response = await page.goto(pageKey)
       expect(response?.status()).toBe(200)
-      await expect(page.getByText(sharedText, { exact: true })).toHaveCSS("padding", "4px")
-      await expect(page.getByText(exposedText, { exact: true })).toHaveCSS("padding", "8px")
+      await expect(page.getByText(sharedText, { exact: true }).locator("..")).toHaveCSS(
+        "padding",
+        "4px",
+      )
+      await expect(page.getByText(exposedText, { exact: true }).locator("..")).toHaveCSS(
+        "padding",
+        "8px",
+      )
     },
   )
 })

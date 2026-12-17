@@ -1,9 +1,15 @@
-import { resolveAllData, type Render as PuckClientRender } from "@puckeditor/core"
+import {
+  resolveAllData,
+  type Config,
+  type FieldTransforms,
+  type Render as PuckClientRender,
+} from "@puckeditor/core"
 import { Render as PuckRender } from "@puckeditor/core/rsc"
 import type { ComponentProps, ComponentType, PropsWithChildren } from "react"
 
 import { withSharedComponents } from "./components/shared-components/render"
 import type { OberonClientConfig, PageData, SharedComponentLibrary } from "./lib/dtd"
+import { mergeFieldTransforms } from "./lib/rich-text-render"
 
 export async function Render({
   data,
@@ -62,7 +68,17 @@ async function ResolvedPuckTree({
   config,
   data,
   metadata,
-}: ComponentProps<typeof PuckClientRender>) {
+  fieldTransforms,
+}: ComponentProps<typeof PuckClientRender> & {
+  config: Config & { fieldTransforms?: FieldTransforms<Config> }
+}) {
   const resolvedData = await resolveAllData(data, config, metadata)
-  return <PuckRender data={resolvedData} config={config} metadata={metadata} />
+  return (
+    <PuckRender
+      data={resolvedData}
+      config={config}
+      metadata={metadata}
+      fieldTransforms={mergeFieldTransforms(config.fieldTransforms, fieldTransforms)}
+    />
+  )
 }

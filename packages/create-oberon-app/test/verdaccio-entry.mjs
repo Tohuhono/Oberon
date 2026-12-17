@@ -10,7 +10,7 @@ const logPath = "/logs/verdaccio.log"
 
 await mkdir(storagePath, { recursive: true })
 await Promise.all(
-  ["@oberoncms", "@tohuhono", "create-oberon-app", "next"].map((entry) =>
+  ["@oberoncms", "@tohuhono", "create-oberon-app", "next", "@next"].map((entry) =>
     rm(path.join(storagePath, entry), { recursive: true, force: true }),
   ),
 )

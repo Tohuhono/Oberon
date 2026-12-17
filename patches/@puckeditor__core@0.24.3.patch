@@ -1,0 +1,181 @@
+diff --git a/dist/Editor-2JZINCXP.mjs b/dist/Editor-2JZINCXP.mjs
+--- a/dist/Editor-2JZINCXP.mjs
++++ b/dist/Editor-2JZINCXP.mjs
+@@ -34,6 +34,7 @@
+ import { useEffect, useRef } from "react";
+ import { useDebounce } from "use-debounce";
+ function useSyncedEditor({
++  output,
+   content,
+   onChange,
+   extensions,
+@@ -75,7 +76,7 @@
+       if (!storeFocused && editor2.isFocused) {
+         onFocusChange == null ? void 0 : onFocusChange(editor2);
+       }
+-      const html = editor2.getHTML();
++      const html = output === "json" ? JSON.parse(JSON.stringify(editor2.getJSON())) : editor2.getHTML();
+       const { from, to } = editor2.state.selection;
+       setDebouncedState({ from, to, html });
+       resetTimer(html);
+@@ -112,8 +113,13 @@
+     if (isPending) {
+       return;
+     }
+-    const current = editor.getHTML();
+-    if (current === content) return;
++    if (output === "json" && content?.type === "doc") {
++      try {
++        if (editor.state.doc.eq(editor.schema.nodeFromJSON(content))) return;
++      } catch {
++        // Let Tiptap handle invalid content in setContent.
++      }
++    } else if (editor.getHTML() === content) return;
+     syncingRef.current = true;
+     editor.commands.setContent(content, { emitUpdate: false });
+     const { ui } = appStoreApi.getState().state;
+@@ -124,7 +130,7 @@
+       });
+     }
+     syncingRef.current = false;
+-  }, [content, editor, appStoreApi]);
++  }, [content, editor, appStoreApi, output]);
+   return editor;
+ }
+ 
+@@ -151,6 +157,7 @@
+   const appStoreApi = useAppStoreApi();
+   const focusName = `${name}${inline ? "::inline" : ""}`;
+   const editor = useSyncedEditor({
++    output: tiptap.output,
+     content,
+     onChange,
+     extensions: loadedExtensions,
+diff --git a/dist/actions-Bd9zLvA1.d.mts b/dist/actions-Bd9zLvA1.d.mts
+--- a/dist/actions-Bd9zLvA1.d.mts
++++ b/dist/actions-Bd9zLvA1.d.mts
+@@ -295,6 +295,7 @@
+         readOnly: boolean;
+     }) => ReactNode;
+     tiptap?: {
++        output?: "html" | "json";
+         selector?: UserSelector;
+         extensions?: Extensions;
+     };
+diff --git a/dist/actions-Bd9zLvA1.d.ts b/dist/actions-Bd9zLvA1.d.ts
+--- a/dist/actions-Bd9zLvA1.d.ts
++++ b/dist/actions-Bd9zLvA1.d.ts
+@@ -295,6 +295,7 @@
+         readOnly: boolean;
+     }) => ReactNode;
+     tiptap?: {
++        output?: "html" | "json";
+         selector?: UserSelector;
+         extensions?: Extensions;
+     };
+diff --git a/dist/index.js b/dist/index.js
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -5542,6 +5542,7 @@
+ 
+ // components/RichTextEditor/lib/use-synced-editor.ts
+ function useSyncedEditor({
++  output,
+   content,
+   onChange,
+   extensions,
+@@ -5583,7 +5584,7 @@
+       if (!storeFocused && editor2.isFocused) {
+         onFocusChange == null ? void 0 : onFocusChange(editor2);
+       }
+-      const html = editor2.getHTML();
++      const html = output === "json" ? JSON.parse(JSON.stringify(editor2.getJSON())) : editor2.getHTML();
+       const { from, to } = editor2.state.selection;
+       setDebouncedState({ from, to, html });
+       resetTimer(html);
+@@ -5620,8 +5621,13 @@
+     if (isPending) {
+       return;
+     }
+-    const current = editor.getHTML();
+-    if (current === content) return;
++    if (output === "json" && content?.type === "doc") {
++      try {
++        if (editor.state.doc.eq(editor.schema.nodeFromJSON(content))) return;
++      } catch {
++        // Let Tiptap handle invalid content in setContent.
++      }
++    } else if (editor.getHTML() === content) return;
+     syncingRef.current = true;
+     editor.commands.setContent(content, { emitUpdate: false });
+     const { ui } = appStoreApi.getState().state;
+@@ -5632,7 +5638,7 @@
+       });
+     }
+     syncingRef.current = false;
+-  }, [content, editor, appStoreApi]);
++  }, [content, editor, appStoreApi, output]);
+   return editor;
+ }
+ var import_react39, import_react40, import_use_debounce;
+@@ -5895,6 +5901,7 @@
+       const appStoreApi = useAppStoreApi();
+       const focusName = `${name}${inline ? "::inline" : ""}`;
+       const editor = useSyncedEditor({
++        output: tiptap.output,
+         content,
+         onChange,
+         extensions: loadedExtensions,
+diff --git a/dist/no-external.js b/dist/no-external.js
+--- a/dist/no-external.js
++++ b/dist/no-external.js
+@@ -5542,6 +5542,7 @@
+ 
+ // components/RichTextEditor/lib/use-synced-editor.ts
+ function useSyncedEditor({
++  output,
+   content,
+   onChange,
+   extensions,
+@@ -5583,7 +5584,7 @@
+       if (!storeFocused && editor2.isFocused) {
+         onFocusChange == null ? void 0 : onFocusChange(editor2);
+       }
+-      const html = editor2.getHTML();
++      const html = output === "json" ? JSON.parse(JSON.stringify(editor2.getJSON())) : editor2.getHTML();
+       const { from, to } = editor2.state.selection;
+       setDebouncedState({ from, to, html });
+       resetTimer(html);
+@@ -5620,8 +5621,13 @@
+     if (isPending) {
+       return;
+     }
+-    const current = editor.getHTML();
+-    if (current === content) return;
++    if (output === "json" && content?.type === "doc") {
++      try {
++        if (editor.state.doc.eq(editor.schema.nodeFromJSON(content))) return;
++      } catch {
++        // Let Tiptap handle invalid content in setContent.
++      }
++    } else if (editor.getHTML() === content) return;
+     syncingRef.current = true;
+     editor.commands.setContent(content, { emitUpdate: false });
+     const { ui } = appStoreApi.getState().state;
+@@ -5632,7 +5638,7 @@
+       });
+     }
+     syncingRef.current = false;
+-  }, [content, editor, appStoreApi]);
++  }, [content, editor, appStoreApi, output]);
+   return editor;
+ }
+ var import_react39, import_react40, import_use_debounce;
+@@ -5895,6 +5901,7 @@
+       const appStoreApi = useAppStoreApi();
+       const focusName = `${name}${inline ? "::inline" : ""}`;
+       const editor = useSyncedEditor({
++        output: tiptap.output,
+         content,
+         onChange,
+         extensions: loadedExtensions,

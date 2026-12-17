@@ -1,15 +1,16 @@
-import { Render, type Config } from "@puckeditor/core"
+import { Render, type Config, type FieldTransforms } from "@puckeditor/core"
 import { DynamicTailwind } from "@tohuhono/ui/theme"
 
 import { useLocalData } from "../hooks/use-local-data"
 import type { OberonEditorComponent } from "../lib/dtd"
+import { mergeFieldTransforms } from "../lib/rich-text-render"
 
 export function Preview({
   component,
   config,
 }: {
   component: OberonEditorComponent
-  config: Config
+  config: Config & { fieldTransforms?: FieldTransforms<Config> }
 }) {
   const [draft] = useLocalData(component.key, config)
   const useDraft = component.revisionId === component.latestRevisionId
@@ -18,7 +19,11 @@ export function Preview({
   return (
     <>
       <DynamicTailwind />
-      <Render data={preview} config={config} />
+      <Render
+        data={preview}
+        config={config}
+        fieldTransforms={mergeFieldTransforms(config.fieldTransforms)}
+      />
     </>
   )
 }
