@@ -18,17 +18,9 @@ export function oberonRichText(config: OberonRichTextConfig = {}): RichtextField
             ...options?.link?.HTMLAttributes,
           },
         }
-  const showLinkControl = linkOption !== false
-  const editLinkOnClick = linkOption !== false && !linkOption.openOnClick
-  const defaultRenderMenu: NonNullable<RichtextField["renderMenu"]> = function OberonMenu(props) {
-    return (
-      <OberonRichTextMenu
-        {...props}
-        showLinkControl={showLinkControl}
-        editLinkOnClick={editLinkOnClick}
-      />
-    )
-  }
+  const defaultRenderMenu: NonNullable<RichtextField["renderMenu"]> = (props) => (
+    <OberonRichTextMenu {...props} showLinkControl={linkOption !== false} />
+  )
 
   return {
     type: "richtext",
