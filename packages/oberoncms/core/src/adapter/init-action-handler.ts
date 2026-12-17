@@ -40,6 +40,11 @@ export async function transport<T>(
 }
 
 export function createActionHandler(adapter: OberonAdapter): OberonServerActions {
+  async function requireComponentRead() {
+    await adapter.will({ action: "site", permission: "read" })
+    await adapter.will({ action: "pages", permission: "read" })
+  }
+
   return {
     resolvePath: async ({ path }) => {
       await adapter.will({ action: "pages", permission: "read" })
@@ -130,7 +135,7 @@ export function createActionHandler(adapter: OberonAdapter): OberonServerActions
       }),
     listComponents: (data) =>
       transport(async () => {
-        await adapter.will({ action: "pages", permission: "read" })
+        await requireComponentRead()
         return adapter.listComponents(data.type)
       }),
     getAllPaths: () =>
@@ -150,7 +155,7 @@ export function createActionHandler(adapter: OberonAdapter): OberonServerActions
       }),
     getComponent: (data) =>
       transport(async () => {
-        await adapter.will({ action: "pages", permission: "read" })
+        await requireComponentRead()
         return adapter.getComponent(data)
       }),
     getRevision: (data) =>
