@@ -750,7 +750,7 @@ type DescriminatedContext =
     }
   | { action: "users"; data: OberonUser[] }
   | { action: "images"; data: OberonImage[] }
-  | { action: "pages"; data: OberonPageMeta[] }
+  | { action: "pages"; data: OberonPageMapping[] }
   | { action: "library"; data: OberonSharedComponentRecord[] }
   | { action: "releases"; data: ReleaseListContextData }
   | { action: "site"; data: OberonSiteConfig }

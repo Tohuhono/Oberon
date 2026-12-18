@@ -166,7 +166,7 @@ async function getContext(
       return {
         action,
         slug,
-        data: await listPageMeta(adapter),
+        data: (await adapter.listPages()).toSorted((a, b) => a.path.localeCompare(b.path)),
       }
     case "library":
       return {

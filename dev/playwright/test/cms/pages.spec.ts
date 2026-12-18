@@ -1,7 +1,7 @@
 import { expect, expectCmsPagePersisted, test } from "@dev/playwright/helpers/fixtures"
 import type { Route } from "@playwright/test"
 
-import { insertTextComponent } from "../helpers/editor"
+import { insertTextComponent, replaceRichText } from "../helpers/editor"
 
 test.describe("CMS Pages Actions", { tag: "@cms" }, () => {
   test("keeps a new page pending until saving and refreshing finish", async ({
@@ -71,16 +71,23 @@ test.describe("CMS Pages Actions", { tag: "@cms" }, () => {
     await expectCmsPagePersisted(cms, key)
   })
 
-  test("copies a page", async ({ cms, cmsSeededPageKey }) => {
-    await cms.goto("/cms/pages")
+  test("copies the latest Revision saved after Pages opened", async ({ cms, cmsSeededPageKey }) => {
+    const copy = `${cmsSeededPageKey}_copy`
+    const text = `Unpublished edit to ${cmsSeededPageKey}`
+    const editor = await cms.context().newPage()
+    await editor.goto(`/cms/edit${cmsSeededPageKey}`)
+    await insertTextComponent(editor)
+    await replaceRichText(editor.getByRole("textbox", { name: "text", exact: true }), text)
+    await editor.getByRole("button", { name: "Save", exact: true }).click()
+    await expect(editor.getByText("Saved revision", { exact: true })).toBeVisible()
+    await editor.close()
 
     await cms.getByRole("button", { name: `Copy ${cmsSeededPageKey}`, exact: true }).click()
-
+    await expectCmsPagePersisted(cms, copy)
+    await cms.goto(`/cms/edit${copy}`)
     await expect(
-      cms.getByRole("button", { name: `${cmsSeededPageKey}_copy`, exact: true }),
+      cms.frameLocator("iframe#preview-frame").getByText(text, { exact: true }),
     ).toBeVisible()
-
-    await expectCmsPagePersisted(cms, `${cmsSeededPageKey}_copy`)
   })
 
   test(
