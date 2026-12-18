@@ -1200,4 +1200,28 @@ describe("release preview mode", { tags: ["ai", "feature-runtime-composition"] }
       data: liveData,
     })
   })
+
+  it("sorts listPages results by path", async () => {
+    const plugin: OberonPlugin = () => ({
+      name: "list-pages-order-test",
+      adapter: {
+        listPages: () => async () => [
+          { path: "/zeta", componentKey: "page-zeta" },
+          { path: "/", componentKey: "page-home" },
+          { path: "/about", componentKey: "page-about" },
+        ],
+      },
+    })
+
+    const adapter = initAdapter({
+      client: fromPartial<OberonClientConfig>({ version: 1, components: {} }),
+      plugins: [plugin],
+    })
+
+    await expect(adapter.listPages()).resolves.toEqual([
+      { path: "/", componentKey: "page-home" },
+      { path: "/about", componentKey: "page-about" },
+      { path: "/zeta", componentKey: "page-zeta" },
+    ])
+  })
 })
