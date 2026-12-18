@@ -237,6 +237,10 @@ export async function getOberonClientContext({
 
   const slug = resolveSlug(path.slice(1))
 
+  if (action !== "login" && !(await adapter.can({ action: "site" }))) {
+    return adapter.redirect({ href: `/cms/login?callbackUrl=/cms/${path.join("/")}` })
+  }
+
   if (
     action !== "login" &&
     !(await adapter.can({
@@ -244,8 +248,6 @@ export async function getOberonClientContext({
       permission: action === "edit" ? "write" : "read",
     }))
   ) {
-    if (!(await adapter.getCurrentUser()))
-      return adapter.redirect({ href: `/cms/login?callbackUrl=/cms/${path.join("/")}` })
     throw new ResponseError("You do not have permission to perform this action")
   }
 

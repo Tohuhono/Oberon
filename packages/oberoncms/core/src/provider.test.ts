@@ -33,8 +33,21 @@ const makeRevision = (componentKey: string): OberonRevision => ({
 })
 
 describe("server routing surfaces", { tags: ["ai", "feature-remove-nextjs-from-core"] }, () => {
+  it("redirects to login before checking the CMS route permission", async () => {
+    const can = vi.fn(async ({ action }: Parameters<OberonAdapter["can"]>[0]) => action !== "site")
+    const redirect = vi.fn(() => {
+      throw new Error("redirect")
+    })
+    const adapter = fromPartial<OberonAdapter>({ can, redirect })
+    await expect(
+      getOberonClientContext({ adapter, path: ["edit", "guides", "start"], searchParams: {} }),
+    ).rejects.toThrow("redirect")
+    expect(redirect).toHaveBeenCalledWith({ href: "/cms/login?callbackUrl=/cms/edit/guides/start" })
+    expect(can).toHaveBeenCalledTimes(1)
+  })
+
   it("throws ResponseError when logged in without component permission for edit or preview", async () => {
-    const can = vi.fn(async () => false)
+    const can = vi.fn(async ({ action }: Parameters<OberonAdapter["can"]>[0]) => action === "site")
     const adapter = fromPartial<OberonAdapter>({
       can,
       getCurrentUser: async () => ({ id: "1", email: "user@example.com", role: "user" }),
