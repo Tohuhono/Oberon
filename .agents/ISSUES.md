@@ -65,7 +65,11 @@ Verify labels with `gh label list --limit 100 --json name,description` during se
 label is missing, create it with `gh label create` before using it; do not claim setup is complete
 while labels are missing. Preserve existing labels and their metadata.
 
+## Agent briefs and tickets
+
+Include both Playgrounds (Next.js Playground and TanStack Recipe) when behavior requires CMS parity.
+
 ## Rejected enhancements
 
-Keep durable rejection records under `.agents/out-of-scope/`. The triage skill's
-[OUT-OF-SCOPE.md](skills/triage/OUT-OF-SCOPE.md) defines the record format and workflow.
+Keep durable rejection records under `.agents/out-of-scope/`. The triage skill's `OUT-OF-SCOPE.md`
+defines the record format and workflow.
