@@ -39,6 +39,42 @@ export async function transport<T>(
   }
 }
 
+export async function listPages(adapter: OberonAdapter) {
+  await adapter.will({ action: "site", permission: "read" })
+  await adapter.will({ action: "components", permission: "read" })
+  return adapter.listPages()
+}
+
+export async function addComponent(
+  adapter: OberonAdapter,
+  component: Parameters<OberonServerActions["addComponent"]>[0],
+) {
+  const user = await adapter.whoWill({ action: "components", permission: "write" })
+  const now = new Date()
+  const revisionId = createTimeOrderedId()
+  if (component.type === "page") {
+    return adapter.createComponent({
+      key: crypto.randomUUID(),
+      type: "page",
+      path: component.path,
+      revisionId,
+      data: component.data ?? INITIAL_DATA,
+      publish: false,
+      createdAt: now,
+      createdBy: user.email,
+    })
+  }
+  return adapter.createComponent({
+    key: component.key,
+    type: "shared",
+    revisionId,
+    data: component.data,
+    publish: false,
+    createdAt: now,
+    createdBy: user.email,
+  })
+}
+
 export function createActionHandler(adapter: OberonAdapter): OberonServerActions {
   return {
     resolvePath: async ({ path }) => {
@@ -58,33 +94,7 @@ export function createActionHandler(adapter: OberonAdapter): OberonServerActions
 
       return { path: page.path, data: component.publishedData }
     },
-    addComponent: (component) =>
-      transport(async () => {
-        const user = await adapter.whoWill({ action: "components", permission: "write" })
-        const now = new Date()
-        const revisionId = createTimeOrderedId()
-        if (component.type === "page") {
-          return adapter.createComponent({
-            key: crypto.randomUUID(),
-            type: "page",
-            path: component.path,
-            revisionId,
-            data: component.data ?? INITIAL_DATA,
-            publish: false,
-            createdAt: now,
-            createdBy: user.email,
-          })
-        }
-        return adapter.createComponent({
-          key: component.key,
-          type: "shared",
-          revisionId,
-          data: component.data,
-          publish: false,
-          createdAt: now,
-          createdBy: user.email,
-        })
-      }),
+    addComponent: (component) => transport(() => addComponent(adapter, component)),
     addImage: (data) =>
       transport(async () => {
         await adapter.will({ action: "images", permission: "write" })

@@ -57,7 +57,11 @@
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.16",
+    "@orpc/client": "^1.17.4",
+    "@orpc/server": "^1.17.4",
+    "@orpc/tanstack-query": "^1.17.4",
     "@puckeditor/core": "^0.24.3",
+    "@tanstack/react-query": "^5.108.7",
     "@tiptap/extension-text-align": "^3.30.4",
     "@tiptap/starter-kit": "^3.30.4",
     "@tiptap/static-renderer": "^3.30.4",

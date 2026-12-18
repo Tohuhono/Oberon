@@ -32,6 +32,7 @@ import {
 import { getSharedComponentLibrary } from "../lib/shared-components"
 import { createTimeOrderedId, notImplemented } from "../lib/utils"
 import { Render as BaseRender } from "../render"
+import { createRpcHandler } from "./rpc"
 
 type PropTransform = Parameters<typeof transformProps>[1]
 
@@ -383,7 +384,9 @@ export function composeAdapter(
       ...accumulator,
       ...(phase === "runtime" ? plugin.handlers : {}),
     }),
-    phase === "runtime" ? { "release-preview": createReleasePreviewHandler } : {},
+    phase === "runtime"
+      ? { "release-preview": createReleasePreviewHandler, rpc: createRpcHandler }
+      : {},
   )
   const versions: PluginVersion[] = definitions.map(
     ({ name, disabled, version: pluginVersion }) => ({

@@ -208,6 +208,10 @@ export const ComponentKeySchema = z.string().min(1, "Component key cannot be emp
 export const RevisionIdSchema = z.string().min(1, "Revision id cannot be empty")
 export const ReleaseIdSchema = z.string().min(1, "Release id cannot be empty")
 
+export const CMS_RPC_PATH = "/cms/api/rpc"
+
+export const AddPageSchema = z.strictObject({ path: PagePathSchema })
+
 export const PageMappingSchema = z.object({
   path: PagePathSchema,
   componentKey: ComponentKeySchema,
@@ -750,7 +754,7 @@ type DescriminatedContext =
     }
   | { action: "users"; data: OberonUser[] }
   | { action: "images"; data: OberonImage[] }
-  | { action: "pages"; data: OberonPageMapping[] }
+  | { action: "pages"; data: null }
   | { action: "library"; data: OberonSharedComponentRecord[] }
   | { action: "releases"; data: ReleaseListContextData }
   | { action: "site"; data: OberonSiteConfig }

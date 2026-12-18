@@ -77,7 +77,7 @@ export function OberonClient({ config }: { config: OberonClientConfig }) {
           >
             {action === "users" && <Users users={data} />}
             {action === "images" && <Images images={data} />}
-            {action === "pages" && <Pages pages={data} />}
+            {action === "pages" && <Pages />}
             {action === "site" && <Site config={data} />}
             {action === "library" && <CustomComponents components={data} />}
             {action === "releases" && <Releases data={data} />}

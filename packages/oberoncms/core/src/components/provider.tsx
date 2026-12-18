@@ -1,8 +1,9 @@
 "use client"
 
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { type LinkComponent } from "@tohuhono/ui/link"
 import { Toaster, toast } from "@tohuhono/ui/toast"
-import { createContext, useMemo, type PropsWithChildren } from "react"
+import { createContext, useMemo, useState, type PropsWithChildren } from "react"
 
 import type {
   OberonClientContext,
@@ -60,6 +61,9 @@ export const OberonClientProvider = ({
   context: OberonClientContext
 }> &
   Partial<OberonNavigation>) => {
+  const [queryClient] = useState(
+    () => new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+  )
   const actions = useMemo(() => {
     const unwrappedActions: OberonClientActions = {
       resolvePath: serverActions.resolvePath,
@@ -110,10 +114,12 @@ export const OberonClientProvider = ({
 
   return (
     <OberonClient.Provider value={oberonContext}>
-      <OberonRenderProvider imageTransform={imageTransform} linkComponent={linkComponent}>
-        {children}
-        <Toaster />
-      </OberonRenderProvider>
+      <QueryClientProvider client={queryClient}>
+        <OberonRenderProvider imageTransform={imageTransform} linkComponent={linkComponent}>
+          {children}
+          <Toaster />
+        </OberonRenderProvider>
+      </QueryClientProvider>
     </OberonClient.Provider>
   )
 }

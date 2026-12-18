@@ -6,7 +6,7 @@ import {
   type OberonPlugin,
 } from "@oberoncms/core"
 import { nextCookies } from "better-auth/next-js"
-import { revalidatePath, updateTag, unstable_cache as cache } from "next/cache"
+import { revalidatePath, revalidateTag, updateTag, unstable_cache as cache } from "next/cache"
 import { draftMode, headers } from "next/headers"
 import { notFound, redirect } from "next/navigation"
 import { connection } from "next/server"
@@ -24,14 +24,18 @@ async function findPagePath(adapter: Pick<OberonAdapter, "listPages">, component
   return pages.find((page) => page.componentKey === componentKey)?.path
 }
 
-function refreshComponentLists(type?: ComponentType) {
+function expireTag(tag: string) {
+  return revalidateTag(tag, { expire: 0 })
+}
+
+function refreshComponentLists(type?: ComponentType, invalidate = updateTag) {
   if (type) {
-    updateTag(componentListTag(type))
+    invalidate(componentListTag(type))
   } else {
-    updateTag(componentListTag("page"))
-    updateTag(componentListTag("shared"))
+    invalidate(componentListTag("page"))
+    invalidate(componentListTag("shared"))
   }
-  updateTag(componentListTag())
+  invalidate(componentListTag())
   revalidatePath("/cms/pages")
   revalidatePath("/cms/library")
   revalidatePath("/cms/releases")
@@ -82,16 +86,16 @@ export const plugin: OberonPlugin = ({ phase }) => {
               ({ next }) =>
               async (input) => {
                 const created = await next(input)
-                refreshComponentLists(created.type)
+                refreshComponentLists(created.type, expireTag)
                 if (input.type === "page" && input.path) {
-                  updateTag("oberon-pages")
-                  updateTag(await pathTag(input.path))
+                  expireTag("oberon-pages")
+                  expireTag(await pathTag(input.path))
                   if (created.publishedData) {
-                    updateTag(await componentTag(created.key))
+                    expireTag(await componentTag(created.key))
                     revalidatePath(input.path)
                   }
                 } else if (created.publishedData) {
-                  updateTag(await componentTag(created.key))
+                  expireTag(await componentTag(created.key))
                 }
                 return created
               },

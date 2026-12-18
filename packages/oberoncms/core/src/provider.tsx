@@ -147,7 +147,7 @@ async function getContext(
       return {
         action,
         slug,
-        data: await adapter.listPages(),
+        data: null,
       }
     case "library":
       return {
