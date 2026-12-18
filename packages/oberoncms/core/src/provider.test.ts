@@ -47,7 +47,10 @@ describe("server routing surfaces", { tags: ["ai", "feature-remove-nextjs-from-c
   })
 
   it("throws ResponseError when logged in without component permission for edit or preview", async () => {
-    const can = vi.fn(async ({ action }: Parameters<OberonAdapter["can"]>[0]) => action === "site")
+    const can = vi.fn(
+      async ({ action, permission }: Parameters<OberonAdapter["can"]>[0]) =>
+        action === "site" || permission === "read",
+    )
     const adapter = fromPartial<OberonAdapter>({
       can,
       getCurrentUser: async () => ({ id: "1", email: "user@example.com", role: "user" }),
@@ -62,7 +65,7 @@ describe("server routing surfaces", { tags: ["ai", "feature-remove-nextjs-from-c
     ).rejects.toThrow(ResponseError)
 
     expect(can).toHaveBeenCalledWith({ action: "components", permission: "write" })
-    expect(can).toHaveBeenCalledWith({ action: "components", permission: "read" })
+    expect(can).toHaveBeenLastCalledWith({ action: "components", permission: "write" })
   })
 
   it.each([

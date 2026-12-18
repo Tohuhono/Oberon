@@ -245,7 +245,7 @@ export async function getOberonClientContext({
     action !== "login" &&
     !(await adapter.can({
       action: getActionGroup(action),
-      permission: action === "edit" ? "write" : "read",
+      permission: action === "edit" || action === "preview" ? "write" : "read",
     }))
   ) {
     throw new ResponseError("You do not have permission to perform this action")
