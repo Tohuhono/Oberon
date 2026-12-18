@@ -33,9 +33,28 @@ const makeRevision = (componentKey: string): OberonRevision => ({
 })
 
 describe("server routing surfaces", { tags: ["ai", "feature-remove-nextjs-from-core"] }, () => {
-  it("throws ResponseError when logged in without pages write permission for edit or preview", async () => {
-    const can = vi.fn(async ({ action, permission }) => action === "site" || permission === "read")
-    const adapter = fromPartial<OberonAdapter>({ can })
+  it("redirects to login before checking the CMS route permission", async () => {
+    const can = vi.fn(async ({ action }: Parameters<OberonAdapter["can"]>[0]) => action !== "site")
+    const redirect = vi.fn(() => {
+      throw new Error("redirect")
+    })
+    const adapter = fromPartial<OberonAdapter>({ can, redirect })
+    await expect(
+      getOberonClientContext({ adapter, path: ["edit", "guides", "start"], searchParams: {} }),
+    ).rejects.toThrow("redirect")
+    expect(redirect).toHaveBeenCalledWith({ href: "/cms/login?callbackUrl=/cms/edit/guides/start" })
+    expect(can).toHaveBeenCalledTimes(1)
+  })
+
+  it("throws ResponseError when logged in without component permission for edit or preview", async () => {
+    const can = vi.fn(
+      async ({ action, permission }: Parameters<OberonAdapter["can"]>[0]) =>
+        action === "site" || permission === "read",
+    )
+    const adapter = fromPartial<OberonAdapter>({
+      can,
+      getCurrentUser: async () => ({ id: "1", email: "user@example.com", role: "user" }),
+    })
 
     await expect(
       getOberonClientContext({ adapter, path: ["edit", "_shared", "hero"], searchParams: {} }),
@@ -45,7 +64,23 @@ describe("server routing surfaces", { tags: ["ai", "feature-remove-nextjs-from-c
       getOberonClientContext({ adapter, path: ["preview", "guides", "start"], searchParams: {} }),
     ).rejects.toThrow(ResponseError)
 
-    expect(can).toHaveBeenCalledWith({ action: "pages", permission: "write" })
+    expect(can).toHaveBeenCalledWith({ action: "components", permission: "write" })
+    expect(can).toHaveBeenLastCalledWith({ action: "components", permission: "write" })
+  })
+
+  it.each([
+    ["edit", "releases"],
+    ["releases", "components"],
+  ])("rejects the %s route without %s read permission", async (route, action) => {
+    const error = new ResponseError("You do not have permission to perform this action")
+    const will = vi.fn(async () => {
+      throw error
+    })
+    const adapter = fromPartial<OberonAdapter>({ can: async () => true, will })
+    await expect(getOberonClientContext({ adapter, path: [route], searchParams: {} })).rejects.toBe(
+      error,
+    )
+    expect(will).toHaveBeenCalledWith({ action, permission: "read" })
   })
 
   it.each([
@@ -57,6 +92,7 @@ describe("server routing surfaces", { tags: ["ai", "feature-remove-nextjs-from-c
   ])("checks a Shared component return path of %s", async (returnTo, expected) => {
     const adapter = fromPartial<OberonAdapter>({
       can: async () => true,
+      will: async () => {},
       getComponent: async () => sharedComponent,
       getRevision: async ({ componentKey }: { componentKey: string }) => makeRevision(componentKey),
       listRevisions: async () => [],

@@ -81,6 +81,7 @@ async function getContext(
         },
       }
     case "edit": {
+      await adapter.will({ action: "releases", permission: "read" })
       const resolved = await resolveTargetComponent(adapter, slug)
       if (!resolved) {
         return adapter.notFound()
@@ -174,6 +175,7 @@ async function getContext(
         data: await listSharedComponents(adapter),
       }
     case "releases": {
+      await adapter.will({ action: "components", permission: "read" })
       const [releases, pages, sharedComponents] = await Promise.all([
         adapter.listReleases(),
         listPageMeta(adapter),
@@ -189,8 +191,8 @@ async function getContext(
 }
 
 function getActionGroup(action: Exclude<ClientAction, "login">): AdapterActionGroup {
-  if (action === "edit" || action === "preview" || action === "library" || action === "releases") {
-    return "pages"
+  if (action === "edit" || action === "preview" || action === "library" || action === "pages") {
+    return "components"
   }
   return action
 }
@@ -235,9 +237,7 @@ export async function getOberonClientContext({
 
   const slug = resolveSlug(path.slice(1))
 
-  const loggedIn = await adapter.can({ action: "site" })
-
-  if (!loggedIn && action !== "login") {
+  if (action !== "login" && !(await adapter.can({ action: "site" }))) {
     return adapter.redirect({ href: `/cms/login?callbackUrl=/cms/${path.join("/")}` })
   }
 
@@ -245,8 +245,7 @@ export async function getOberonClientContext({
     action !== "login" &&
     !(await adapter.can({
       action: getActionGroup(action),
-      permission:
-        action === "edit" || action === "preview" || action === "releases" ? "write" : "read",
+      permission: action === "edit" || action === "preview" ? "write" : "read",
     }))
   ) {
     throw new ResponseError("You do not have permission to perform this action")

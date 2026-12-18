@@ -135,12 +135,19 @@ export const actionPaths = clientActions.map((action) => ({
 }))
 export type ClientAction = (typeof clientActions)[number]
 
-export type AdapterActionGroup = "all" | "users" | "images" | "pages" | "site"
+export type AdapterActionGroup =
+  | "all"
+  | "users"
+  | "images"
+  | "pages"
+  | "components"
+  | "releases"
+  | "site"
 export type AdapterPermission = "unauthenticated" | "read" | "write"
 export type OberonRole = "user" | "admin" | "unauthenticated" | (string & {})
 
 export const CanSchema = z.object({
-  action: z.enum(["all", "users", "images", "pages", "site"]),
+  action: z.enum(["all", "users", "images", "pages", "components", "releases", "site"]),
   permission: z.enum(["unauthenticated", "read", "write"]).optional(),
 })
 

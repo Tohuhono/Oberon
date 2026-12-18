@@ -54,6 +54,8 @@ const DEFAULT_PERMISSIONS: OberonPermissions = {
   user: {
     site: "read",
     pages: "write",
+    components: "write",
+    releases: "write",
     images: "write",
   },
   admin: {

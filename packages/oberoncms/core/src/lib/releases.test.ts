@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from "@dev/vitest"
 
-import type { OberonPageMeta, OberonRelease } from "./dtd"
+import type { OberonAdapter, OberonPageMeta, OberonRelease } from "./dtd"
 import {
   createReleasePreviewHandler,
+  getActivePreviewRelease,
   getReleasePreviewHref,
   RELEASE_PREVIEW_COOKIE,
 } from "./releases"
@@ -97,6 +98,23 @@ describe("releases helpers", { tags: ["ai"] }, () => {
     expect(
       getReleasePreviewHref(unpublishingOnlyLivePage, new Map([["page-1", makePage()]])),
     ).toBeNull()
+  })
+
+  it("denies Release readers both entry and active preview resolution", async () => {
+    const adapter = {
+      can: async ({ permission }: Parameters<OberonAdapter["can"]>[0]) => permission === "read",
+      getRelease: vi.fn(async () => makeRelease({})),
+      getPreview: async () => "rel-1",
+      setPreview: vi.fn(async () => {}),
+    }
+    const handler = createReleasePreviewHandler(adapter)
+    const response = await handler.GET!(
+      new Request("http://localhost/cms/api/release-preview?release=rel-1"),
+    )
+    expect(response.status).toBe(403)
+    await expect(getActivePreviewRelease(adapter)).resolves.toBeNull()
+    expect(adapter.getRelease).not.toHaveBeenCalled()
+    expect(adapter.setPreview).not.toHaveBeenCalled()
   })
 
   it("handles entering and exiting Release preview via the HTTP handler", async () => {

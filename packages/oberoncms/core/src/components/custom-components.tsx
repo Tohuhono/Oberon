@@ -123,8 +123,8 @@ function CustomComponentRow({
 
 export function CustomComponents({ components }: { components: OberonSharedComponentRecord[] }) {
   const { can } = useOberonActions()
-  const { data: canWrite = false } = useSWR("/can/pages/write", () =>
-    can({ action: "pages", permission: "write" }),
+  const { data: canWrite = false } = useSWR("/can/components/write", () =>
+    can({ action: "components", permission: "write" }),
   )
   const { form, isPending, onSubmit, deleteCustomComponent } = useCustomComponents()
 
