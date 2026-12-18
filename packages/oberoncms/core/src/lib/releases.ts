@@ -5,10 +5,8 @@ import type {
   OberonRelease,
   OberonReleaseEntry,
   PageData,
-  ReleaseListContextData,
   SharedComponentLibrary,
 } from "./dtd"
-import { listSharedComponents } from "./shared-components"
 
 export const RELEASE_PREVIEW_COOKIE = "oberon_release_preview"
 
@@ -72,34 +70,6 @@ function resolveReleasePreviewPath(
       release.entries[componentKey]?.publication?.action !== "unpublish",
   )
   return publishedPages.find((page) => page.path === "/")?.path ?? publishedPages[0]?.path ?? null
-}
-
-export async function getReleaseListData(
-  adapter: Pick<
-    OberonAdapter,
-    "can" | "listReleases" | "listPages" | "listComponents" | "getComponent" | "getRevision"
-  >,
-): Promise<ReleaseListContextData> {
-  const [releases, pages, publishedPageKeys, sharedComponents, canWriteReleases] =
-    await Promise.all([
-      adapter.listReleases(),
-      adapter.listPages(),
-      getPublishedPageKeys(adapter),
-      listSharedComponents(adapter),
-      adapter.can({ action: "releases", permission: "write" }),
-    ])
-
-  return {
-    releases: releases.map((release) => ({
-      ...release,
-      canPreview:
-        canWriteReleases &&
-        release.status === "open" &&
-        resolveReleasePreviewPath(release, pages, publishedPageKeys) !== null,
-    })),
-    pages,
-    sharedComponents,
-  }
 }
 
 async function resolveOverlaidComponentData(

@@ -11,7 +11,6 @@ import type {
   OberonServerActions,
 } from "./lib/dtd"
 import { ResponseError } from "./lib/dtd"
-import { getReleaseListData } from "./lib/releases"
 import {
   getSharedComponentLibrary,
   isSharedComponentKey,
@@ -158,10 +157,15 @@ async function getContext(
       }
     case "releases": {
       await adapter.will({ action: "components", permission: "read" })
+      const [releases, pages, sharedComponents] = await Promise.all([
+        adapter.listReleases(),
+        adapter.listPages(),
+        listSharedComponents(adapter),
+      ])
       return {
         action,
         slug,
-        data: await getReleaseListData(adapter),
+        data: { releases, pages, sharedComponents },
       }
     }
   }

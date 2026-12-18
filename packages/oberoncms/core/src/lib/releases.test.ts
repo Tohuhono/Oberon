@@ -4,7 +4,6 @@ import type { ComponentType, OberonAdapter, OberonComponentMeta, OberonRelease }
 import {
   createReleasePreviewHandler,
   getActivePreviewRelease,
-  getReleaseListData,
   RELEASE_PREVIEW_COOKIE,
 } from "./releases"
 
@@ -82,11 +81,9 @@ describe("Release preview", { tags: ["ai"] }, () => {
     expect((await withoutHome.GET!(new Request(url))).headers.get("location")).toBe("/about")
   })
 
-  it("disables preview and leaves the session unchanged if no Page will be published", async () => {
+  it("returns 404 and leaves the session unchanged if no Page will be published", async () => {
     const release = makeRelease({ entries: { home: { publication: { action: "unpublish" } } } })
     const adapter = previewAdapter(release, ["home"])
-    const data = await getReleaseListData(adapter)
-    expect(data).toMatchObject({ releases: [{ canPreview: false }] })
     const handler = createReleasePreviewHandler(adapter)
     const response = await handler.GET!(
       new Request("http://localhost/cms/api/release-preview?release=rel-1"),
@@ -104,8 +101,6 @@ describe("Release preview", { tags: ["ai"] }, () => {
       getPreview: async () => "rel-1",
       setPreview: vi.fn(async () => {}),
     }
-    const data = await getReleaseListData(adapter)
-    expect(data).toMatchObject({ releases: [{ canPreview: false }] })
     const handler = createReleasePreviewHandler(adapter)
     const response = await handler.GET!(
       new Request("http://localhost/cms/api/release-preview?release=rel-1"),

@@ -7,11 +7,7 @@ import { Fragment } from "react"
 
 import { useAsyncAction } from "../../hooks/use-async-action"
 import { useOberonActions, useOberonNavigation } from "../../hooks/use-oberon"
-import type {
-  OberonRelease,
-  OberonReleaseListItem,
-  OberonSharedComponentRecord,
-} from "../../lib/dtd"
+import type { OberonRelease, OberonSharedComponentRecord } from "../../lib/dtd"
 import { getReleasePreviewHref } from "../../lib/releases"
 import { getSharedComponentTitle, sharedComponentEditorUrl } from "../../lib/shared-components"
 import { ConfirmDialog } from "../confirm-dialog"
@@ -75,7 +71,7 @@ export function OpenReleaseRow({
   release,
   catalog,
 }: {
-  release: OberonReleaseListItem
+  release: OberonRelease
   catalog: ReleaseComponentCatalog
 }) {
   const { isPending, handleRemoveEntry, handlePublishRelease, handleDeleteRelease } =
@@ -86,23 +82,17 @@ export function OpenReleaseRow({
   return (
     <Fragment>
       <div className="font-medium">{release.title}</div>
-      {release.canPreview ? (
-        <a
-          aria-label={`Preview ${release.title}`}
-          className={buttonVariants({
-            variant: "outline",
-            size: "sm",
-            className: "no-underline",
-          })}
-          href={getReleasePreviewHref(release.id)}
-        >
-          Preview
-        </a>
-      ) : (
-        <Button aria-label={`Preview ${release.title}`} variant="outline" size="sm" disabled>
-          Preview
-        </Button>
-      )}
+      <a
+        aria-label={`Preview ${release.title}`}
+        className={buttonVariants({
+          variant: "outline",
+          size: "sm",
+          className: "no-underline",
+        })}
+        href={getReleasePreviewHref(release.id)}
+      >
+        Preview
+      </a>
       <Button
         aria-label={`Publish ${release.title}`}
         size="sm"
