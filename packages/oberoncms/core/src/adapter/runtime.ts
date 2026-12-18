@@ -448,9 +448,14 @@ export function composeAdapter(
     return result.sort(sortComponents)
   }
 
+  const listPages: OberonAdapter["listPages"] = async () => {
+    const result = await pluginAdapter.listPages()
+    return result.toSorted((a, b) => a.path.localeCompare(b.path))
+  }
+
   const getAllPaths = async () => {
     const [allPages, pageComponents] = await Promise.all([
-      pluginAdapter.listPages(),
+      listPages(),
       pluginAdapter.listComponents("page"),
     ])
     const publishedKeys = new Set(
@@ -460,7 +465,6 @@ export function composeAdapter(
     )
     return allPages
       .filter((page) => publishedKeys.has(page.componentKey))
-      .sort((a, b) => a.path.localeCompare(b.path))
       .map((row) => ({
         path: row.path.split("/").slice(1),
       }))
@@ -570,6 +574,7 @@ export function composeAdapter(
     can,
     getAllImages,
     listComponents,
+    listPages,
     getAllPaths,
     getAllUsers,
     getConfig,

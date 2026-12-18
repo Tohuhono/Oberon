@@ -19,9 +19,7 @@ import { ConfirmDialog } from "./confirm-dialog"
 
 const AddPagePathSchema = z.object({ path: PagePathSchema })
 
-type PageListItem = OberonPageMapping | { path: string; pending: true }
-
-function copyPath(optimisticPages: PageListItem[], path: string) {
+function copyPath(optimisticPages: OberonPageMapping[], path: string) {
   let iterator = 0
   let newPath = `${path}_copy`
 
@@ -35,7 +33,8 @@ function copyPath(optimisticPages: PageListItem[], path: string) {
 const useOberonPages = (pages: OberonPageMapping[]) => {
   const { deleteComponent, addComponent, getComponent, getRevision, renamePage } =
     useOberonActions()
-  const [optimisticPages, optimisticPageUpdate] = useOptimistic<PageListItem[]>(pages)
+  const [optimisticPages, optimisticPageUpdate] =
+    useOptimistic<Array<OberonPageMapping & { pending?: boolean }>>(pages)
   const [isPending, startTransition] = useTransition()
 
   return {
@@ -43,14 +42,20 @@ const useOberonPages = (pages: OberonPageMapping[]) => {
     isPending,
     addPage: ({ path }: z.infer<typeof AddPagePathSchema>) => {
       startTransition(async () => {
-        optimisticPageUpdate([...optimisticPages, { path, pending: true }])
+        optimisticPageUpdate([
+          ...optimisticPages,
+          { componentKey: `pending:${path}`, path, pending: true },
+        ])
         await addComponent({ path, type: "page" })
       })
     },
     copyPage: (source: OberonPageMapping) => {
       startTransition(async () => {
         const newPath = copyPath(optimisticPages, source.path)
-        optimisticPageUpdate([...optimisticPages, { path: newPath, pending: true }])
+        optimisticPageUpdate([
+          ...optimisticPages,
+          { componentKey: `pending:${newPath}`, path: newPath, pending: true },
+        ])
         const component = await getComponent({ key: source.componentKey })
         const revision =
           component &&
@@ -72,7 +77,9 @@ const useOberonPages = (pages: OberonPageMapping[]) => {
       startTransition(async () => {
         optimisticPageUpdate(
           optimisticPages.map((page) =>
-            page.path === target.path ? { path: newPath, pending: true } : page,
+            page.componentKey === target.componentKey
+              ? { ...page, path: newPath, pending: true }
+              : page,
           ),
         )
         await renamePage({ oldPath: target.path, newPath })
@@ -82,7 +89,7 @@ const useOberonPages = (pages: OberonPageMapping[]) => {
       startTransition(async () => {
         optimisticPageUpdate(
           optimisticPages.map((page) =>
-            page.path === target.path ? { path: target.path, pending: true } : page,
+            page.componentKey === target.componentKey ? { ...page, pending: true } : page,
           ),
         )
         await deleteComponent({ key: target.componentKey })
@@ -142,9 +149,11 @@ function useInlinePageRename(path: string, onRename: (newPath: string) => void) 
 
 function EditablePagePath({
   path,
+  pending,
   onRename,
 }: {
   path: string
+  pending?: boolean
   onRename: (newPath: string) => void
 }) {
   const { isEditing, draftPath, error, startEditing, cancel, commit, updateDraft } =
@@ -152,7 +161,7 @@ function EditablePagePath({
 
   if (!isEditing) {
     return (
-      <Button variant="ghost" size="link" onClick={startEditing}>
+      <Button variant="ghost" size="link" disabled={pending} onClick={startEditing}>
         {path}
       </Button>
     )
@@ -171,6 +180,7 @@ function EditablePagePath({
         className="h-6 px-2 text-base"
         value={draftPath}
         autoFocus
+        disabled={pending}
         onChange={(e) => updateDraft(e.currentTarget.value)}
         onBlur={commit}
         onKeyDown={(e) => {
@@ -188,56 +198,53 @@ function EditablePagePath({
   )
 }
 
-function PendingPageRow({ path }: { path: string }) {
-  return (
-    <>
-      <Button variant="ghost" size="link" disabled>
-        {path}
-      </Button>
-      <Button size="sm" disabled>
-        Edit
-      </Button>
-      <Button aria-label={`Copy ${path}`} size="sm" disabled>
-        Copy
-      </Button>
-      <Button aria-label={`Delete ${path}`} variant="destructive" size="sm" disabled>
-        Delete
-      </Button>
-    </>
-  )
-}
-
 function PageRow({
   path,
+  pending,
   onCopy,
   onRename,
   onDelete,
 }: {
   path: string
+  pending?: boolean
   onCopy: () => void
   onRename: (newPath: string) => void
   onDelete: () => void
 }) {
   return (
     <>
-      <EditablePagePath path={path} onRename={onRename} />
-      <Link
-        className={buttonVariants({ size: "sm", className: "no-underline" })}
-        href={`/cms/edit${path}`}
-        prefetch={false}
-      >
-        Edit
-      </Link>
-      <Button aria-label={`Copy ${path}`} size="sm" onClick={onCopy}>
+      <EditablePagePath path={path} pending={pending} onRename={onRename} />
+      {pending ? (
+        <Button size="sm" disabled>
+          Edit
+        </Button>
+      ) : (
+        <Link
+          className={buttonVariants({ size: "sm", className: "no-underline" })}
+          href={`/cms/edit${path}`}
+          prefetch={false}
+        >
+          Edit
+        </Link>
+      )}
+      <Button aria-label={`Copy ${path}`} size="sm" onClick={onCopy} disabled={pending}>
         Copy
       </Button>
 
       <ConfirmDialog
-        trigger={<Button aria-label={`Delete ${path}`} variant="destructive" size="sm" />}
+        trigger={
+          <Button
+            aria-label={`Delete ${path}`}
+            variant="destructive"
+            size="sm"
+            disabled={pending}
+          />
+        }
         triggerLabel="Delete"
         title="Delete Page?"
         description={`This permanently deletes ${path} and its Revision history.`}
         confirmLabel="Delete"
+        disabled={pending}
         onConfirm={onDelete}
       />
     </>
@@ -292,19 +299,16 @@ export function Pages({ pages: serverPages }: { pages: OberonPageMapping[] }) {
           </Button>
         </form>
       </Form>
-      {pages.map((page) =>
-        "pending" in page ? (
-          <PendingPageRow key={page.path} path={page.path} />
-        ) : (
-          <PageRow
-            key={page.componentKey}
-            path={page.path}
-            onCopy={() => copyPage(page)}
-            onRename={(newPath) => renamePage(page, newPath)}
-            onDelete={() => deletePage(page)}
-          />
-        ),
-      )}
+      {pages.map((page) => (
+        <PageRow
+          key={page.componentKey}
+          path={page.path}
+          pending={page.pending}
+          onCopy={() => copyPage(page)}
+          onRename={(newPath) => renamePage(page, newPath)}
+          onDelete={() => deletePage(page)}
+        />
+      ))}
     </Grid>
   )
 }
