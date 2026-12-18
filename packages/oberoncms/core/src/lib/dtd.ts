@@ -730,7 +730,7 @@ export type OberonServerActions = {
 
 export type ReleaseListContextData = {
   releases: OberonRelease[]
-  pages: OberonPageMeta[]
+  pages: OberonPageMapping[]
   sharedComponents: OberonSharedComponentRecord[]
 }
 

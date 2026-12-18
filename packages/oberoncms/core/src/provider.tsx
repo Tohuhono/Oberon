@@ -7,7 +7,6 @@ import type {
   OberonAdapter,
   OberonClientContext,
   OberonClientContextRequest,
-  OberonPageMeta,
   OberonQueryParams,
   OberonServerActions,
 } from "./lib/dtd"
@@ -28,24 +27,6 @@ function pageEditorReturnPath(value: unknown) {
   }
 
   return value.split("/").some((segment) => segment === "." || segment === "..") ? null : value
-}
-
-async function listPageMeta(
-  adapter: Pick<OberonAdapter, "listPages" | "listComponents">,
-): Promise<OberonPageMeta[]> {
-  const [allPages, pageComponents] = await Promise.all([
-    adapter.listPages(),
-    adapter.listComponents("page"),
-  ])
-  const byKey = new Map(pageComponents.map((component) => [component.key, component]))
-  const items: OberonPageMeta[] = []
-  for (const page of allPages) {
-    const component = byKey.get(page.componentKey)
-    if (component && component.type === "page") {
-      items.push({ ...component, type: "page", path: page.path })
-    }
-  }
-  return items.sort((a, b) => a.path.localeCompare(b.path))
 }
 
 async function resolveTargetComponent(
@@ -178,7 +159,7 @@ async function getContext(
       await adapter.will({ action: "components", permission: "read" })
       const [releases, pages, sharedComponents] = await Promise.all([
         adapter.listReleases(),
-        listPageMeta(adapter),
+        adapter.listPages(),
         listSharedComponents(adapter),
       ])
       return {

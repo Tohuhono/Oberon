@@ -42,7 +42,7 @@ export function Releases({ data }: { data: ReleaseListContextData }) {
   const { form, isPending, onSubmit } = useCreateRelease()
 
   const catalog: ReleaseComponentCatalog = {
-    pagesByKey: new Map(data.pages.map((page) => [page.key, page])),
+    pathsByKey: new Map(data.pages.map((page) => [page.componentKey, page.path])),
     sharedByKey: new Map(data.sharedComponents.map((shared) => [shared.key, shared])),
   }
 

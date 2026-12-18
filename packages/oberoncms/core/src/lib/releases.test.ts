@@ -1,29 +1,13 @@
-import { describe, expect, it, vi } from "@dev/vitest"
+import { describe, expect, fromPartial, it, vi } from "@dev/vitest"
 
-import type { OberonAdapter, OberonPageMeta, OberonRelease } from "./dtd"
+import type { ComponentType, OberonAdapter, OberonComponentMeta, OberonRelease } from "./dtd"
 import {
   createReleasePreviewHandler,
   getActivePreviewRelease,
-  getReleasePreviewHref,
   RELEASE_PREVIEW_COOKIE,
 } from "./releases"
 
 const baseDate = new Date("2026-01-01T00:00:00.000Z")
-
-function makePage(overrides: Partial<OberonPageMeta> = {}): OberonPageMeta {
-  return {
-    key: "page-1",
-    path: "/about",
-    type: "page",
-    latestRevisionId: "rev-2",
-    publishedRevisionId: "rev-1",
-    updatedAt: baseDate,
-    updatedBy: "editor",
-    publishedAt: baseDate,
-    publishedBy: "editor",
-    ...overrides,
-  }
-}
 
 function makeRelease(overrides: Partial<OberonRelease> = {}): OberonRelease {
   return {
@@ -42,67 +26,77 @@ function makeRelease(overrides: Partial<OberonRelease> = {}): OberonRelease {
   }
 }
 
-describe("releases helpers", { tags: ["ai"] }, () => {
-  it("picks the first effectively published staged Page (using staged path) for release preview href", () => {
-    const pagesByKey = new Map([
-      ["page-1", makePage({ key: "page-1", path: "/old" })],
-      ["page-2", makePage({ key: "page-2", path: "/draft", publishedRevisionId: null })],
-      ["page-3", makePage({ key: "page-3", path: "/next" })],
-    ])
+function previewAdapter(release: OberonRelease, published: string[]) {
+  return fromPartial<OberonAdapter>({
+    can: async () => true,
+    will: async () => {},
+    listPages: async () => [
+      { componentKey: "home", path: "/" },
+      { componentKey: "about", path: "/about" },
+      { componentKey: "draft", path: "/draft" },
+      { componentKey: "news", path: "/news" },
+    ],
+    listComponents: async (type?: ComponentType) =>
+      type === "page"
+        ? ["home", "about", "draft", "news"].map((key) =>
+            fromPartial<OberonComponentMeta>({
+              key,
+              type: "page",
+              publishedRevisionId: published.includes(key) ? "rev-1" : null,
+            }),
+          )
+        : [],
+    listReleases: async () => [release],
+    getRelease: async () => release,
+    setPreview: vi.fn(async () => {}),
+  })
+}
+
+describe("Release preview", { tags: ["ai"] }, () => {
+  it("uses the current staged Page and ignores a stale destination", async () => {
     const release = makeRelease({
       entries: {
-        "page-1": { publication: { action: "unpublish" } },
-        "page-2": { path: "/draft-renamed" },
-        "page-3": { path: "/renamed", publication: { action: "publish", revisionId: "rev-2" } },
+        home: { publication: { action: "unpublish" } },
+        draft: { path: "/still-private" },
+        news: { path: "/renamed", publication: { action: "publish", revisionId: "rev-2" } },
       },
     })
-
-    expect(getReleasePreviewHref(release, pagesByKey)).toBe(
-      "/cms/api/release-preview?release=rel-1&to=%2Frenamed",
+    const handler = createReleasePreviewHandler(previewAdapter(release, ["home", "about"]))
+    const response = await handler.GET!(
+      new Request("http://localhost/cms/api/release-preview?release=rel-1&to=/about"),
     )
+    expect(response.headers.get("location")).toBe("/renamed")
   })
 
-  it("falls back to / or first published Page for Shared-only Releases, and returns null when no Pages will be published", () => {
-    const sharedOnlyRelease = makeRelease({
-      entries: {
-        "shared:hero": { publication: { action: "publish", revisionId: "rev-2" } },
-      },
+  it("falls back to the home Page or the first published path for a Custom component", async () => {
+    const release = makeRelease({
+      entries: { "shared:hero": { publication: { action: "publish", revisionId: "rev-2" } } },
     })
+    const url = "http://localhost/cms/api/release-preview?release=rel-1"
 
-    const withHome = new Map([
-      ["page-1", makePage({ key: "page-1", path: "/about" })],
-      ["page-home", makePage({ key: "page-home", path: "/" })],
-    ])
-    expect(getReleasePreviewHref(sharedOnlyRelease, withHome)).toBe(
-      "/cms/api/release-preview?release=rel-1&to=%2F",
+    const withHome = createReleasePreviewHandler(previewAdapter(release, ["home", "about", "news"]))
+    expect((await withHome.GET!(new Request(url))).headers.get("location")).toBe("/")
+
+    const withoutHome = createReleasePreviewHandler(previewAdapter(release, ["about", "news"]))
+    expect((await withoutHome.GET!(new Request(url))).headers.get("location")).toBe("/about")
+  })
+
+  it("returns 404 and leaves the session unchanged if no Page will be published", async () => {
+    const release = makeRelease({ entries: { home: { publication: { action: "unpublish" } } } })
+    const adapter = previewAdapter(release, ["home"])
+    const handler = createReleasePreviewHandler(adapter)
+    const response = await handler.GET!(
+      new Request("http://localhost/cms/api/release-preview?release=rel-1"),
     )
-
-    const withoutHome = new Map([
-      ["page-2", makePage({ key: "page-2", path: "/zebra" })],
-      ["page-1", makePage({ key: "page-1", path: "/about" })],
-    ])
-    expect(getReleasePreviewHref(sharedOnlyRelease, withoutHome)).toBe(
-      "/cms/api/release-preview?release=rel-1&to=%2Fabout",
-    )
-
-    const onlyUnpublished = new Map([
-      ["page-1", makePage({ key: "page-1", path: "/draft", publishedRevisionId: null })],
-    ])
-    expect(getReleasePreviewHref(sharedOnlyRelease, onlyUnpublished)).toBeNull()
-
-    const unpublishingOnlyLivePage = makeRelease({
-      entries: {
-        "page-1": { publication: { action: "unpublish" } },
-      },
-    })
-    expect(
-      getReleasePreviewHref(unpublishingOnlyLivePage, new Map([["page-1", makePage()]])),
-    ).toBeNull()
+    expect(response.status).toBe(404)
+    expect(response.headers.has("set-cookie")).toBe(false)
+    expect(adapter.setPreview).not.toHaveBeenCalled()
   })
 
   it("denies Release readers both entry and active preview resolution", async () => {
     const adapter = {
-      can: async ({ permission }: Parameters<OberonAdapter["can"]>[0]) => permission === "read",
+      ...previewAdapter(makeRelease(), ["home"]),
+      can: async ({ permission }: Parameters<OberonAdapter["can"]>[0]) => permission !== "write",
       getRelease: vi.fn(async () => makeRelease({})),
       getPreview: async () => "rel-1",
       setPreview: vi.fn(async () => {}),
@@ -118,30 +112,29 @@ describe("releases helpers", { tags: ["ai"] }, () => {
   })
 
   it("handles entering and exiting Release preview via the HTTP handler", async () => {
-    const setPreview = vi.fn(async () => {})
-    const handler = createReleasePreviewHandler({
-      can: async () => true,
-      getRelease: async ({ id }) => (id === "rel-1" ? makeRelease({ id }) : null),
-      setPreview,
-    })
+    const adapter = previewAdapter(makeRelease({ entries: { about: { path: "/renamed" } } }), [
+      "home",
+      "about",
+    ])
+    const handler = createReleasePreviewHandler(adapter)
 
     const enter = await handler.GET!(
-      new Request("http://localhost/cms/api/release-preview?release=rel-1&to=/renamed"),
+      new Request("http://localhost/cms/api/release-preview?release=rel-1"),
     )
     expect(enter.status).toBe(307)
     expect(enter.headers.get("location")).toBe("/renamed")
     expect(enter.headers.get("set-cookie")).toContain(`${RELEASE_PREVIEW_COOKIE}=rel-1`)
-    expect(setPreview).toHaveBeenCalledWith("rel-1")
+    expect(adapter.setPreview).toHaveBeenCalledWith("rel-1")
 
     const openRedirectGuard = await handler.GET!(
       new Request("http://localhost/cms/api/release-preview?release=rel-1&to=//evil.example"),
     )
-    expect(openRedirectGuard.headers.get("location")).toBe("/")
+    expect(openRedirectGuard.headers.get("location")).toBe("/renamed")
 
     const exit = await handler.GET!(new Request("http://localhost/cms/api/release-preview?exit=1"))
     expect(exit.status).toBe(307)
     expect(exit.headers.get("location")).toBe("/cms/releases")
     expect(exit.headers.get("set-cookie")).toContain("Max-Age=0")
-    expect(setPreview).toHaveBeenLastCalledWith(null)
+    expect(adapter.setPreview).toHaveBeenLastCalledWith(null)
   })
 })

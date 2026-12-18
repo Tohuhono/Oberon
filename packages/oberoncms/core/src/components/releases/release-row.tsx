@@ -7,20 +7,20 @@ import { Fragment } from "react"
 
 import { useAsyncAction } from "../../hooks/use-async-action"
 import { useOberonActions, useOberonNavigation } from "../../hooks/use-oberon"
-import type { OberonPageMeta, OberonRelease, OberonSharedComponentRecord } from "../../lib/dtd"
+import type { OberonRelease, OberonSharedComponentRecord } from "../../lib/dtd"
 import { getReleasePreviewHref } from "../../lib/releases"
 import { getSharedComponentTitle, sharedComponentEditorUrl } from "../../lib/shared-components"
 import { ConfirmDialog } from "../confirm-dialog"
 
 export type ReleaseComponentCatalog = {
-  pagesByKey: Map<string, OberonPageMeta>
+  pathsByKey: Map<string, string>
   sharedByKey: Map<string, OberonSharedComponentRecord>
 }
 
 function resolveReleaseEntryTarget(componentKey: string, catalog: ReleaseComponentCatalog) {
-  const page = catalog.pagesByKey.get(componentKey)
-  if (page) {
-    return { label: page.path, editHref: `/cms/edit${page.path}` }
+  const path = catalog.pathsByKey.get(componentKey)
+  if (path) {
+    return { label: path, editHref: `/cms/edit${path}` }
   }
   const shared = catalog.sharedByKey.get(componentKey)
   if (shared) {
@@ -78,28 +78,21 @@ export function OpenReleaseRow({
     useReleaseActions(release)
 
   const entries = Object.keys(release.entries)
-  const previewHref = getReleasePreviewHref(release, catalog.pagesByKey)
 
   return (
     <Fragment>
       <div className="font-medium">{release.title}</div>
-      {previewHref ? (
-        <a
-          aria-label={`Preview ${release.title}`}
-          className={buttonVariants({
-            variant: "outline",
-            size: "sm",
-            className: "no-underline",
-          })}
-          href={previewHref}
-        >
-          Preview
-        </a>
-      ) : (
-        <Button aria-label={`Preview ${release.title}`} variant="outline" size="sm" disabled>
-          Preview
-        </Button>
-      )}
+      <a
+        aria-label={`Preview ${release.title}`}
+        className={buttonVariants({
+          variant: "outline",
+          size: "sm",
+          className: "no-underline",
+        })}
+        href={getReleasePreviewHref(release.id)}
+      >
+        Preview
+      </a>
       <Button
         aria-label={`Publish ${release.title}`}
         size="sm"
