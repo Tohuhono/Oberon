@@ -52,17 +52,19 @@ describe("server routing surfaces", { tags: ["ai", "feature-remove-nextjs-from-c
     expect(can).toHaveBeenCalledWith({ action: "components", permission: "read" })
   })
 
-  it("shows Releases without loading Component drafts for a Release reader", async () => {
-    const adapter = fromPartial<OberonAdapter>({
-      can: async ({ action, permission = "read" }: Parameters<OberonAdapter["can"]>[0]) =>
-        action === "releases" && permission === "read",
-      listReleases: async () => [],
+  it.each([
+    ["edit", "releases"],
+    ["releases", "components"],
+  ])("rejects the %s route without %s read permission", async (route, action) => {
+    const error = new ResponseError("You do not have permission to perform this action")
+    const will = vi.fn(async () => {
+      throw error
     })
-    await expect(
-      getOberonClientContext({ adapter, path: ["releases"], searchParams: {} }),
-    ).resolves.toMatchObject({
-      data: { releases: [], pages: [], sharedComponents: [] },
-    })
+    const adapter = fromPartial<OberonAdapter>({ can: async () => true, will })
+    await expect(getOberonClientContext({ adapter, path: [route], searchParams: {} })).rejects.toBe(
+      error,
+    )
+    expect(will).toHaveBeenCalledWith({ action, permission: "read" })
   })
 
   it.each([
@@ -74,6 +76,7 @@ describe("server routing surfaces", { tags: ["ai", "feature-remove-nextjs-from-c
   ])("checks a Shared component return path of %s", async (returnTo, expected) => {
     const adapter = fromPartial<OberonAdapter>({
       can: async () => true,
+      will: async () => {},
       getComponent: async () => sharedComponent,
       getRevision: async ({ componentKey }: { componentKey: string }) => makeRevision(componentKey),
       listRevisions: async () => [],

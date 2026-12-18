@@ -81,11 +81,11 @@ async function getContext(
         },
       }
     case "edit": {
+      await adapter.will({ action: "releases", permission: "read" })
       const resolved = await resolveTargetComponent(adapter, slug)
       if (!resolved) {
         return adapter.notFound()
       }
-      const canReadReleases = await adapter.can({ action: "releases" })
       const [revision, revisions, sharedComponents, releases] = await Promise.all([
         adapter.getRevision({
           componentKey: resolved.component.key,
@@ -93,7 +93,7 @@ async function getContext(
         }),
         adapter.listRevisions({ componentKey: resolved.component.key }),
         getSharedComponentLibrary(adapter),
-        canReadReleases ? adapter.listReleases() : [],
+        adapter.listReleases(),
       ])
       if (!revision) {
         return adapter.notFound()
@@ -175,11 +175,11 @@ async function getContext(
         data: await listSharedComponents(adapter),
       }
     case "releases": {
-      const canReadComponents = await adapter.can({ action: "components" })
+      await adapter.will({ action: "components", permission: "read" })
       const [releases, pages, sharedComponents] = await Promise.all([
         adapter.listReleases(),
-        canReadComponents ? listPageMeta(adapter) : [],
-        canReadComponents ? listSharedComponents(adapter) : [],
+        listPageMeta(adapter),
+        listSharedComponents(adapter),
       ])
       return {
         action,
