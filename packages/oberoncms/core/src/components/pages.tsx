@@ -19,9 +19,7 @@ import { rpc } from "../lib/rpc-client"
 import { parsePagePath } from "../lib/utils"
 import { ConfirmDialog } from "./confirm-dialog"
 
-type PageListItem = OberonPageMapping | { path: string; pending: true; componentKey?: string }
-
-function copyPath(optimisticPages: PageListItem[], path: string) {
+function copyPath(optimisticPages: OberonPageMapping[], path: string) {
   let iterator = 0
   let newPath = `${path}_copy`
 
@@ -34,7 +32,7 @@ function copyPath(optimisticPages: PageListItem[], path: string) {
 
 function useOberonPages() {
   const client = useQueryClient()
-  const list = useQuery(rpc.listPages.queryOptions({ gcTime: 0 }))
+  const list = useQuery(rpc.listPages.queryOptions())
   const pagesQuery = { queryKey: rpc.listPages.queryKey() }
   const form = useForm<z.infer<typeof AddPageSchema>>({
     resolver: zodResolver(AddPageSchema),
@@ -54,14 +52,17 @@ function useOberonPages() {
     }),
   )
 
+  // Legacy optimistic state for copy/rename/delete until those mutations migrate to RPC (#453).
   const { deleteComponent, addComponent, getComponent, getRevision, renamePage } =
     useOberonActions()
-  const [optimisticPages, optimisticPageUpdate] = useOptimistic<PageListItem[]>(list.data ?? [])
+  const [optimisticPages, optimisticPageUpdate] = useOptimistic<
+    Array<OberonPageMapping & { pending?: boolean }>
+  >(list.data ?? [])
   const [isPending, startTransition] = useTransition()
-  const pages: PageListItem[] = add.isPending
+  const pages: Array<OberonPageMapping & { pending?: boolean }> = add.isPending
     ? [
         ...optimisticPages.filter((page) => page.path !== add.variables.path),
-        { path: add.variables.path, pending: true },
+        { componentKey: `pending:${add.variables.path}`, path: add.variables.path, pending: true },
       ]
     : optimisticPages
 
@@ -78,7 +79,10 @@ function useOberonPages() {
     copyPage: (source: OberonPageMapping) => {
       startTransition(async () => {
         const newPath = copyPath(pages, source.path)
-        optimisticPageUpdate([...optimisticPages, { path: newPath, pending: true }])
+        optimisticPageUpdate([
+          ...optimisticPages,
+          { componentKey: `pending:${newPath}`, path: newPath, pending: true },
+        ])
         const component = await getComponent({ key: source.componentKey })
         const revision =
           component &&
@@ -226,23 +230,20 @@ function EditablePagePath({
 
 function PageRow({
   path,
-  actions,
+  pending,
+  onCopy,
+  onRename,
+  onDelete,
 }: {
   path: string
-  actions?: {
-    onCopy: () => void
-    onRename: (newPath: string) => void
-    onDelete: () => void
-  }
+  pending?: boolean
+  onCopy: () => void
+  onRename: (newPath: string) => void
+  onDelete: () => void
 }) {
-  const pending = !actions
   return (
     <>
-      <EditablePagePath
-        path={path}
-        pending={pending}
-        onRename={(next) => actions?.onRename(next)}
-      />
+      <EditablePagePath path={path} pending={pending} onRename={onRename} />
       {pending ? (
         <Button size="sm" disabled>
           Edit
@@ -256,7 +257,7 @@ function PageRow({
           Edit
         </Link>
       )}
-      <Button aria-label={`Copy ${path}`} size="sm" onClick={actions?.onCopy} disabled={pending}>
+      <Button aria-label={`Copy ${path}`} size="sm" onClick={onCopy} disabled={pending}>
         Copy
       </Button>
 
@@ -274,7 +275,7 @@ function PageRow({
         description={`This permanently deletes ${path} and its Revision history.`}
         confirmLabel="Delete"
         disabled={pending}
-        onConfirm={() => actions?.onDelete()}
+        onConfirm={onDelete}
       />
     </>
   )
@@ -333,17 +334,12 @@ export function Pages() {
       {list.isSuccess &&
         pages.map((page) => (
           <PageRow
-            key={page.componentKey ?? page.path}
+            key={page.componentKey}
             path={page.path}
-            actions={
-              "pending" in page
-                ? undefined
-                : {
-                    onCopy: () => copyPage(page),
-                    onRename: (newPath) => renamePage(page, newPath),
-                    onDelete: () => deletePage(page),
-                  }
-            }
+            pending={page.pending}
+            onCopy={() => copyPage(page)}
+            onRename={(newPath) => renamePage(page, newPath)}
+            onDelete={() => deletePage(page)}
           />
         ))}
     </Grid>

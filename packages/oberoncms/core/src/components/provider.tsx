@@ -40,6 +40,53 @@ function unwrapServerAction<TProps extends unknown[], TResult>(
   }
 }
 
+function createClientActions(
+  serverActions: OberonServerActions,
+  queryClient: QueryClient,
+): OberonClientActions {
+  const signOut = unwrapServerAction("signOut", serverActions.signOut)
+  return {
+    resolvePath: serverActions.resolvePath,
+    addComponent: unwrapServerAction("addComponent", serverActions.addComponent),
+    addImage: unwrapServerAction("addImage", serverActions.addImage),
+    addUser: unwrapServerAction("addUser", serverActions.addUser),
+    deleteComponent: unwrapServerAction("deleteComponent", serverActions.deleteComponent),
+    deleteImage: unwrapServerAction("deleteImage", serverActions.deleteImage),
+    deleteUser: unwrapServerAction("deleteUser", serverActions.deleteUser),
+    can: unwrapServerAction("can", serverActions.can),
+    changeRole: unwrapServerAction("changeRole", serverActions.changeRole),
+    getAllImages: unwrapServerAction("getAllImages", serverActions.getAllImages),
+    listComponents: unwrapServerAction("listComponents", serverActions.listComponents),
+    getAllPaths: unwrapServerAction("getAllPaths", serverActions.getAllPaths),
+    getAllUsers: unwrapServerAction("getAllUsers", serverActions.getAllUsers),
+    getConfig: unwrapServerAction("getConfig", serverActions.getConfig),
+    getComponent: unwrapServerAction("getComponent", serverActions.getComponent),
+    getRevision: unwrapServerAction("getRevision", serverActions.getRevision),
+    listRevisions: unwrapServerAction("listRevisions", serverActions.listRevisions),
+    saveRevision: unwrapServerAction("saveRevision", serverActions.saveRevision),
+    restoreRevision: unwrapServerAction("restoreRevision", serverActions.restoreRevision),
+    renamePage: unwrapServerAction("renamePage", serverActions.renamePage),
+    migrateData: unwrapServerAction("migrateData", serverActions.migrateData),
+    publishComponent: unwrapServerAction("publishComponent", serverActions.publishComponent),
+    unpublishComponent: unwrapServerAction("unpublishComponent", serverActions.unpublishComponent),
+    createRelease: unwrapServerAction("createRelease", serverActions.createRelease),
+    getRelease: unwrapServerAction("getRelease", serverActions.getRelease),
+    listReleases: unwrapServerAction("listReleases", serverActions.listReleases),
+    updateRelease: unwrapServerAction("updateRelease", serverActions.updateRelease),
+    deleteRelease: unwrapServerAction("deleteRelease", serverActions.deleteRelease),
+    publishRelease: unwrapServerAction("publishRelease", serverActions.publishRelease),
+    signIn: unwrapServerAction("signIn", serverActions.signIn),
+    // Legacy Server Action workaround: clear Query cache on sign-out until signOut migrates to RPC (#453).
+    signOut: async (...args) => {
+      try {
+        return await signOut(...args)
+      } finally {
+        queryClient.clear()
+      }
+    },
+  }
+}
+
 export const OberonClient = createContext<OberonContext | undefined>(undefined)
 
 export const OberonClientProvider = ({
@@ -64,46 +111,10 @@ export const OberonClientProvider = ({
   const [queryClient] = useState(
     () => new QueryClient({ defaultOptions: { queries: { retry: false } } }),
   )
-  const actions = useMemo(() => {
-    const unwrappedActions: OberonClientActions = {
-      resolvePath: serverActions.resolvePath,
-      addComponent: unwrapServerAction("addComponent", serverActions.addComponent),
-      addImage: unwrapServerAction("addImage", serverActions.addImage),
-      addUser: unwrapServerAction("addUser", serverActions.addUser),
-      deleteComponent: unwrapServerAction("deleteComponent", serverActions.deleteComponent),
-      deleteImage: unwrapServerAction("deleteImage", serverActions.deleteImage),
-      deleteUser: unwrapServerAction("deleteUser", serverActions.deleteUser),
-      can: unwrapServerAction("can", serverActions.can),
-      changeRole: unwrapServerAction("changeRole", serverActions.changeRole),
-      getAllImages: unwrapServerAction("getAllImages", serverActions.getAllImages),
-      listComponents: unwrapServerAction("listComponents", serverActions.listComponents),
-      getAllPaths: unwrapServerAction("getAllPaths", serverActions.getAllPaths),
-      getAllUsers: unwrapServerAction("getAllUsers", serverActions.getAllUsers),
-      getConfig: unwrapServerAction("getConfig", serverActions.getConfig),
-      getComponent: unwrapServerAction("getComponent", serverActions.getComponent),
-      getRevision: unwrapServerAction("getRevision", serverActions.getRevision),
-      listRevisions: unwrapServerAction("listRevisions", serverActions.listRevisions),
-      saveRevision: unwrapServerAction("saveRevision", serverActions.saveRevision),
-      restoreRevision: unwrapServerAction("restoreRevision", serverActions.restoreRevision),
-      renamePage: unwrapServerAction("renamePage", serverActions.renamePage),
-      migrateData: unwrapServerAction("migrateData", serverActions.migrateData),
-      publishComponent: unwrapServerAction("publishComponent", serverActions.publishComponent),
-      unpublishComponent: unwrapServerAction(
-        "unpublishComponent",
-        serverActions.unpublishComponent,
-      ),
-      createRelease: unwrapServerAction("createRelease", serverActions.createRelease),
-      getRelease: unwrapServerAction("getRelease", serverActions.getRelease),
-      listReleases: unwrapServerAction("listReleases", serverActions.listReleases),
-      updateRelease: unwrapServerAction("updateRelease", serverActions.updateRelease),
-      deleteRelease: unwrapServerAction("deleteRelease", serverActions.deleteRelease),
-      publishRelease: unwrapServerAction("publishRelease", serverActions.publishRelease),
-      signIn: unwrapServerAction("signIn", serverActions.signIn),
-      signOut: unwrapServerAction("signOut", serverActions.signOut),
-    }
-
-    return unwrappedActions
-  }, [serverActions])
+  const actions = useMemo(
+    () => createClientActions(serverActions, queryClient),
+    [queryClient, serverActions],
+  )
 
   const navigation = useMemo(() => ({ navigate, notFound, refresh }), [navigate, notFound, refresh])
 

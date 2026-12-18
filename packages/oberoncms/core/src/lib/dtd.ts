@@ -20,6 +20,8 @@ export class OberonError extends Error {}
 
 export class ResponseError extends Error {}
 
+export class PermissionError extends ResponseError {}
+
 export class NotImplementedError extends ResponseError {}
 
 // TODO fix types

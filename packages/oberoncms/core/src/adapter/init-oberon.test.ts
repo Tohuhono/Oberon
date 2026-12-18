@@ -141,7 +141,10 @@ describe("adapter handlers", { tags: ["ai", "feature-runtime-composition"] }, ()
     const client = createCmsClient("http://localhost/cms/api/rpc", (request) =>
       adapter.handleRequest(request, { method: "POST", path: "rpc/listPages" }),
     )
-    await expect(client.listPages()).rejects.toThrow("You do not have permission")
+    await expect(client.listPages()).rejects.toMatchObject({
+      status: 403,
+      message: "You do not have permission to perform this action",
+    })
     const actions = createActionHandler(adapter)
     const denied = {
       status: "error",
@@ -183,12 +186,15 @@ describe("adapter handlers", { tags: ["ai", "feature-runtime-composition"] }, ()
     const client = createCmsClient(url, (request) =>
       adapter.handleRequest(request, { method: "POST", path: "rpc/addPage" }),
     )
-    await expect(client.addPage({ path: "/new" })).rejects.toThrow("You do not have permission")
+    await expect(client.addPage({ path: "/new" })).rejects.toMatchObject({
+      status: 403,
+      message: "You do not have permission to perform this action",
+    })
     user = { id: "user-1", email: "user@example.com", role: "user" }
     await expect(client.addPage({ path: "/_shared/private" })).rejects.toMatchObject({
       status: 400,
     })
-    await expect(client.addPage({ path: "/" + "x".repeat(20000) })).rejects.toMatchObject({
+    await expect(client.addPage({ path: "/" + "x".repeat(1024 * 1024) })).rejects.toMatchObject({
       status: 413,
     })
     const crossSite = createCmsClient(url, (request) => {

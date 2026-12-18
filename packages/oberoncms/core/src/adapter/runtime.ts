@@ -21,6 +21,7 @@ import {
   type TransformResult,
   type TransformVersions,
   NotImplementedError,
+  PermissionError,
   ResponseError,
 } from "../lib/dtd"
 import {
@@ -408,7 +409,7 @@ export function composeAdapter(
 
   const will: OberonAdapter["will"] = async (data) => {
     if (!(await can(data))) {
-      throw new ResponseError("You do not have permission to perform this action")
+      throw new PermissionError("You do not have permission to perform this action")
     }
   }
 
@@ -418,7 +419,7 @@ export function composeAdapter(
     if (user && pluginAdapter.hasPermission({ user, action, permission })) {
       return user
     }
-    throw new ResponseError("You do not have permission to perform this action")
+    throw new PermissionError("You do not have permission to perform this action")
   }
 
   let compiledHandlers: Record<string, OberonHandler> | undefined

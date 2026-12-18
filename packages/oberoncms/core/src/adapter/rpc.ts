@@ -6,16 +6,23 @@ import { z } from "zod"
 import {
   AddPageSchema,
   CMS_RPC_PATH,
+  PermissionError,
   ResponseError,
   type OberonAdapter,
   type OberonHandler,
 } from "../lib/dtd"
-import { addComponent, listPages } from "./init-action-handler"
+import { addComponent } from "./init-action-handler"
 
-const procedure = os.$context<{ adapter: OberonAdapter }>().use(async ({ next }) => {
+const MAX_RPC_BODY_BYTES = 1024 * 1024
+
+const procedure = os.$context<{ adapter: OberonAdapter }>().use(async ({ context, next }) => {
   try {
+    await context.adapter.will({ action: "site", permission: "read" })
     return await next()
   } catch (error) {
+    if (error instanceof PermissionError) {
+      throw new ORPCError("FORBIDDEN", { message: error.message })
+    }
     if (error instanceof ResponseError) {
       throw new ORPCError("BAD_REQUEST", { message: error.message })
     }
@@ -24,9 +31,11 @@ const procedure = os.$context<{ adapter: OberonAdapter }>().use(async ({ next })
 })
 
 const router = {
-  listPages: procedure.input(z.undefined()).handler(({ context }) => listPages(context.adapter)),
+  listPages: procedure.input(z.undefined()).handler(async ({ context }) => {
+    await context.adapter.will({ action: "components", permission: "read" })
+    return context.adapter.listPages()
+  }),
   addPage: procedure.input(AddPageSchema).handler(async ({ context, input }) => {
-    await context.adapter.will({ action: "site", permission: "read" })
     await addComponent(context.adapter, { type: "page", path: input.path })
   }),
 }
@@ -37,7 +46,7 @@ export function createRpcHandler(adapter: OberonAdapter): OberonHandler {
   const handler = new RPCHandler(router, {
     plugins: [
       new SimpleCsrfProtectionHandlerPlugin(),
-      new BodyLimitPlugin({ maxBodySize: 16 * 1024 }),
+      new BodyLimitPlugin({ maxBodySize: MAX_RPC_BODY_BYTES }),
     ],
   })
   return {

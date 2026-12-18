@@ -39,12 +39,6 @@ export async function transport<T>(
   }
 }
 
-export async function listPages(adapter: OberonAdapter) {
-  await adapter.will({ action: "site", permission: "read" })
-  await adapter.will({ action: "components", permission: "read" })
-  return adapter.listPages()
-}
-
 export async function addComponent(
   adapter: OberonAdapter,
   component: Parameters<OberonServerActions["addComponent"]>[0],
@@ -94,6 +88,7 @@ export function createActionHandler(adapter: OberonAdapter): OberonServerActions
 
       return { path: page.path, data: component.publishedData }
     },
+    // Legacy Server Action wrapper until addComponent migrates to RPC (#453).
     addComponent: (component) => transport(() => addComponent(adapter, component)),
     addImage: (data) =>
       transport(async () => {
