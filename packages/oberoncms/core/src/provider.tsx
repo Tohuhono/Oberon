@@ -7,11 +7,11 @@ import type {
   OberonAdapter,
   OberonClientContext,
   OberonClientContextRequest,
-  OberonPageMeta,
   OberonQueryParams,
   OberonServerActions,
 } from "./lib/dtd"
 import { ResponseError } from "./lib/dtd"
+import { getReleasePages } from "./lib/releases"
 import {
   getSharedComponentLibrary,
   isSharedComponentKey,
@@ -28,24 +28,6 @@ function pageEditorReturnPath(value: unknown) {
   }
 
   return value.split("/").some((segment) => segment === "." || segment === "..") ? null : value
-}
-
-async function listPageMeta(
-  adapter: Pick<OberonAdapter, "listPages" | "listComponents">,
-): Promise<OberonPageMeta[]> {
-  const [allPages, pageComponents] = await Promise.all([
-    adapter.listPages(),
-    adapter.listComponents("page"),
-  ])
-  const byKey = new Map(pageComponents.map((component) => [component.key, component]))
-  const items: OberonPageMeta[] = []
-  for (const page of allPages) {
-    const component = byKey.get(page.componentKey)
-    if (component && component.type === "page") {
-      items.push({ ...component, type: "page", path: page.path })
-    }
-  }
-  return items.sort((a, b) => a.path.localeCompare(b.path))
 }
 
 async function resolveTargetComponent(
@@ -176,15 +158,25 @@ async function getContext(
       }
     case "releases": {
       await adapter.will({ action: "components", permission: "read" })
-      const [releases, pages, sharedComponents] = await Promise.all([
-        adapter.listReleases(),
-        listPageMeta(adapter),
-        listSharedComponents(adapter),
-      ])
+      const [releases, { pages, previewPath }, sharedComponents, canWriteReleases] =
+        await Promise.all([
+          adapter.listReleases(),
+          getReleasePages(adapter),
+          listSharedComponents(adapter),
+          adapter.can({ action: "releases", permission: "write" }),
+        ])
       return {
         action,
         slug,
-        data: { releases, pages, sharedComponents },
+        data: {
+          releases: releases.map((release) => ({
+            ...release,
+            canPreview:
+              canWriteReleases && release.status === "open" && Boolean(previewPath(release)),
+          })),
+          pages,
+          sharedComponents,
+        },
       }
     }
   }

@@ -23,6 +23,7 @@ import {
   NotImplementedError,
   ResponseError,
 } from "../lib/dtd"
+import { getPublishedPageKeys } from "../lib/pages"
 import {
   createReleasePreviewHandler,
   getActivePreviewRelease,
@@ -454,15 +455,10 @@ export function composeAdapter(
   }
 
   const getAllPaths = async () => {
-    const [allPages, pageComponents] = await Promise.all([
+    const [allPages, publishedKeys] = await Promise.all([
       listPages(),
-      pluginAdapter.listComponents("page"),
+      getPublishedPageKeys(pluginAdapter),
     ])
-    const publishedKeys = new Set(
-      pageComponents
-        .filter((component) => component.publishedRevisionId !== null)
-        .map((component) => component.key),
-    )
     return allPages
       .filter((page) => publishedKeys.has(page.componentKey))
       .map((row) => ({

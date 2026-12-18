@@ -138,13 +138,6 @@ test.describe("CMS Revisions, Unpublish, Rename, and Releases", { tag: "@cms" },
 
       await cms.goto("/cms/releases")
       const previewLink = cms.getByRole("link", { name: `Preview ${releaseTitle}`, exact: true })
-      await expect(previewLink).toHaveAttribute(
-        "href",
-        new RegExp(
-          `/cms/api/release-preview\\?release=.*&to=${encodeURIComponent(cmsSeededPageKey)}`,
-          "u",
-        ),
-      )
       await previewLink.click()
       await expect(cms).toHaveURL(new RegExp(`${cmsSeededPageKey}$`, "u"))
       await expect(cms.getByText(`Previewing Release: ${releaseTitle}`)).toBeVisible()
