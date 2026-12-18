@@ -728,8 +728,12 @@ export type OberonServerActions = {
  * Context
  */
 
+export type OberonReleaseListItem = OberonRelease & {
+  canPreview: boolean
+}
+
 export type ReleaseListContextData = {
-  releases: Array<OberonRelease & { canPreview: boolean }>
+  releases: OberonReleaseListItem[]
   pages: OberonPageMapping[]
   sharedComponents: OberonSharedComponentRecord[]
 }

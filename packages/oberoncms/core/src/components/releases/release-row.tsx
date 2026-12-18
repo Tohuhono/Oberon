@@ -8,10 +8,11 @@ import { Fragment } from "react"
 import { useAsyncAction } from "../../hooks/use-async-action"
 import { useOberonActions, useOberonNavigation } from "../../hooks/use-oberon"
 import type {
-  ReleaseListContextData,
   OberonRelease,
+  OberonReleaseListItem,
   OberonSharedComponentRecord,
 } from "../../lib/dtd"
+import { getReleasePreviewHref } from "../../lib/releases"
 import { getSharedComponentTitle, sharedComponentEditorUrl } from "../../lib/shared-components"
 import { ConfirmDialog } from "../confirm-dialog"
 
@@ -74,7 +75,7 @@ export function OpenReleaseRow({
   release,
   catalog,
 }: {
-  release: ReleaseListContextData["releases"][number]
+  release: OberonReleaseListItem
   catalog: ReleaseComponentCatalog
 }) {
   const { isPending, handleRemoveEntry, handlePublishRelease, handleDeleteRelease } =
@@ -93,7 +94,7 @@ export function OpenReleaseRow({
             size: "sm",
             className: "no-underline",
           })}
-          href={`/cms/api/release-preview?release=${encodeURIComponent(release.id)}`}
+          href={getReleasePreviewHref(release.id)}
         >
           Preview
         </a>

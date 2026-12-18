@@ -1,10 +1,10 @@
 import { describe, expect, fromPartial, it, vi } from "@dev/vitest"
 
-import { getOberonClientContext } from "../provider"
 import type { ComponentType, OberonAdapter, OberonComponentMeta, OberonRelease } from "./dtd"
 import {
   createReleasePreviewHandler,
   getActivePreviewRelease,
+  getReleaseListData,
   RELEASE_PREVIEW_COOKIE,
 } from "./releases"
 
@@ -73,19 +73,20 @@ describe("Release preview", { tags: ["ai"] }, () => {
     const release = makeRelease({
       entries: { "shared:hero": { publication: { action: "publish", revisionId: "rev-2" } } },
     })
-    const published = ["home", "about", "news"]
-    const handler = createReleasePreviewHandler(previewAdapter(release, published))
     const url = "http://localhost/cms/api/release-preview?release=rel-1"
-    expect((await handler.GET!(new Request(url))).headers.get("location")).toBe("/")
-    published.shift()
-    expect((await handler.GET!(new Request(url))).headers.get("location")).toBe("/about")
+
+    const withHome = createReleasePreviewHandler(previewAdapter(release, ["home", "about", "news"]))
+    expect((await withHome.GET!(new Request(url))).headers.get("location")).toBe("/")
+
+    const withoutHome = createReleasePreviewHandler(previewAdapter(release, ["about", "news"]))
+    expect((await withoutHome.GET!(new Request(url))).headers.get("location")).toBe("/about")
   })
 
   it("disables preview and leaves the session unchanged if no Page will be published", async () => {
     const release = makeRelease({ entries: { home: { publication: { action: "unpublish" } } } })
     const adapter = previewAdapter(release, ["home"])
-    const context = await getOberonClientContext({ adapter, path: ["releases"], searchParams: {} })
-    expect(context.data).toMatchObject({ releases: [{ canPreview: false }] })
+    const data = await getReleaseListData(adapter)
+    expect(data).toMatchObject({ releases: [{ canPreview: false }] })
     const handler = createReleasePreviewHandler(adapter)
     const response = await handler.GET!(
       new Request("http://localhost/cms/api/release-preview?release=rel-1"),
@@ -103,8 +104,8 @@ describe("Release preview", { tags: ["ai"] }, () => {
       getPreview: async () => "rel-1",
       setPreview: vi.fn(async () => {}),
     }
-    const context = await getOberonClientContext({ adapter, path: ["releases"], searchParams: {} })
-    expect(context.data).toMatchObject({ releases: [{ canPreview: false }] })
+    const data = await getReleaseListData(adapter)
+    expect(data).toMatchObject({ releases: [{ canPreview: false }] })
     const handler = createReleasePreviewHandler(adapter)
     const response = await handler.GET!(
       new Request("http://localhost/cms/api/release-preview?release=rel-1"),
