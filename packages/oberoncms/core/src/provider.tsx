@@ -85,6 +85,7 @@ async function getContext(
       if (!resolved) {
         return adapter.notFound()
       }
+      const canReadReleases = await adapter.can({ action: "releases" })
       const [revision, revisions, sharedComponents, releases] = await Promise.all([
         adapter.getRevision({
           componentKey: resolved.component.key,
@@ -92,7 +93,7 @@ async function getContext(
         }),
         adapter.listRevisions({ componentKey: resolved.component.key }),
         getSharedComponentLibrary(adapter),
-        adapter.listReleases(),
+        canReadReleases ? adapter.listReleases() : [],
       ])
       if (!revision) {
         return adapter.notFound()
@@ -174,10 +175,11 @@ async function getContext(
         data: await listSharedComponents(adapter),
       }
     case "releases": {
+      const canReadComponents = await adapter.can({ action: "components" })
       const [releases, pages, sharedComponents] = await Promise.all([
         adapter.listReleases(),
-        listPageMeta(adapter),
-        listSharedComponents(adapter),
+        canReadComponents ? listPageMeta(adapter) : [],
+        canReadComponents ? listSharedComponents(adapter) : [],
       ])
       return {
         action,
@@ -189,8 +191,8 @@ async function getContext(
 }
 
 function getActionGroup(action: Exclude<ClientAction, "login">): AdapterActionGroup {
-  if (action === "edit" || action === "preview" || action === "library" || action === "releases") {
-    return "pages"
+  if (action === "edit" || action === "preview" || action === "library" || action === "pages") {
+    return "components"
   }
   return action
 }
@@ -235,20 +237,15 @@ export async function getOberonClientContext({
 
   const slug = resolveSlug(path.slice(1))
 
-  const loggedIn = await adapter.can({ action: "site" })
-
-  if (!loggedIn && action !== "login") {
-    return adapter.redirect({ href: `/cms/login?callbackUrl=/cms/${path.join("/")}` })
-  }
-
   if (
     action !== "login" &&
     !(await adapter.can({
       action: getActionGroup(action),
-      permission:
-        action === "edit" || action === "preview" || action === "releases" ? "write" : "read",
+      permission: action === "edit" ? "write" : "read",
     }))
   ) {
+    if (!(await adapter.getCurrentUser()))
+      return adapter.redirect({ href: `/cms/login?callbackUrl=/cms/${path.join("/")}` })
     throw new ResponseError("You do not have permission to perform this action")
   }
 

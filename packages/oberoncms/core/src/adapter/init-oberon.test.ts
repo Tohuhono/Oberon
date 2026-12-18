@@ -89,6 +89,36 @@ describe("adapter handlers", { tags: ["ai", "feature-runtime-composition"] }, ()
     })
   })
 
+  it("keeps Page, Component and Release permissions independent", async () => {
+    const plugin: OberonPlugin = () => ({
+      name: "granular-access",
+      adapter: {
+        getCurrentUser: () => async () => ({ id: "1", role: "user", email: "user@example.com" }),
+        hasPermission:
+          () =>
+          ({ action, permission }) =>
+            action === "pages" || (action === "components" && permission === "read"),
+        listComponents: () => async () => [],
+        listRevisions: () => async () => [],
+        listReleases: () => async () => [],
+      },
+    })
+    const actions = createActionHandler(
+      initAdapter({
+        client: fromPartial<OberonClientConfig>({ version: 1, components: {} }),
+        plugins: [plugin],
+      }),
+    )
+    const denied = { status: "error", message: "You do not have permission to perform this action" }
+    await expect(actions.listComponents({})).resolves.toMatchObject({ status: "success" })
+    await expect(actions.listRevisions({ componentKey: "page-home" })).resolves.toMatchObject({
+      status: "success",
+    })
+    await expect(actions.deleteComponent({ key: "page-home" })).resolves.toEqual(denied)
+    await expect(actions.listReleases()).resolves.toEqual(denied)
+    await expect(actions.createRelease({ title: "Draft" })).resolves.toEqual(denied)
+  })
+
   it("keeps Component metadata private while allowing public Page lookup", async () => {
     let user: OberonUser | null = null
     const plugin: OberonPlugin = () => ({

@@ -33,9 +33,12 @@ const makeRevision = (componentKey: string): OberonRevision => ({
 })
 
 describe("server routing surfaces", { tags: ["ai", "feature-remove-nextjs-from-core"] }, () => {
-  it("throws ResponseError when logged in without pages write permission for edit or preview", async () => {
-    const can = vi.fn(async ({ action, permission }) => action === "site" || permission === "read")
-    const adapter = fromPartial<OberonAdapter>({ can })
+  it("throws ResponseError when logged in without component permission for edit or preview", async () => {
+    const can = vi.fn(async () => false)
+    const adapter = fromPartial<OberonAdapter>({
+      can,
+      getCurrentUser: async () => ({ id: "1", email: "user@example.com", role: "user" }),
+    })
 
     await expect(
       getOberonClientContext({ adapter, path: ["edit", "_shared", "hero"], searchParams: {} }),
@@ -45,7 +48,21 @@ describe("server routing surfaces", { tags: ["ai", "feature-remove-nextjs-from-c
       getOberonClientContext({ adapter, path: ["preview", "guides", "start"], searchParams: {} }),
     ).rejects.toThrow(ResponseError)
 
-    expect(can).toHaveBeenCalledWith({ action: "pages", permission: "write" })
+    expect(can).toHaveBeenCalledWith({ action: "components", permission: "write" })
+    expect(can).toHaveBeenCalledWith({ action: "components", permission: "read" })
+  })
+
+  it("shows Releases without loading Component drafts for a Release reader", async () => {
+    const adapter = fromPartial<OberonAdapter>({
+      can: async ({ action, permission = "read" }) =>
+        action === "releases" && permission === "read",
+      listReleases: async () => [],
+    })
+    await expect(
+      getOberonClientContext({ adapter, path: ["releases"], searchParams: {} }),
+    ).resolves.toMatchObject({
+      data: { releases: [], pages: [], sharedComponents: [] },
+    })
   })
 
   it.each([

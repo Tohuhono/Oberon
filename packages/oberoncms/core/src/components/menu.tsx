@@ -16,10 +16,8 @@ export const Menu = ({
 }>) => {
   const { can, signOut } = useOberonActions()
 
-  const { data: showLibrary } = useSWR("/can/library", () => can({ action: "pages" }))
-  const { data: showReleases } = useSWR("/can/pages/write", () =>
-    can({ action: "pages", permission: "write" }),
-  )
+  const { data: showComponents } = useSWR("/can/components", () => can({ action: "components" }))
+  const { data: showReleases } = useSWR("/can/releases", () => can({ action: "releases" }))
   const { data: showImages } = useSWR("/can/images", () => can({ action: "images" }))
   const { data: showUsers } = useSWR("/can/users", () => can({ action: "users" }))
 
@@ -44,10 +42,12 @@ export const Menu = ({
         <Link className={buttonVariants({ variant: "outline", size: "sm" })} href="/cms/site">
           Site
         </Link>
-        <Link className={buttonVariants({ variant: "outline", size: "sm" })} href="/cms/pages">
-          Pages
-        </Link>
-        {showLibrary && (
+        {showComponents && (
+          <Link className={buttonVariants({ variant: "outline", size: "sm" })} href="/cms/pages">
+            Pages
+          </Link>
+        )}
+        {showComponents && (
           <Link className={buttonVariants({ variant: "outline", size: "sm" })} href="/cms/library">
             Library
           </Link>

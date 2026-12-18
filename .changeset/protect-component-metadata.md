@@ -1,6 +1,7 @@
 ---
-"@oberoncms/core": patch
+"@oberoncms/core": minor
 ---
 
-Require Site and Page read permissions for Component metadata actions. Public visitors can still
-read published Pages.
+Use Component permissions for CMS content and Revisions, and Release permissions for Releases and
+their previews. Keep Page permissions for public Page lookup and path renames. Plugins that override
+hasPermission must grant components and releases separately.

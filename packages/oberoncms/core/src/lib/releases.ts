@@ -127,7 +127,7 @@ export async function getActivePreviewRelease(
   const releaseId = await adapter.getPreview()
   if (!releaseId) return null
 
-  if (!(await adapter.can({ action: "pages", permission: "write" }))) {
+  if (!(await adapter.can({ action: "releases", permission: "read" }))) {
     return null
   }
 
@@ -198,7 +198,7 @@ export function createReleasePreviewHandler(
         })
       }
 
-      if (!(await adapter.can({ action: "pages", permission: "write" }))) {
+      if (!(await adapter.can({ action: "releases", permission: "read" }))) {
         return new Response("Forbidden", { status: 403 })
       }
 

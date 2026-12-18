@@ -40,11 +40,6 @@ export async function transport<T>(
 }
 
 export function createActionHandler(adapter: OberonAdapter): OberonServerActions {
-  async function requireComponentRead() {
-    await adapter.will({ action: "site", permission: "read" })
-    await adapter.will({ action: "pages", permission: "read" })
-  }
-
   return {
     resolvePath: async ({ path }) => {
       await adapter.will({ action: "pages", permission: "read" })
@@ -65,7 +60,7 @@ export function createActionHandler(adapter: OberonAdapter): OberonServerActions
     },
     addComponent: (component) =>
       transport(async () => {
-        const user = await adapter.whoWill({ action: "pages", permission: "write" })
+        const user = await adapter.whoWill({ action: "components", permission: "write" })
         const now = new Date()
         const revisionId = createTimeOrderedId()
         if (component.type === "page") {
@@ -105,7 +100,7 @@ export function createActionHandler(adapter: OberonAdapter): OberonServerActions
       }),
     deleteComponent: (data) =>
       transport(async () => {
-        await adapter.will({ action: "pages", permission: "write" })
+        await adapter.will({ action: "components", permission: "write" })
         await adapter.deleteComponent(data)
       }),
     deleteImage: (data) =>
@@ -135,7 +130,7 @@ export function createActionHandler(adapter: OberonAdapter): OberonServerActions
       }),
     listComponents: (data) =>
       transport(async () => {
-        await requireComponentRead()
+        await adapter.will({ action: "components", permission: "read" })
         return adapter.listComponents(data.type)
       }),
     getAllPaths: () =>
@@ -155,23 +150,23 @@ export function createActionHandler(adapter: OberonAdapter): OberonServerActions
       }),
     getComponent: (data) =>
       transport(async () => {
-        await requireComponentRead()
+        await adapter.will({ action: "components", permission: "read" })
         return adapter.getComponent(data)
       }),
     getRevision: (data) =>
       transport(async () => {
-        await adapter.will({ action: "pages", permission: "write" })
+        await adapter.will({ action: "components", permission: "read" })
         return adapter.getRevision(data)
       }),
     listRevisions: (data) =>
       transport(async () => {
-        await adapter.will({ action: "pages", permission: "write" })
+        await adapter.will({ action: "components", permission: "read" })
         return adapter.listRevisions(data)
       }),
     saveRevision: (data) =>
       transport(
         async () => {
-          const user = await adapter.whoWill({ action: "pages", permission: "write" })
+          const user = await adapter.whoWill({ action: "components", permission: "write" })
           return adapter.saveRevision({
             componentKey: data.componentKey,
             revisionId: createTimeOrderedId(),
@@ -185,7 +180,7 @@ export function createActionHandler(adapter: OberonAdapter): OberonServerActions
     restoreRevision: ({ componentKey, revisionId }) =>
       transport(
         async () => {
-          const user = await adapter.whoWill({ action: "pages", permission: "write" })
+          const user = await adapter.whoWill({ action: "components", permission: "write" })
           return adapter.restoreRevision({
             componentKey,
             revisionId,
@@ -210,7 +205,7 @@ export function createActionHandler(adapter: OberonAdapter): OberonServerActions
     publishComponent: ({ key, revisionId, data }) =>
       transport(
         async () => {
-          const user = await adapter.whoWill({ action: "pages", permission: "write" })
+          const user = await adapter.whoWill({ action: "components", permission: "write" })
           const now = new Date()
           let targetRevisionId = revisionId
 
@@ -248,7 +243,7 @@ export function createActionHandler(adapter: OberonAdapter): OberonServerActions
     unpublishComponent: ({ key }) =>
       transport(
         async () => {
-          const user = await adapter.whoWill({ action: "pages", permission: "write" })
+          const user = await adapter.whoWill({ action: "components", permission: "write" })
           await adapter.unpublishComponent({
             key,
             updatedAt: new Date(),
@@ -260,7 +255,7 @@ export function createActionHandler(adapter: OberonAdapter): OberonServerActions
     createRelease: ({ title }) =>
       transport(
         async () => {
-          const user = await adapter.whoWill({ action: "pages", permission: "write" })
+          const user = await adapter.whoWill({ action: "releases", permission: "write" })
           const now = new Date()
           return adapter.createRelease({
             id: createTimeOrderedId(),
@@ -280,18 +275,18 @@ export function createActionHandler(adapter: OberonAdapter): OberonServerActions
       ),
     getRelease: (data) =>
       transport(async () => {
-        await adapter.will({ action: "pages", permission: "write" })
+        await adapter.will({ action: "releases", permission: "read" })
         return adapter.getRelease(data)
       }),
     listReleases: () =>
       transport(async () => {
-        await adapter.will({ action: "pages", permission: "write" })
+        await adapter.will({ action: "releases", permission: "read" })
         return adapter.listReleases()
       }),
     updateRelease: ({ id, title, entries }) =>
       transport(
         async () => {
-          const user = await adapter.whoWill({ action: "pages", permission: "write" })
+          const user = await adapter.whoWill({ action: "releases", permission: "write" })
           return adapter.updateRelease({
             id,
             title,
@@ -305,7 +300,7 @@ export function createActionHandler(adapter: OberonAdapter): OberonServerActions
     deleteRelease: (data) =>
       transport(
         async () => {
-          await adapter.will({ action: "pages", permission: "write" })
+          await adapter.will({ action: "releases", permission: "write" })
           await adapter.deleteRelease(data)
         },
         { successMessage: "Deleted release" },
@@ -313,7 +308,7 @@ export function createActionHandler(adapter: OberonAdapter): OberonServerActions
     publishRelease: ({ id }) =>
       transport(
         async () => {
-          const user = await adapter.whoWill({ action: "pages", permission: "write" })
+          const user = await adapter.whoWill({ action: "releases", permission: "write" })
           return adapter.publishRelease({
             id,
             publishedAt: new Date(),
