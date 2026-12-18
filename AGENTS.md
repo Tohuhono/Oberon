@@ -35,11 +35,9 @@ create-oberon-app script
 
 ## Agent skills
 
-### Issues
-
-Use GitHub Issues through the `gh` CLI. Tracker operations and triage labels are documented in
-[ISSUES.md](.agents/ISSUES.md).
-
-### Domain docs
-
-Read [CONTEXT.md](.agents/CONTEXT.md) for domain vocabulary.
+- **Issues and specs**: Use `gh` CLI and [ISSUES.md](.agents/ISSUES.md) for issue operations,
+  triage, and labels.
+- **Glossary and ADRs**: Map skill references for `GLOSSARY.md` to [CONTEXT.md](.agents/CONTEXT.md)
+  (update in place) and `docs/adr/` to `.agents/adr/`.
+- **Testing**: Read [TESTING.md](.agents/TESTING.md) before choosing test scope, fixtures, tags, or
+  commands.
