@@ -110,7 +110,9 @@ describe("adapter handlers", { tags: ["ai", "feature-runtime-composition"] }, ()
       }),
     )
     const denied = { status: "error", message: "You do not have permission to perform this action" }
-    await expect(actions.listComponents({})).resolves.toMatchObject({ status: "success" })
+    await expect(actions.listComponents({ type: "shared" })).resolves.toMatchObject({
+      status: "success",
+    })
     await expect(actions.listRevisions({ componentKey: "page-home" })).resolves.toMatchObject({
       status: "success",
     })

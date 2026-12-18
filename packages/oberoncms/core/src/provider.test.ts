@@ -54,7 +54,7 @@ describe("server routing surfaces", { tags: ["ai", "feature-remove-nextjs-from-c
 
   it("shows Releases without loading Component drafts for a Release reader", async () => {
     const adapter = fromPartial<OberonAdapter>({
-      can: async ({ action, permission = "read" }) =>
+      can: async ({ action, permission = "read" }: Parameters<OberonAdapter["can"]>[0]) =>
         action === "releases" && permission === "read",
       listReleases: async () => [],
     })
