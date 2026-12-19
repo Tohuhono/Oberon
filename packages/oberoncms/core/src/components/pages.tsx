@@ -32,14 +32,14 @@ function copyPath(optimisticPages: OberonPageMapping[], path: string) {
 
 function useOberonPages() {
   const client = useQueryClient()
-  const list = useQuery(rpc.listPages.queryOptions())
-  const pagesQuery = { queryKey: rpc.listPages.queryKey() }
+  const list = useQuery(rpc.pages.list.queryOptions())
+  const pagesQuery = { queryKey: rpc.pages.key() }
   const form = useForm<z.infer<typeof AddPageSchema>>({
     resolver: zodResolver(AddPageSchema),
     defaultValues: { path: "" },
   })
   const add = useMutation(
-    rpc.addPage.mutationOptions({
+    rpc.pages.add.mutationOptions({
       onSuccess: async () => {
         form.reset()
         try {

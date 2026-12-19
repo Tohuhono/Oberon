@@ -19,7 +19,7 @@ test.describe("CMS Pages Actions", { tag: "@cms" }, () => {
       await expect(cms.locator(`a[href="/cms/edit${key}"]`)).toHaveCount(0)
     }
     await cms.route(
-      "**/rpc/addPage",
+      "**/rpc/pages/add",
       async (route) => {
         await save.promise
         await route.continue()
@@ -27,7 +27,7 @@ test.describe("CMS Pages Actions", { tag: "@cms" }, () => {
       { times: 1 },
     )
     await cms.route(
-      "**/rpc/listPages",
+      "**/rpc/pages/list",
       async (route) => {
         await refresh.promise
         await route.continue()
@@ -39,7 +39,7 @@ test.describe("CMS Pages Actions", { tag: "@cms" }, () => {
       await cms.getByLabel("Page path", { exact: true }).fill(key)
       await add.click()
       await pending()
-      const refreshing = cms.waitForRequest("**/rpc/listPages")
+      const refreshing = cms.waitForRequest("**/rpc/pages/list")
       save.resolve(undefined)
       await refreshing
       await pending()
@@ -67,7 +67,7 @@ test.describe("CMS Pages Actions", { tag: "@cms" }, () => {
     await expect(input).toHaveValue(cmsSeededPageKey)
 
     const key = `${cmsSeededPageKey}_retry`
-    await cms.route("**/rpc/listPages", (route) => route.abort(), { times: 1 })
+    await cms.route("**/rpc/pages/list", (route) => route.abort(), { times: 1 })
     await input.fill(key)
     await add.click()
     await expect(cms.getByRole("alert").filter({ hasText: "Page saved" })).toBeVisible()

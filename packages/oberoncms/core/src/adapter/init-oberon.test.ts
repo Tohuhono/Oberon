@@ -139,9 +139,9 @@ describe("adapter handlers", { tags: ["ai", "feature-runtime-composition"] }, ()
       plugins: [plugin],
     })
     const client = createCmsClient("http://localhost/cms/api/rpc", (request) =>
-      adapter.handleRequest(request, { method: "POST", path: "rpc/listPages" }),
+      adapter.handleRequest(request, { method: "POST", path: "rpc/pages/list" }),
     )
-    await expect(client.listPages()).rejects.toMatchObject({
+    await expect(client.pages.list()).rejects.toMatchObject({
       status: 403,
       message: "You do not have permission to perform this action",
     })
@@ -156,7 +156,7 @@ describe("adapter handlers", { tags: ["ai", "feature-runtime-composition"] }, ()
     await expect(actions.getComponent({ key: "page-home" })).resolves.toEqual(denied)
 
     user = { id: "user-1", email: "user@example.com", role: "user" }
-    await expect(client.listPages()).resolves.toEqual([
+    await expect(client.pages.list()).resolves.toEqual([
       { path: "/welcome", componentKey: "page-home" },
     ])
     await expect(actions.listComponents({ type: "page" })).resolves.toMatchObject({
@@ -186,15 +186,15 @@ describe("adapter handlers", { tags: ["ai", "feature-runtime-composition"] }, ()
     let lastRequest: Request | undefined
     const client = createCmsClient(url, (request) => {
       lastRequest = request
-      return adapter.handleRequest(request, { method: "POST", path: "rpc/addPage" })
+      return adapter.handleRequest(request, { method: "POST", path: "rpc/pages/add" })
     })
-    await expect(client.addPage({ path: "/new" })).rejects.toMatchObject({
+    await expect(client.pages.add({ path: "/new" })).rejects.toMatchObject({
       status: 403,
       message: "You do not have permission to perform this action",
     })
     expect(lastRequest?.bodyUsed).toBe(false)
     user = { id: "user-1", email: "user@example.com", role: "user" }
-    await expect(client.addPage({ path: "/_shared/private" })).rejects.toMatchObject({
+    await expect(client.pages.add({ path: "/_shared/private" })).rejects.toMatchObject({
       status: 400,
     })
     const crossSite = createCmsClient(url, (request) => {
@@ -204,10 +204,10 @@ describe("adapter handlers", { tags: ["ai", "feature-runtime-composition"] }, ()
       })
       return adapter.handleRequest(new Request(request, { headers }), {
         method: "POST",
-        path: "rpc/addPage",
+        path: "rpc/pages/add",
       })
     })
-    await expect(crossSite.addPage({ path: "/new" })).rejects.toMatchObject({ status: 403 })
+    await expect(crossSite.pages.add({ path: "/new" })).rejects.toMatchObject({ status: 403 })
     expect(createComponent).not.toHaveBeenCalled()
   })
 

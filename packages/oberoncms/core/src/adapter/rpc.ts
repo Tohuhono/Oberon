@@ -16,13 +16,15 @@ import { addComponent } from "./init-action-handler"
 const procedure = os.$context<{ adapter: OberonAdapter }>()
 
 const router = {
-  listPages: procedure.input(z.undefined()).handler(async ({ context }) => {
-    await context.adapter.will({ action: "components", permission: "read" })
-    return context.adapter.listPages()
-  }),
-  addPage: procedure.input(AddPageSchema).handler(async ({ context, input }) => {
-    await addComponent(context.adapter, { type: "page", path: input.path })
-  }),
+  pages: {
+    list: procedure.input(z.undefined()).handler(async ({ context }) => {
+      await context.adapter.will({ action: "components", permission: "read" })
+      return context.adapter.listPages()
+    }),
+    add: procedure.input(AddPageSchema).handler(async ({ context, input }) => {
+      await addComponent(context.adapter, { type: "page", path: input.path })
+    }),
+  },
 }
 
 export type CmsRouter = typeof router
