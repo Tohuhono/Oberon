@@ -183,13 +183,16 @@ describe("adapter handlers", { tags: ["ai", "feature-runtime-composition"] }, ()
       ],
     })
     const url = "http://localhost/cms/api/rpc"
-    const client = createCmsClient(url, (request) =>
-      adapter.handleRequest(request, { method: "POST", path: "rpc/addPage" }),
-    )
+    let lastRequest: Request | undefined
+    const client = createCmsClient(url, (request) => {
+      lastRequest = request
+      return adapter.handleRequest(request, { method: "POST", path: "rpc/addPage" })
+    })
     await expect(client.addPage({ path: "/new" })).rejects.toMatchObject({
       status: 403,
       message: "You do not have permission to perform this action",
     })
+    expect(lastRequest?.bodyUsed).toBe(false)
     user = { id: "user-1", email: "user@example.com", role: "user" }
     await expect(client.addPage({ path: "/_shared/private" })).rejects.toMatchObject({
       status: 400,

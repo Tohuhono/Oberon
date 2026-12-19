@@ -13,20 +13,7 @@ import {
 } from "../lib/dtd"
 import { addComponent } from "./init-action-handler"
 
-const procedure = os.$context<{ adapter: OberonAdapter }>().use(async ({ context, next }) => {
-  try {
-    await context.adapter.will({ action: "site", permission: "read" })
-    return await next()
-  } catch (error) {
-    if (error instanceof PermissionError) {
-      throw new ORPCError("FORBIDDEN", { message: error.message })
-    }
-    if (error instanceof ResponseError) {
-      throw new ORPCError("BAD_REQUEST", { message: error.message })
-    }
-    throw error
-  }
-})
+const procedure = os.$context<{ adapter: OberonAdapter }>()
 
 const router = {
   listPages: procedure.input(z.undefined()).handler(async ({ context }) => {
@@ -43,6 +30,22 @@ export type CmsRouter = typeof router
 export function createRpcHandler(adapter: OberonAdapter): OberonHandler {
   const handler = new RPCHandler(router, {
     plugins: [new SimpleCsrfProtectionHandlerPlugin()],
+    interceptors: [
+      async ({ context, next }) => {
+        try {
+          await context.adapter.will({ action: "site", permission: "read" })
+          return await next()
+        } catch (error) {
+          if (error instanceof PermissionError) {
+            throw new ORPCError("FORBIDDEN", { message: error.message })
+          }
+          if (error instanceof ResponseError) {
+            throw new ORPCError("BAD_REQUEST", { message: error.message })
+          }
+          throw error
+        }
+      },
+    ],
   })
   return {
     async POST(request) {
