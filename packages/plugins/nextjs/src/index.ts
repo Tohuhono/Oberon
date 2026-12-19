@@ -6,7 +6,7 @@ import {
   type OberonPlugin,
 } from "@oberoncms/core"
 import { nextCookies } from "better-auth/next-js"
-import { revalidatePath, updateTag, unstable_cache as cache } from "next/cache"
+import { revalidatePath, revalidateTag, unstable_cache as cache } from "next/cache"
 import { draftMode, headers } from "next/headers"
 import { notFound, redirect } from "next/navigation"
 import { connection } from "next/server"
@@ -24,14 +24,18 @@ async function findPagePath(adapter: Pick<OberonAdapter, "listPages">, component
   return pages.find((page) => page.componentKey === componentKey)?.path
 }
 
+function expireTag(tag: string) {
+  return revalidateTag(tag, { expire: 0 })
+}
+
 function refreshComponentLists(type?: ComponentType) {
   if (type) {
-    updateTag(componentListTag(type))
+    expireTag(componentListTag(type))
   } else {
-    updateTag(componentListTag("page"))
-    updateTag(componentListTag("shared"))
+    expireTag(componentListTag("page"))
+    expireTag(componentListTag("shared"))
   }
-  updateTag(componentListTag())
+  expireTag(componentListTag())
   revalidatePath("/cms/pages")
   revalidatePath("/cms/library")
   revalidatePath("/cms/releases")
@@ -84,14 +88,14 @@ export const plugin: OberonPlugin = ({ phase }) => {
                 const created = await next(input)
                 refreshComponentLists(created.type)
                 if (input.type === "page" && input.path) {
-                  updateTag("oberon-pages")
-                  updateTag(await pathTag(input.path))
+                  expireTag("oberon-pages")
+                  expireTag(await pathTag(input.path))
                   if (created.publishedData) {
-                    updateTag(await componentTag(created.key))
+                    expireTag(await componentTag(created.key))
                     revalidatePath(input.path)
                   }
                 } else if (created.publishedData) {
-                  updateTag(await componentTag(created.key))
+                  expireTag(await componentTag(created.key))
                 }
                 return created
               },
@@ -106,7 +110,7 @@ export const plugin: OberonPlugin = ({ phase }) => {
               ({ getAdapter, next }) =>
               async (input) => {
                 const published = await next(input)
-                updateTag(await componentTag(published.key))
+                expireTag(await componentTag(published.key))
                 refreshComponentLists(published.type)
                 if (published.type === "page") {
                   const path = await findPagePath(getAdapter(), published.key)
@@ -123,7 +127,7 @@ export const plugin: OberonPlugin = ({ phase }) => {
                     ? await findPagePath(getAdapter(), input.key)
                     : undefined
                 await next(input)
-                updateTag(await componentTag(input.key))
+                expireTag(await componentTag(input.key))
                 refreshComponentLists(component?.type)
                 if (path) revalidatePath(path)
               },
@@ -134,11 +138,11 @@ export const plugin: OberonPlugin = ({ phase }) => {
                 const path =
                   component?.type === "page" ? await findPagePath(getAdapter(), key) : undefined
                 await next({ key })
-                updateTag(await componentTag(key))
+                expireTag(await componentTag(key))
                 refreshComponentLists(component?.type)
                 if (path) {
-                  updateTag("oberon-pages")
-                  updateTag(await pathTag(path))
+                  expireTag("oberon-pages")
+                  expireTag(await pathTag(path))
                   revalidatePath(path)
                 }
               },
@@ -146,9 +150,9 @@ export const plugin: OberonPlugin = ({ phase }) => {
               ({ next }) =>
               async ({ oldPath, newPath }) => {
                 const renamed = await next({ oldPath, newPath })
-                updateTag(await pathTag(oldPath))
-                updateTag(await pathTag(newPath))
-                updateTag("oberon-pages")
+                expireTag(await pathTag(oldPath))
+                expireTag(await pathTag(newPath))
+                expireTag("oberon-pages")
                 revalidatePath(oldPath)
                 revalidatePath(newPath)
                 revalidatePath("/cms/pages")
@@ -183,15 +187,15 @@ export const plugin: OberonPlugin = ({ phase }) => {
                   ...result.publishedComponents,
                   ...result.unpublishedComponents,
                 ]) {
-                  updateTag(await componentTag(component.key))
+                  expireTag(await componentTag(component.key))
                 }
                 for (const renamed of result.renamedPages) {
-                  updateTag(await pathTag(renamed.oldPath))
-                  updateTag(await pathTag(renamed.newPath))
+                  expireTag(await pathTag(renamed.oldPath))
+                  expireTag(await pathTag(renamed.newPath))
                   revalidatePath(renamed.oldPath)
                   revalidatePath(renamed.newPath)
                 }
-                updateTag("oberon-pages")
+                expireTag("oberon-pages")
                 refreshComponentLists()
 
                 const allPages = await getAdapter().listPages()
@@ -211,38 +215,38 @@ export const plugin: OberonPlugin = ({ phase }) => {
               ({ next }) =>
               async (site) => {
                 await next(site)
-                updateTag("oberon-config")
+                expireTag("oberon-config")
               },
             addImage:
               ({ next }) =>
               async (image) => {
                 await next(image)
-                updateTag("oberon-images")
+                expireTag("oberon-images")
               },
             deleteImage:
               ({ next }) =>
               async (data) => {
                 await next(data)
-                updateTag("oberon-images")
+                expireTag("oberon-images")
               },
             addUser:
               ({ next }) =>
               async (user) => {
                 const createdUser = await next(user)
-                updateTag("oberon-users")
+                expireTag("oberon-users")
                 return createdUser
               },
             deleteUser:
               ({ next }) =>
               async (data) => {
                 await next(data)
-                updateTag("oberon-users")
+                expireTag("oberon-users")
               },
             changeRole:
               ({ next }) =>
               async (data) => {
                 await next(data)
-                updateTag("oberon-users")
+                expireTag("oberon-users")
               },
             getPageByPath:
               ({ next }) =>

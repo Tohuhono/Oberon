@@ -6,6 +6,7 @@ import {
   INITIAL_DATA,
   NotImplementedError,
   type MigrationResult,
+  type OberonAdapter,
   type OberonClientConfig,
   type OberonComponentRecord,
   type OberonPlugin,
@@ -14,6 +15,7 @@ import {
   type OberonUser,
   type TransformResult,
 } from "../lib/dtd"
+import { createCmsClient } from "../lib/rpc-client"
 import { getInitialData } from "./get-initial-data"
 
 const rev1 = "01900000-0000-7000-8000-000000000001"
@@ -128,13 +130,20 @@ describe("adapter handlers", { tags: ["ai", "feature-runtime-composition"] }, ()
       adapter: {
         getCurrentUser: () => async () => user,
         listComponents: () => async () => [],
-        listPages: () => async () => [],
+        listPages: () => async () => [{ path: "/welcome", componentKey: "page-home" }],
         getComponent: () => async () => null,
       },
     })
     const adapter = initAdapter({
       client: fromPartial<OberonClientConfig>({ version: 1, components: {} }),
       plugins: [plugin],
+    })
+    const client = createCmsClient("http://localhost/cms/api/rpc", (request) =>
+      adapter.handleRequest(request, { method: "POST", path: "rpc/pages/list" }),
+    )
+    await expect(client.pages.list()).rejects.toMatchObject({
+      status: 403,
+      message: "You do not have permission to perform this action",
     })
     const actions = createActionHandler(adapter)
     const denied = {
@@ -147,12 +156,59 @@ describe("adapter handlers", { tags: ["ai", "feature-runtime-composition"] }, ()
     await expect(actions.getComponent({ key: "page-home" })).resolves.toEqual(denied)
 
     user = { id: "user-1", email: "user@example.com", role: "user" }
+    await expect(client.pages.list()).resolves.toEqual([
+      { path: "/welcome", componentKey: "page-home" },
+    ])
     await expect(actions.listComponents({ type: "page" })).resolves.toMatchObject({
       status: "success",
     })
     await expect(actions.getComponent({ key: "page-home" })).resolves.toMatchObject({
       status: "success",
     })
+  })
+
+  it("rejects unauthorised, invalid and cross-site Page creation before writing", async () => {
+    let user: OberonUser | null = null
+    const createComponent = vi.fn<OberonAdapter["createComponent"]>()
+    const adapter = initAdapter({
+      client: fromPartial<OberonClientConfig>({ version: 1, components: {} }),
+      plugins: [
+        () => ({
+          name: "page-access",
+          adapter: {
+            getCurrentUser: () => async () => user,
+            createComponent: () => createComponent,
+          },
+        }),
+      ],
+    })
+    const url = "http://localhost/cms/api/rpc"
+    let lastRequest: Request | undefined
+    const client = createCmsClient(url, (request) => {
+      lastRequest = request
+      return adapter.handleRequest(request, { method: "POST", path: "rpc/pages/add" })
+    })
+    await expect(client.pages.add({ path: "/new" })).rejects.toMatchObject({
+      status: 403,
+      message: "You do not have permission to perform this action",
+    })
+    expect(lastRequest?.bodyUsed).toBe(false)
+    user = { id: "user-1", email: "user@example.com", role: "user" }
+    await expect(client.pages.add({ path: "/_shared/private" })).rejects.toMatchObject({
+      status: 400,
+    })
+    const crossSite = createCmsClient(url, (request) => {
+      const headers = new Headers({
+        origin: "https://other.example",
+        "content-type": "application/json",
+      })
+      return adapter.handleRequest(new Request(request, { headers }), {
+        method: "POST",
+        path: "rpc/pages/add",
+      })
+    })
+    await expect(crossSite.pages.add({ path: "/new" })).rejects.toMatchObject({ status: 403 })
+    expect(createComponent).not.toHaveBeenCalled()
   })
 
   it("exposes missing routing capabilities as NotImplementedError adapter methods", () => {

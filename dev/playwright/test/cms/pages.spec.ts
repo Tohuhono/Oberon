@@ -1,5 +1,4 @@
 import { expect, expectCmsPagePersisted, test } from "@dev/playwright/helpers/fixtures"
-import type { Route } from "@playwright/test"
 
 import { insertTextComponent, replaceRichText } from "../helpers/editor"
 
@@ -9,59 +8,44 @@ test.describe("CMS Pages Actions", { tag: "@cms" }, () => {
     cmsSeededPageKey,
   }) => {
     const key = `${cmsSeededPageKey}_pending`
-    let addRequest: Route | undefined
-    let refreshRequest: Route | undefined
-    let awaitingRefresh = false
-
-    await cms.route("**/*", (route) => {
-      const request = route.request()
-      if (request.method() === "POST" && request.postData()?.includes(key)) {
-        addRequest = route
-        return
-      }
-      if (
-        awaitingRefresh &&
-        request.method() === "GET" &&
-        new URL(request.url()).pathname.startsWith("/_serverFn/")
-      ) {
-        refreshRequest = route
-        return
-      }
-      return route.continue()
-    })
-
-    await cms.getByLabel("Page path", { exact: true }).fill(key)
-    await cms.getByRole("button", { name: "Add Page", exact: true }).click()
-    await expect.poll(() => Boolean(addRequest)).toBe(true)
-
-    if (!addRequest) {
-      throw new Error("Add Page request was not intercepted")
-    }
-
-    try {
-      await expect(cms.getByRole("button", { name: "Add Page", exact: true })).toBeDisabled()
-      await expect(cms.getByRole("button", { name: key, exact: true })).toBeVisible()
+    const save = Promise.withResolvers<undefined>()
+    const refresh = Promise.withResolvers<undefined>()
+    const add = cms.getByRole("button", { name: "Add Page", exact: true })
+    const pending = async () => {
+      await expect(add).toBeDisabled()
+      await expect(cms.getByRole("button", { name: key, exact: true })).toBeDisabled()
       await expect(cms.getByRole("button", { name: `Copy ${key}`, exact: true })).toBeDisabled()
       await expect(cms.getByRole("button", { name: `Delete ${key}`, exact: true })).toBeDisabled()
       await expect(cms.locator(`a[href="/cms/edit${key}"]`)).toHaveCount(0)
+    }
+    await cms.route(
+      "**/rpc/pages/add",
+      async (route) => {
+        await save.promise
+        await route.continue()
+      },
+      { times: 1 },
+    )
+    await cms.route(
+      "**/rpc/pages/list",
+      async (route) => {
+        await refresh.promise
+        await route.continue()
+      },
+      { times: 1 },
+    )
 
-      const refreshesSeparately = !addRequest.request().headers()["next-action"]
-      const heldAddRequest = addRequest
-      addRequest = undefined
-      awaitingRefresh = true
-      await heldAddRequest.continue()
-
-      if (refreshesSeparately) {
-        await expect.poll(() => Boolean(refreshRequest)).toBe(true)
-        await expect(cms.getByRole("button", { name: "Add Page", exact: true })).toBeDisabled()
-        await expect(cms.getByRole("button", { name: key, exact: true })).toBeVisible()
-        await expect(cms.getByRole("button", { name: `Delete ${key}`, exact: true })).toBeDisabled()
-      }
+    try {
+      await cms.getByLabel("Page path", { exact: true }).fill(key)
+      await add.click()
+      await pending()
+      const refreshing = cms.waitForRequest("**/rpc/pages/list")
+      save.resolve(undefined)
+      await refreshing
+      await pending()
     } finally {
-      awaitingRefresh = false
-      await addRequest?.continue()
-      await refreshRequest?.continue()
-      await cms.unroute("**/*")
+      save.resolve(undefined)
+      refresh.resolve(undefined)
     }
 
     await expectCmsPagePersisted(cms, key)
@@ -69,6 +53,29 @@ test.describe("CMS Pages Actions", { tag: "@cms" }, () => {
     await cms.reload()
     await expect(cms.getByRole("button", { name: key, exact: true })).toHaveCount(1)
     await expectCmsPagePersisted(cms, key)
+  })
+
+  test("keeps a rejected path and retries only the read after a successful add", async ({
+    cms,
+    cmsSeededPageKey,
+  }) => {
+    const input = cms.getByLabel("Page path", { exact: true })
+    const add = cms.getByRole("button", { name: "Add Page", exact: true })
+    await input.fill(cmsSeededPageKey)
+    await add.click()
+    await expect(cms.getByRole("alert").filter({ hasText: "already exists" })).toBeVisible()
+    await expect(input).toHaveValue(cmsSeededPageKey)
+
+    const key = `${cmsSeededPageKey}_retry`
+    await cms.route("**/rpc/pages/list", (route) => route.abort(), { times: 1 })
+    await input.fill(key)
+    await add.click()
+    await expect(cms.getByRole("alert").filter({ hasText: "Page saved" })).toBeVisible()
+    await expect(add).toBeDisabled()
+    await cms.getByRole("button", { name: "Retry loading Pages" }).click()
+    await expectCmsPagePersisted(cms, key)
+    await expect(input).toHaveValue("")
+    await expect(add).toBeEnabled()
   })
 
   test("copies the latest Revision saved after Pages opened", async ({ cms, cmsSeededPageKey }) => {

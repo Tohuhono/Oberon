@@ -20,6 +20,8 @@ export class OberonError extends Error {}
 
 export class ResponseError extends Error {}
 
+export class PermissionError extends ResponseError {}
+
 export class NotImplementedError extends ResponseError {}
 
 // TODO fix types
@@ -207,6 +209,10 @@ export type ComponentType = z.infer<typeof ComponentTypeSchema>
 export const ComponentKeySchema = z.string().min(1, "Component key cannot be empty")
 export const RevisionIdSchema = z.string().min(1, "Revision id cannot be empty")
 export const ReleaseIdSchema = z.string().min(1, "Release id cannot be empty")
+
+export const CMS_RPC_PATH = "/cms/api/rpc"
+
+export const AddPageSchema = z.strictObject({ path: PagePathSchema })
 
 export const PageMappingSchema = z.object({
   path: PagePathSchema,
@@ -750,7 +756,7 @@ type DescriminatedContext =
     }
   | { action: "users"; data: OberonUser[] }
   | { action: "images"; data: OberonImage[] }
-  | { action: "pages"; data: OberonPageMapping[] }
+  | { action: "pages"; data: null }
   | { action: "library"; data: OberonSharedComponentRecord[] }
   | { action: "releases"; data: ReleaseListContextData }
   | { action: "site"; data: OberonSiteConfig }

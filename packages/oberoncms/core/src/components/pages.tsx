@@ -1,6 +1,7 @@
 "use client"
 
 import { zodResolver } from "@hookform/resolvers/zod"
+import { useQueryClient, useMutation, useQuery } from "@tanstack/react-query"
 import { Button, buttonVariants } from "@tohuhono/ui/button"
 import { Form, FormControl, FormField, FormItem, FormMessage } from "@tohuhono/ui/form"
 import { Grid, GridHeading } from "@tohuhono/ui/grid"
@@ -9,15 +10,14 @@ import { Link } from "@tohuhono/ui/link"
 import { toast } from "@tohuhono/ui/toast"
 import { useOptimistic, useState, useTransition } from "react"
 import { useForm } from "react-hook-form"
-import { z } from "zod"
+import type { z } from "zod"
 
 import { clearLocalData } from "../hooks/use-local-data"
 import { useOberonActions } from "../hooks/use-oberon"
-import { PagePathSchema, type OberonPageMapping } from "../lib/dtd"
+import { AddPageSchema, PagePathSchema, type OberonPageMapping } from "../lib/dtd"
+import { rpc } from "../lib/rpc-client"
 import { parsePagePath } from "../lib/utils"
 import { ConfirmDialog } from "./confirm-dialog"
-
-const AddPagePathSchema = z.object({ path: PagePathSchema })
 
 function copyPath(optimisticPages: OberonPageMapping[], path: string) {
   let iterator = 0
@@ -30,28 +30,55 @@ function copyPath(optimisticPages: OberonPageMapping[], path: string) {
   return newPath
 }
 
-const useOberonPages = (pages: OberonPageMapping[]) => {
+function useOberonPages() {
+  const client = useQueryClient()
+  const list = useQuery(rpc.pages.list.queryOptions())
+  const pagesQuery = { queryKey: rpc.pages.key() }
+  const form = useForm<z.infer<typeof AddPageSchema>>({
+    resolver: zodResolver(AddPageSchema),
+    defaultValues: { path: "" },
+  })
+  const add = useMutation(
+    rpc.pages.add.mutationOptions({
+      onSuccess: async () => {
+        form.reset()
+        try {
+          await client.invalidateQueries(pagesQuery, { throwOnError: true })
+        } catch {
+          form.setError("root.refresh", { message: "Page saved. Could not refresh Pages." })
+        }
+      },
+      onError: (error) => form.setError("path", { message: error.message }),
+    }),
+  )
+
+  // Legacy optimistic state for copy/rename/delete until those mutations migrate to RPC (#453).
   const { deleteComponent, addComponent, getComponent, getRevision, renamePage } =
     useOberonActions()
-  const [optimisticPages, optimisticPageUpdate] =
-    useOptimistic<Array<OberonPageMapping & { pending?: boolean }>>(pages)
+  const [optimisticPages, optimisticPageUpdate] = useOptimistic<
+    Array<OberonPageMapping & { pending?: boolean }>
+  >(list.data ?? [])
   const [isPending, startTransition] = useTransition()
+  const pages: Array<OberonPageMapping & { pending?: boolean }> = add.isPending
+    ? [
+        ...optimisticPages.filter((page) => page.path !== add.variables.path),
+        { componentKey: `pending:${add.variables.path}`, path: add.variables.path, pending: true },
+      ]
+    : optimisticPages
 
   return {
-    pages: optimisticPages,
-    isPending,
-    addPage: ({ path }: z.infer<typeof AddPagePathSchema>) => {
-      startTransition(async () => {
-        optimisticPageUpdate([
-          ...optimisticPages,
-          { componentKey: `pending:${path}`, path, pending: true },
-        ])
-        await addComponent({ path, type: "page" })
-      })
+    form,
+    list,
+    addPage: form.handleSubmit((data) => add.mutate(data)),
+    retry: async () => {
+      const result = await list.refetch()
+      if (result.isSuccess) form.clearErrors("root.refresh")
     },
+    pages,
+    isPending: isPending || add.isPending || !list.isSuccess,
     copyPage: (source: OberonPageMapping) => {
       startTransition(async () => {
-        const newPath = copyPath(optimisticPages, source.path)
+        const newPath = copyPath(pages, source.path)
         optimisticPageUpdate([
           ...optimisticPages,
           { componentKey: `pending:${newPath}`, path: newPath, pending: true },
@@ -71,6 +98,7 @@ const useOberonPages = (pages: OberonPageMapping[]) => {
           return
         }
         await addComponent({ path: newPath, type: "page", data: revision.data })
+        await client.invalidateQueries(pagesQuery)
       })
     },
     renamePage: (target: OberonPageMapping, newPath: string) => {
@@ -83,6 +111,7 @@ const useOberonPages = (pages: OberonPageMapping[]) => {
           ),
         )
         await renamePage({ oldPath: target.path, newPath })
+        await client.invalidateQueries(pagesQuery)
       })
     },
     deletePage: (target: OberonPageMapping) => {
@@ -95,6 +124,7 @@ const useOberonPages = (pages: OberonPageMapping[]) => {
         await deleteComponent({ key: target.componentKey })
         clearLocalData(target.componentKey)
         clearLocalData(target.path)
+        await client.invalidateQueries(pagesQuery)
       })
     },
   }
@@ -251,29 +281,16 @@ function PageRow({
   )
 }
 
-export function Pages({ pages: serverPages }: { pages: OberonPageMapping[] }) {
-  const { pages, isPending, deletePage, addPage, copyPage, renamePage } =
-    useOberonPages(serverPages)
-
-  const form = useForm<z.infer<typeof AddPagePathSchema>>({
-    resolver: zodResolver(AddPagePathSchema),
-    defaultValues: {
-      path: "",
-    },
-  })
+export function Pages() {
+  const { form, pages, list, addPage, retry, isPending, deletePage, copyPage, renamePage } =
+    useOberonPages()
 
   return (
     <Grid className="grid-cols-[1fr_auto_auto_auto]">
       <GridHeading>Path</GridHeading>
       <GridHeading className="col-span-3" />
       <Form {...form}>
-        <form
-          className="contents"
-          onSubmit={form.handleSubmit((data) => {
-            addPage(data)
-            form.reset()
-          })}
-        >
+        <form className="contents" onSubmit={addPage}>
           <FormField
             control={form.control}
             name="path"
@@ -286,11 +303,11 @@ export function Pages({ pages: serverPages }: { pages: OberonPageMapping[] }) {
                     disabled={isPending}
                     {...field}
                     onChange={(e) => {
-                      form.setValue("path", parsePagePath(e.currentTarget.value))
+                      field.onChange(parsePagePath(e.currentTarget.value))
                     }}
                   />
                 </FormControl>
-                <FormMessage>{form.formState.errors.path?.message}</FormMessage>
+                <FormMessage role="alert">{form.formState.errors.path?.message}</FormMessage>
               </FormItem>
             )}
           />
@@ -299,16 +316,32 @@ export function Pages({ pages: serverPages }: { pages: OberonPageMapping[] }) {
           </Button>
         </form>
       </Form>
-      {pages.map((page) => (
-        <PageRow
-          key={page.componentKey}
-          path={page.path}
-          pending={page.pending}
-          onCopy={() => copyPage(page)}
-          onRename={(newPath) => renamePage(page, newPath)}
-          onDelete={() => deletePage(page)}
-        />
-      ))}
+      {list.isPending && (
+        <p role="status" className="col-span-4">
+          Loading Pages…
+        </p>
+      )}
+      {list.isError && (
+        <div className="col-span-4">
+          <p role="alert" className="text-destructive">
+            {form.formState.errors.root?.refresh?.message ?? "Could not load Pages."}
+          </p>
+          <Button disabled={list.isFetching} onClick={retry}>
+            Retry loading Pages
+          </Button>
+        </div>
+      )}
+      {list.isSuccess &&
+        pages.map((page) => (
+          <PageRow
+            key={page.componentKey}
+            path={page.path}
+            pending={page.pending}
+            onCopy={() => copyPage(page)}
+            onRename={(newPath) => renamePage(page, newPath)}
+            onDelete={() => deletePage(page)}
+          />
+        ))}
     </Grid>
   )
 }

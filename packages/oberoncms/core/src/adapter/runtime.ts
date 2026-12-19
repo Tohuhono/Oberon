@@ -21,6 +21,7 @@ import {
   type TransformResult,
   type TransformVersions,
   NotImplementedError,
+  PermissionError,
   ResponseError,
 } from "../lib/dtd"
 import {
@@ -32,6 +33,7 @@ import {
 import { getSharedComponentLibrary } from "../lib/shared-components"
 import { createTimeOrderedId, notImplemented } from "../lib/utils"
 import { Render as BaseRender } from "../render"
+import { createRpcHandler } from "./rpc"
 
 type PropTransform = Parameters<typeof transformProps>[1]
 
@@ -383,7 +385,9 @@ export function composeAdapter(
       ...accumulator,
       ...(phase === "runtime" ? plugin.handlers : {}),
     }),
-    phase === "runtime" ? { "release-preview": createReleasePreviewHandler } : {},
+    phase === "runtime"
+      ? { "release-preview": createReleasePreviewHandler, rpc: createRpcHandler }
+      : {},
   )
   const versions: PluginVersion[] = definitions.map(
     ({ name, disabled, version: pluginVersion }) => ({
@@ -405,7 +409,7 @@ export function composeAdapter(
 
   const will: OberonAdapter["will"] = async (data) => {
     if (!(await can(data))) {
-      throw new ResponseError("You do not have permission to perform this action")
+      throw new PermissionError("You do not have permission to perform this action")
     }
   }
 
@@ -415,7 +419,7 @@ export function composeAdapter(
     if (user && pluginAdapter.hasPermission({ user, action, permission })) {
       return user
     }
-    throw new ResponseError("You do not have permission to perform this action")
+    throw new PermissionError("You do not have permission to perform this action")
   }
 
   let compiledHandlers: Record<string, OberonHandler> | undefined
