@@ -1,5 +1,57 @@
 # @tohuhono/puck-blocks
 
+## 0.16.0
+
+### Minor Changes
+
+- 165cc32: Add `oberonRichText()` with inline editing, opt-in Tiptap JSON output, and an optional
+  page-aware Oberon link picker; support overridable `fieldTransforms` on `OberonClientConfig` with
+  an RSC-safe `@tiptap/static-renderer` default `richtext` transform rendering links through
+  `@tohuhono/ui/link`; upgrade the default `Text` component; and scaffold the Puck JSON patch for
+  `pnpm` (with HTML fallback for `npm`/`yarn`) in `create-oberon-app`.
+- 733bb65: Fixed dynamic helper not not resolving on server
+- 94082c5: Add the headless `@tohuhono/tailwind-class-editor` engine, the
+  `@tohuhono/ui/tailwind-class-editor` component, and the lazy-loaded `tailwindClassField` Puck
+  custom field in `@oberoncms/core`, wired into `@tohuhono/puck-blocks` (`Container`, `Prose`, and
+  `Text`).
+
+### Patch Changes
+
+- aa5944a: Update published packages to the latest dependency versions.
+- 762b086: Sort Tailwind CSS classes with oxfmt using the official Tailwind CSS class order.
+- 48e3a22: Apply stricter lint rules, remove variable shadowing, and keep editor, calendar, and
+  chart component identities stable.
+- ad9784e: Update package dependencies, enable Vite library build sourcemaps, and filter out limited
+  toasts in `Toaster`.
+- Updated dependencies [4263162]
+- Updated dependencies [22dcfae]
+- Updated dependencies [57c8972]
+- Updated dependencies [6cf3e45]
+- Updated dependencies [9caa019]
+- Updated dependencies [515a5e0]
+- Updated dependencies [a12a991]
+- Updated dependencies [165cc32]
+- Updated dependencies [aa5944a]
+- Updated dependencies [733bb65]
+- Updated dependencies [61b8438]
+- Updated dependencies [a0c6431]
+- Updated dependencies [7bd001a]
+- Updated dependencies [4981f75]
+- Updated dependencies [83508f0]
+- Updated dependencies [0d5f7b8]
+- Updated dependencies [1ed8a0b]
+- Updated dependencies [6348d5e]
+- Updated dependencies [6e8aeaa]
+- Updated dependencies [3989a8f]
+- Updated dependencies [123cf94]
+- Updated dependencies [762b086]
+- Updated dependencies [94082c5]
+- Updated dependencies [48e3a22]
+- Updated dependencies [ad9784e]
+  - @oberoncms/core@0.22.0
+  - @tohuhono/utils@0.16.3
+  - @tohuhono/ui@0.19.0
+
 ## 0.15.1
 
 ### Patch Changes
