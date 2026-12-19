@@ -1,5 +1,50 @@
 # create-oberon-app
 
+## 0.14.0
+
+### Minor Changes
+
+- 2264ac5: Align the TanStack Recipe with full OberonCMS functionality including React Server
+  Components, per-action TanStack Start server function transports, and Nitro Vercel build
+  configuration. Preserve `imports` and `pnpm` fields from Recipe manifests and wire the Vercel
+  caching Plugin in generated TanStack Starter apps.
+- 61b8438: Store Pages as Component records of type `page`. Migrate existing Pages with their paths,
+  Puck data, and publication metadata.
+
+  Breaking. Replace Page-specific Adapter capabilities, actions, and schemas with Component
+  operations. Update custom Plugins and action transports to use the new operations. `getComponent`
+  reads a record by key, and `listComponents` lists metadata by type. Use `updateComponent` in
+  Plugins and `publishComponent` in action transports. Use `componentTag` for Component cache tags.
+
+- 6348d5e: Add server-side Component Revisions, Unpublish, Page path renames, and batched Releases
+  with authenticated single-Component and whole-site Release overlay previews.
+
+  Breaking. Replace single-table Component storage with four collections (`pages`, `components`,
+  `revisions`, `releases`) with dissociated Page paths and materialized `publishedData`. Update
+  custom Database Plugins and action transports to implement the new Component, Revision, Page
+  route, and Release operations and `pathTag`/`componentTag` cache namespaces.
+
+- 6e8aeaa: Add a Shared components library so authors can reuse published trees with per-instance
+  props and slots. `initOberon` returns `{ adapter, Render }`, binding a server component that
+  resolves referenced Shared components automatically. Editors and public routes render instances
+  from the current published Shared component. Authors can delete Shared components that are in use.
+  The editor shows unavailable references and exposure targets, and public output omits unavailable
+  content. The Tailwind Plugin collects Exposed `className` values and Instance-owned content.
+  Component data migrations cover Shared components and Pages.
+
+### Patch Changes
+
+- 165cc32: Add `oberonRichText()` with inline editing, opt-in Tiptap JSON output, and an optional
+  page-aware Oberon link picker; support overridable `fieldTransforms` on `OberonClientConfig` with
+  an RSC-safe `@tiptap/static-renderer` default `richtext` transform rendering links through
+  `@tohuhono/ui/link`; upgrade the default `Text` component; and scaffold the Puck JSON patch for
+  `pnpm` (with HTML fallback for `npm`/`yarn`) in `create-oberon-app`.
+- aa5944a: Update published packages to the latest dependency versions.
+- c35b2cd: Install base and plugin packages in a single package manager pass during
+  `create-oberon-app` scaffolding.
+- ad9784e: Update package dependencies, enable Vite library build sourcemaps, and filter out limited
+  toasts in `Toaster`.
+
 ## 0.13.0
 
 ### Minor Changes

@@ -1,5 +1,17 @@
 # @oberon/utils
 
+## 0.16.3
+
+### Patch Changes
+
+- 57c8972: Emit TypeScript declaration maps across workspace packages and align `./exec-async` and
+  `./wait-for-server` exports with their built declaration files.
+- aa5944a: Update published packages to the latest dependency versions.
+- 48e3a22: Apply stricter lint rules, remove variable shadowing, and keep editor, calendar, and
+  chart component identities stable.
+- ad9784e: Update package dependencies, enable Vite library build sourcemaps, and filter out limited
+  toasts in `Toaster`.
+
 ## 0.16.2
 
 ### Patch Changes

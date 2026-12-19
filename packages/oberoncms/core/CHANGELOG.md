@@ -1,5 +1,94 @@
 # @oberoncms/core
 
+## 0.22.0
+
+### Minor Changes
+
+- 22dcfae: Consolidate Runtime composition, plugin initialisation, fallback stubs, and component
+  data transforms into `runtime.ts`, and align `OberonAdapter["addComponent"]` to stamp `updatedAt`
+  during Runtime composition.
+- 6cf3e45: Consolidate Shared component Instance rendering and Exposed prop handling inside
+  `@oberoncms/core`, export `isExposedPropKey`, and use it in `@oberoncms/plugin-tailwind` when
+  collecting Exposed prop styles.
+- 9caa019: Add Undo and Redo buttons to the Page editor. Each button is available when there is a
+  change to undo or redo.
+- 165cc32: Add `oberonRichText()` with inline editing, opt-in Tiptap JSON output, and an optional
+  page-aware Oberon link picker; support overridable `fieldTransforms` on `OberonClientConfig` with
+  an RSC-safe `@tiptap/static-renderer` default `richtext` transform rendering links through
+  `@tohuhono/ui/link`; upgrade the default `Text` component; and scaffold the Puck JSON patch for
+  `pnpm` (with HTML fallback for `npm`/`yarn`) in `create-oberon-app`.
+- 61b8438: Store Pages as Component records of type `page`. Migrate existing Pages with their paths,
+  Puck data, and publication metadata.
+
+  Breaking. Replace Page-specific Adapter capabilities, actions, and schemas with Component
+  operations. Update custom Plugins and action transports to use the new operations. `getComponent`
+  reads a record by key, and `listComponents` lists metadata by type. Use `updateComponent` in
+  Plugins and `publishComponent` in action transports. Use `componentTag` for Component cache tags.
+
+- 4981f75: Use Component permissions for CMS content and Revisions, and Release permissions for
+  Releases and their previews. Keep Page permissions for public Page lookup and path renames.
+  Plugins that override hasPermission must grant components and releases separately.
+- 83508f0: Supply `LinkContext` and `ImageContext` to published Pages rendered through
+  `initOberon`'s `Render` component via plugin-contributed `renderProvider` wrappers, matching CMS
+  Preview behavior across Next.js and TanStack Start.
+- 6348d5e: Add server-side Component Revisions, Unpublish, Page path renames, and batched Releases
+  with authenticated single-Component and whole-site Release overlay previews.
+
+  Breaking. Replace single-table Component storage with four collections (`pages`, `components`,
+  `revisions`, `releases`) with dissociated Page paths and materialized `publishedData`. Update
+  custom Database Plugins and action transports to implement the new Component, Revision, Page
+  route, and Release operations and `pathTag`/`componentTag` cache namespaces.
+
+- 6e8aeaa: Add a Shared components library so authors can reuse published trees with per-instance
+  props and slots. `initOberon` returns `{ adapter, Render }`, binding a server component that
+  resolves referenced Shared components automatically. Editors and public routes render instances
+  from the current published Shared component. Authors can delete Shared components that are in use.
+  The editor shows unavailable references and exposure targets, and public output omits unavailable
+  content. The Tailwind Plugin collects Exposed `className` values and Instance-owned content.
+  Component data migrations cover Shared components and Pages.
+- 94082c5: Add the headless `@tohuhono/tailwind-class-editor` engine, the
+  `@tohuhono/ui/tailwind-class-editor` component, and the lazy-loaded `tailwindClassField` Puck
+  custom field in `@oberoncms/core`, wired into `@tohuhono/puck-blocks` (`Container`, `Prose`, and
+  `Text`).
+
+### Patch Changes
+
+- 4263162: Seed an `/example` page during initial bootstrap and add an accessible `OTP Token` label
+  to the login OTP input.
+- 515a5e0: Extract the shared Puck editor workspace layout, defer editor mounting until browser
+  drafts are ready, and clear local Page drafts after publication or Page deletion.
+- a12a991: Allow `listComponents` to omit its Component type filter, parse `getComponent` rows with
+  `ComponentRecordSchema`, and reject `updateComponent` key conflicts with a different Component
+  type.
+- aa5944a: Update published packages to the latest dependency versions.
+- a0c6431: Load only paths and Component keys in Pages. Copy the latest saved Revision even when
+  another editor saved it after you opened Pages.
+- 7bd001a: Load and create Pages through the CMS Handler in both Starter apps. Keep rejected paths
+  in the form and let editors retry a failed refresh after a successful save.
+- 0d5f7b8: Reorganize Shared component modules under `components/shared-components/` and
+  `components/editor/`, and decompose their hooks, dialogs, panels, and instance renderer for
+  clearer composition.
+- 1ed8a0b: Choose the Release preview destination on the server when an editor opens Preview.
+- 3989a8f: Simplify the Pages, Library, and Releases views into compact grids with inline Page path
+  rename, move Revision history into the editor sidebar, auto-prune orphaned Custom component
+  exposures, and update UI copy to use Custom component and Library.
+- 123cf94: Use the standard CMS layout for the Shared components Library, with a compact table for
+  names, publication status, dates, and actions. Remove the promotional copy, search, and reference
+  counts. Update the Shared components browser tests to use the table rows.
+- 48e3a22: Apply stricter lint rules, remove variable shadowing, and keep editor, calendar, and
+  chart component identities stable.
+- ad9784e: Update package dependencies, enable Vite library build sourcemaps, and filter out limited
+  toasts in `Toaster`.
+- Updated dependencies [57c8972]
+- Updated dependencies [aa5944a]
+- Updated dependencies [733bb65]
+- Updated dependencies [762b086]
+- Updated dependencies [94082c5]
+- Updated dependencies [48e3a22]
+- Updated dependencies [ad9784e]
+  - @tohuhono/utils@0.16.3
+  - @tohuhono/ui@0.19.0
+
 ## 0.21.0
 
 ### Minor Changes
