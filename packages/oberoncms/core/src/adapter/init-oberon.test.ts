@@ -194,9 +194,6 @@ describe("adapter handlers", { tags: ["ai", "feature-runtime-composition"] }, ()
     await expect(client.addPage({ path: "/_shared/private" })).rejects.toMatchObject({
       status: 400,
     })
-    await expect(client.addPage({ path: "/" + "x".repeat(1024 * 1024) })).rejects.toMatchObject({
-      status: 413,
-    })
     const crossSite = createCmsClient(url, (request) => {
       const headers = new Headers({
         origin: "https://other.example",

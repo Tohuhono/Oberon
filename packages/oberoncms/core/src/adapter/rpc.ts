@@ -1,5 +1,5 @@
 import { ORPCError, os } from "@orpc/server"
-import { BodyLimitPlugin, RPCHandler } from "@orpc/server/fetch"
+import { RPCHandler } from "@orpc/server/fetch"
 import { SimpleCsrfProtectionHandlerPlugin } from "@orpc/server/plugins"
 import { z } from "zod"
 
@@ -12,8 +12,6 @@ import {
   type OberonHandler,
 } from "../lib/dtd"
 import { addComponent } from "./init-action-handler"
-
-const MAX_RPC_BODY_BYTES = 1024 * 1024
 
 const procedure = os.$context<{ adapter: OberonAdapter }>().use(async ({ context, next }) => {
   try {
@@ -44,17 +42,11 @@ export type CmsRouter = typeof router
 
 export function createRpcHandler(adapter: OberonAdapter): OberonHandler {
   const handler = new RPCHandler(router, {
-    plugins: [
-      new SimpleCsrfProtectionHandlerPlugin(),
-      new BodyLimitPlugin({ maxBodySize: MAX_RPC_BODY_BYTES }),
-    ],
+    plugins: [new SimpleCsrfProtectionHandlerPlugin()],
   })
   return {
     async POST(request) {
-      // Next.js proxies the request. The Fetch body limit plugin needs a native Request.
-      const { url, method, headers, body, signal } = request
-      const init = { method, headers, body, signal, duplex: "half" as const }
-      const { response } = await handler.handle(new Request(url, init), {
+      const { response } = await handler.handle(request, {
         prefix: CMS_RPC_PATH,
         context: { adapter },
       })
