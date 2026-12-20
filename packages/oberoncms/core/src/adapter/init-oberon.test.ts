@@ -87,7 +87,7 @@ describe("adapter handlers", { tags: ["ai", "feature-runtime-composition"] }, ()
     const actionHandler = createActionHandler(adapter)
 
     await expect(adapter.getAllUsers()).resolves.toHaveLength(1)
-    await expect(actionHandler.getAllUsers()).rejects.toThrow(
+    await expect(actionHandler.users.list()).rejects.toThrow(
       "You do not have permission to perform this action",
     )
   })
@@ -113,11 +113,11 @@ describe("adapter handlers", { tags: ["ai", "feature-runtime-composition"] }, ()
       }),
     )
     const denied = "You do not have permission to perform this action"
-    await expect(actions.listComponents({ type: "shared" })).resolves.toEqual([])
-    await expect(actions.listRevisions({ componentKey: "page-home" })).resolves.toEqual([])
-    await expect(actions.deleteComponent({ key: "page-home" })).rejects.toThrow(denied)
-    await expect(actions.listReleases()).rejects.toThrow(denied)
-    await expect(actions.createRelease({ title: "Draft" })).rejects.toThrow(denied)
+    await expect(actions.components.list({ type: "shared" })).resolves.toEqual([])
+    await expect(actions.revisions.list({ componentKey: "page-home" })).resolves.toEqual([])
+    await expect(actions.components.delete({ key: "page-home" })).rejects.toThrow(denied)
+    await expect(actions.releases.list()).rejects.toThrow(denied)
+    await expect(actions.releases.create({ title: "Draft" })).rejects.toThrow(denied)
   })
 
   it("keeps Component metadata private while allowing public Page lookup", async () => {
@@ -145,16 +145,16 @@ describe("adapter handlers", { tags: ["ai", "feature-runtime-composition"] }, ()
     const actions = createActionHandler(adapter)
     const denied = "You do not have permission to perform this action"
 
-    await expect(actions.getAllPaths()).resolves.toEqual([])
-    await expect(actions.listComponents({ type: "page" })).rejects.toThrow(denied)
-    await expect(actions.getComponent({ key: "page-home" })).rejects.toThrow(denied)
+    await expect(actions.pages.paths()).resolves.toEqual([])
+    await expect(actions.components.list({ type: "page" })).rejects.toThrow(denied)
+    await expect(actions.components.get({ key: "page-home" })).rejects.toThrow(denied)
 
     user = { id: "user-1", email: "user@example.com", role: "user" }
     await expect(client.pages.list()).resolves.toEqual([
       { path: "/welcome", componentKey: "page-home" },
     ])
-    await expect(actions.listComponents({ type: "page" })).resolves.toEqual([])
-    await expect(actions.getComponent({ key: "page-home" })).resolves.toBeNull()
+    await expect(actions.components.list({ type: "page" })).resolves.toEqual([])
+    await expect(actions.components.get({ key: "page-home" })).resolves.toBeNull()
   })
 
   it("rejects unauthorised, invalid and cross-site Page creation before writing", async () => {
@@ -199,6 +199,27 @@ describe("adapter handlers", { tags: ["ai", "feature-runtime-composition"] }, ()
     })
     await expect(crossSite.pages.add({ path: "/new" })).rejects.toMatchObject({ status: 403 })
     expect(createComponent).not.toHaveBeenCalled()
+  })
+
+  it("routes unauthenticated public.signIn through the auth adapter", async () => {
+    const signIn = vi.fn<OberonAdapter["signIn"]>(async () => {})
+    const adapter = initAdapter({
+      client: fromPartial<OberonClientConfig>({ version: 1, components: {} }),
+      plugins: [
+        () => ({
+          name: "custom-auth",
+          adapter: {
+            getCurrentUser: () => async () => null,
+            signIn: () => signIn,
+          },
+        }),
+      ],
+    })
+    const client = createCmsClient("http://localhost/cms/api/rpc", (request) =>
+      adapter.handleRequest(request, { method: "POST", path: "rpc" }),
+    )
+    await expect(client.public.signIn({ email: "user@example.com" })).resolves.toBeUndefined()
+    expect(signIn).toHaveBeenCalledExactlyOnceWith({ email: "user@example.com" })
   })
 
   it("preserves Image metadata and maps only expected errors through the mounted Handler", async () => {
@@ -289,7 +310,7 @@ describe("adapter handlers", { tags: ["ai", "feature-runtime-composition"] }, ()
       plugins: [plugin],
     })
 
-    await expect(createActionHandler(adapter).resolvePath({ path })).resolves.toEqual({
+    await expect(createActionHandler(adapter).public.resolvePath({ path })).resolves.toEqual({
       path,
       data: page.data,
     })
@@ -314,9 +335,9 @@ describe("adapter handlers", { tags: ["ai", "feature-runtime-composition"] }, ()
       plugins: [plugin],
     })
 
-    await expect(createActionHandler(adapter).resolvePath({ path: "/missing" })).rejects.toBe(
-      missing,
-    )
+    await expect(
+      createActionHandler(adapter).public.resolvePath({ path: "/missing" }),
+    ).rejects.toBe(missing)
     expect(notFound).toHaveBeenCalledOnce()
   })
 
@@ -335,9 +356,9 @@ describe("adapter handlers", { tags: ["ai", "feature-runtime-composition"] }, ()
       plugins: [plugin],
     })
 
-    await expect(createActionHandler(adapter).resolvePath({ path: "/private" })).rejects.toThrow(
-      "You do not have permission to perform this action",
-    )
+    await expect(
+      createActionHandler(adapter).public.resolvePath({ path: "/private" }),
+    ).rejects.toThrow("You do not have permission to perform this action")
     expect(getPageByPath).not.toHaveBeenCalled()
   })
 })
@@ -1307,25 +1328,25 @@ describe("release preview mode", { tags: ["ai", "feature-runtime-composition"] }
     })
     const actionHandler = createActionHandler(adapter)
 
-    await expect(actionHandler.resolvePath({ path: "/company" })).resolves.toEqual({
+    await expect(actionHandler.public.resolvePath({ path: "/company" })).resolves.toEqual({
       path: "/company",
       data: stagedData,
     })
-    await expect(actionHandler.resolvePath({ path: "/about" })).rejects.toBe(missing)
-    await expect(actionHandler.resolvePath({ path: "/retiring" })).rejects.toBe(missing)
+    await expect(actionHandler.public.resolvePath({ path: "/about" })).rejects.toBe(missing)
+    await expect(actionHandler.public.resolvePath({ path: "/retiring" })).rejects.toBe(missing)
 
     // Unauthenticated visitors ignore the preview cookie and see live content
     currentUser = null
-    await expect(actionHandler.resolvePath({ path: "/about" })).resolves.toEqual({
+    await expect(actionHandler.public.resolvePath({ path: "/about" })).resolves.toEqual({
       path: "/about",
       data: liveData,
     })
-    await expect(actionHandler.resolvePath({ path: "/company" })).rejects.toBe(missing)
+    await expect(actionHandler.public.resolvePath({ path: "/company" })).rejects.toBe(missing)
 
     // Clearing the cookie also returns to live content
     currentUser = { id: "user-1", email: "editor@example.com", role: "user" }
     cookieHeader = ""
-    await expect(actionHandler.resolvePath({ path: "/about" })).resolves.toEqual({
+    await expect(actionHandler.public.resolvePath({ path: "/about" })).resolves.toEqual({
       path: "/about",
       data: liveData,
     })

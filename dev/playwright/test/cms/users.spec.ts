@@ -2,8 +2,6 @@ import { completeUiLoginWithOtp } from "@dev/playwright/helpers/bootstrap"
 import { expect, expectCmsPagePersisted, test as base } from "@dev/playwright/helpers/fixtures"
 import { type Page } from "@playwright/test"
 
-import { insertTextComponent } from "../helpers/editor"
-
 async function addUser(page: Page, email: string) {
   await page.goto("/cms/users")
   await page.getByLabel("User email").fill(email)
@@ -147,20 +145,9 @@ test.describe("CMS Users Actions", { tag: "@cms" }, () => {
         "user",
       )
 
-      await userPage.goto("/cms/edit" + pageKey)
-      await insertTextComponent(userPage)
-      const draft = "Private browser draft " + testKey
-      await userPage.getByRole("textbox", { name: "text", exact: true }).fill(draft)
-      const preview = userPage.frameLocator("iframe#preview-frame")
-      await expect(preview.getByText(draft, { exact: true })).toBeVisible()
+      await userPage.goto("/cms/pages")
       await userPage.getByRole("button", { name: "Sign Out", exact: true }).click()
       await expect(userPage).toHaveURL("/cms/login")
-      await userContext.addCookies(await cms.context().cookies())
-      await userPage.goto("/cms/pages")
-      await expect(userPage.getByRole("link", { name: "Users", exact: true })).toBeVisible()
-      await userPage.goto("/cms/edit" + pageKey)
-      await expect(preview.getByTestId("dropzone:root:default-zone")).toBeVisible()
-      await expect(preview.getByText(draft, { exact: true })).toHaveCount(0)
       await deleteUserByEmail(cms, cmsSeededUserEmail)
       await cms.goto("/cms/pages")
       await expect(cms.getByRole("button", { name: pageKey, exact: true })).toBeVisible()

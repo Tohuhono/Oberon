@@ -18,7 +18,6 @@ export function NextOberonClientProvider({
         context={context}
         navigate={(href) => router.push(href)}
         notFound={notFound}
-        refresh={() => router.refresh()}
         {...props}
       />
     </NextRenderProvider>

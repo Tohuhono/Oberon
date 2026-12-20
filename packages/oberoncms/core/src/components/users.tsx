@@ -6,14 +6,12 @@ import { Form, FormControl, FormField, FormItem, FormMessage } from "@tohuhono/u
 import { Grid, GridHeading } from "@tohuhono/ui/grid"
 import { Input } from "@tohuhono/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@tohuhono/ui/select"
-import { useContext } from "react"
 import { useForm } from "react-hook-form"
 import { z } from "zod"
 
 import { reportError, useRefresh } from "../hooks/use-oberon"
 import { AddUserSchema, OberonUser, roles } from "../lib/dtd"
 import { rpc } from "../lib/rpc-client"
-import { SessionContext } from "./provider"
 import { QueryStatus } from "./query-status"
 
 function UserRow({
@@ -70,11 +68,7 @@ function UserRow({
 
 export function Users() {
   const list = useQuery(rpc.users.list.queryOptions())
-  const session = useContext(SessionContext)
-  const refresh = useRefresh(rpc.users.key(), rpc.site.can.key())
-  const invalidate = async () => {
-    await Promise.all([refresh(), session?.refresh()])
-  }
+  const invalidate = useRefresh(rpc.users.key(), rpc.site.can.key())
   const create = useMutation(
     rpc.users.add.mutationOptions({
       onSuccess: () => {

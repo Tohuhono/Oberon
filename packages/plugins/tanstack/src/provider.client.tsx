@@ -20,7 +20,6 @@ export function TanstackOberonClientProvider({
         notFound={() => {
           throw notFound()
         }}
-        refresh={() => router.invalidate({ sync: true })}
         {...props}
       />
     </TanstackRenderProvider>

@@ -89,7 +89,9 @@ function DocumentView({
   config: OberonClientConfig
 }) {
   const { notFound } = useOberonNavigation()
-  const document = useQuery(rpc.components.document.queryOptions({ input: { slug, revisionId } }))
+  const document = useQuery(
+    rpc.components.document.queryOptions({ input: { slug, revisionId }, gcTime: 0 }),
+  )
   const shared = useQuery(rpc.components.shared.queryOptions())
   const releases = useQuery(rpc.releases.list.queryOptions({ enabled: action === "edit" }))
   const history = useQuery(
@@ -110,15 +112,10 @@ function DocumentView({
       }),
     [config, library, action, componentType],
   )
-  if (!document.isFetchedAfterMount && document.isFetching) return <QueryStatus query={document} />
   if (!document.data) return document.isSuccess ? notFound() : <QueryStatus query={document} />
   if (!library || !editorConfig) return <QueryStatus query={shared} />
   const data = document.data
   const queries = action === "edit" ? [document, shared, history, releases] : [document, shared]
-  const denied = queries.find(
-    (query) => query.error && "status" in query.error && query.error.status === 403,
-  )
-  if (denied) return <QueryStatus query={denied} />
   const failed = queries.find((query) => query.isError)
   if (action === "edit") {
     return (

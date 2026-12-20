@@ -11,9 +11,10 @@ package. Server callers use the same authorised operations through `createAction
 Adapter and Plugin contracts stay independent of oRPC and TanStack Query.
 
 The Fetch Handler accepts POST with CSRF protection. Its interceptor checks Site read permission
-before it decodes the body. The host or reverse proxy limits body size. The operation checks its own
-permission with request authority from the Framework. Permission errors return 403. Other expected
-errors return 400. Hide unexpected errors and prevent shared caching.
+before it decodes the body for all CMS routes outside the `public` namespace. The host or reverse
+proxy limits body size. Each operation checks its own permission with request authority from the
+Framework. Permission errors return 403. Other expected errors return 400. Hide unexpected errors
+and prevent shared caching.
 
 Keep authentication, file upload and Release preview in their specialised Handlers. Resolve public
 Pages directly on the server. In TanStack Start, construct server actions inside the server function

@@ -11,7 +11,8 @@ import { useState } from "react"
 import { useForm } from "react-hook-form"
 import { z } from "zod"
 
-import { useClientReady } from "../hooks/use-local-data"
+import { useOberonNavigation } from "../hooks/use-oberon"
+import { rpc } from "../lib/rpc-client"
 
 const LoginSchema = z.object({
   email: z.email(),
@@ -27,6 +28,7 @@ export function Login({
   email: string
   token: string
 }) {
+  const { navigate } = useOberonNavigation()
   const form = useForm<z.infer<typeof LoginSchema>>({
     resolver: zodResolver(LoginSchema),
     defaultValues: {
@@ -36,22 +38,16 @@ export function Login({
   })
 
   const [sent, setSent] = useState(!!initialEmail && !!initialToken)
-  const send = useMutation({
-    mutationFn: async ({ email }: z.infer<typeof LoginSchema>) => {
-      const response = await fetch("/cms/api/auth/email-otp/send-verification-otp", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ email, type: "sign-in" }),
-      })
-      if (!response.ok) throw new Error("Could not send token")
-    },
-    onSuccess: (_, { email }) => {
-      form.resetField("token")
-      setSent(true)
-      toast({ title: "Token sent to " + email, description: "Please check your emails" })
-    },
-    onError: () => form.setError("email", { message: "Could not send token" }),
-  })
+  const send = useMutation(
+    rpc.public.signIn.mutationOptions({
+      onSuccess: (_, { email }) => {
+        form.resetField("token")
+        setSent(true)
+        toast({ title: "Token sent to " + email, description: "Please check your emails" })
+      },
+      onError: () => form.setError("email", { message: "Could not send token" }),
+    }),
+  )
   const authenticate = useMutation({
     mutationFn: async ({ email, token }: z.infer<typeof LoginSchema>) => {
       const response = await fetch("/cms/api/auth/sign-in/email-otp", {
@@ -61,13 +57,12 @@ export function Login({
       })
       if (!response.ok) throw new Error("Authentication failed")
     },
-    onSuccess: () =>
-      window.location.assign(callbackUrl.startsWith("/cms/") ? callbackUrl : "/cms/pages"),
+    onSuccess: () => navigate(callbackUrl || "/cms/pages"),
     onError: () =>
       form.setError("token", { message: "Authentication failed. Check your token and try again." }),
   })
-  const sending = !useClientReady() || send.isPending || authenticate.isPending
-  const sendOnClick = form.handleSubmit((data) => send.mutate(data))
+  const sending = send.isPending || authenticate.isPending
+  const sendOnClick = form.handleSubmit(({ email }) => send.mutate({ email }))
   const tokenOnClick = form.handleSubmit((data) => authenticate.mutate(data))
   return (
     <div className="grid h-screen place-content-center gap-3">

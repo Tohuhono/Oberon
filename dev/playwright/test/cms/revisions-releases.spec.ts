@@ -130,7 +130,7 @@ test.describe("CMS Revisions, Unpublish, Rename, and Releases", { tag: "@cms" },
     await stageButton.click()
     await expect(updatedToast).toBeVisible()
     await expect(stageDialog).toBeHidden()
-    await expect(revisions).toHaveCount(2)
+    await expect(revisions).toHaveCount(3)
 
     await cms.reload()
     await cms

@@ -1,7 +1,6 @@
-import { QueryClient, dehydrate } from "@tanstack/react-query"
 import { type PropsWithChildren } from "react"
 
-import { createActionHandler } from "./adapter/init-action-handler"
+import { createActionHandler } from "./adapter/rpc"
 import { OberonClientProvider } from "./components/provider"
 import type {
   AdapterActionGroup,
@@ -12,7 +11,6 @@ import type {
   OberonQueryParams,
 } from "./lib/dtd"
 import { ResponseError } from "./lib/dtd"
-import { rpc } from "./lib/rpc-client"
 import { parseClientAction, resolveSlug } from "./lib/utils"
 
 function pageEditorReturnPath(value: unknown) {
@@ -51,7 +49,7 @@ async function getContext(
           typeof searchParams.revision === "string" &&
           searchParams.revision) ||
         undefined
-      const document = await createActionHandler(adapter).document({ slug, revisionId })
+      const document = await createActionHandler(adapter).components.document({ slug, revisionId })
       if (!document) return adapter.notFound()
       return { action, slug, revisionId, returnTo: pageEditorReturnPath(searchParams.returnTo) }
     }
@@ -70,37 +68,21 @@ function getActionGroup(action: Exclude<ClientAction, "login">): AdapterActionGr
   return action
 }
 
-export async function prefetchPages(adapter: OberonAdapter) {
-  const user = await adapter.whoWill({ action: "site", permission: "read" })
-  const client = new QueryClient()
-  const pages = await createActionHandler(adapter).listPages()
-  client.setQueryData(rpc.pages.list.queryKey(), pages)
-  return { userId: user.id, role: user.role, cache: dehydrate(client) }
-}
-
 export async function OberonProvider({
   children,
   adapter,
   path,
   searchParams,
-  preloadPages = false,
   ClientProvider = OberonClientProvider,
 }: PropsWithChildren<{
   adapter: OberonAdapter
   path: string[]
   searchParams: OberonQueryParams
-  preloadPages?: boolean
   ClientProvider?: typeof OberonClientProvider
 }>) {
   const context = await getOberonClientContext({ adapter, path, searchParams })
 
-  const state =
-    preloadPages && context.action === "pages" ? await prefetchPages(adapter) : undefined
-  return (
-    <ClientProvider context={context} state={state}>
-      {children}
-    </ClientProvider>
-  )
+  return <ClientProvider context={context}>{children}</ClientProvider>
 }
 
 export async function getOberonClientContext({

@@ -1,5 +1,6 @@
 ---
 "@oberoncms/core": minor
+"@oberoncms/plugin-nextjs": patch
 "@oberoncms/plugin-tanstack": minor
 "@oberoncms/plugin-flydrive": minor
 "@oberoncms/plugin-uploadthing": minor

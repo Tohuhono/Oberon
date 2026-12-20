@@ -11,7 +11,7 @@ const getPage = createServerFn({ method: "GET" })
   .middleware([applyCDNHeaders])
   .validator(ResolvePathSchema)
   .handler(async ({ data }) => {
-    const page = await createActionHandler(adapter).resolvePath(data)
+    const page = await createActionHandler(adapter).public.resolvePath(data)
 
     return await renderServerComponent(<Render data={page.data} />)
   })

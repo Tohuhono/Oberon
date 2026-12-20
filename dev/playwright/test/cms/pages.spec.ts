@@ -70,9 +70,10 @@ test.describe("CMS Pages Actions", { tag: "@cms" }, () => {
     await cms.route("**/rpc/pages/list", (route) => route.abort(), { times: 1 })
     await input.fill(key)
     await add.click()
-    await expect(cms.getByRole("alert").filter({ hasText: "Page saved" })).toBeVisible()
-    await expect(add).toBeDisabled()
-    await cms.getByRole("button", { name: "Retry loading Pages" }).click()
+    await expect(
+      cms.getByText("Changes saved. Could not refresh data.", { exact: true }),
+    ).toBeVisible()
+    await cms.getByRole("button", { name: "Retry loading data", exact: true }).click()
     await expectCmsPagePersisted(cms, key)
     await expect(input).toHaveValue("")
     await expect(add).toBeEnabled()

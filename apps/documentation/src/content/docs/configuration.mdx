@@ -21,11 +21,11 @@ Handler must accept POST, preserve request cookies and support streaming. Set a 
 at the host or reverse proxy. Keep authenticated responses out of shared caches.
 
 1. Remove the per-action bindings from `oberon/actions.ts`. In Next.js, use
-   `createActionHandler(adapter).resolvePath({ path })` on the server for public Pages. Remove the
-   `actions` prop from `OberonProvider`.
+   `createActionHandler(adapter).public.resolvePath({ path })` on the server for public Pages.
+   Remove the `actions` prop from `OberonProvider`.
 2. In TanStack Start, keep the CMS loader that calls `getOberonClientContext` in a server function.
-   Call `createActionHandler(adapter).resolvePath({ path })` inside the public Page server function.
-   Remove the `serverActions` prop from `TanstackOberonClientProvider`.
+   Call `createActionHandler(adapter).public.resolvePath({ path })` inside the public Page server
+   function. Remove the `serverActions` prop from `TanstackOberonClientProvider`.
 3. Rebuild. Future CMS operations arrive with the package. Upgrade and rebuild to use them.
 
 These pre-release API changes remove `OberonServerActions` and `OberonResponse`. Server calls return
@@ -35,10 +35,7 @@ methods such as `actions.pages.list()` and `actions.revisions.save(input)`. Cons
 `await actions.site.migrate()` with `for await` after an explicit user action. Storage Plugins can
 await `addImage(image)` from `useOberonImages` and select the returned Image.
 
-The CMS loads live data in the browser. The route context contains route parameters. To preload
-Pages, set `preloadPages` on `OberonProvider` or pass the result of `prefetchPages(adapter)` from
-`@oberoncms/core/provider` as the client provider's `state`. Use this data only for the current
-request. Browser drafts now belong to a User. Save any pending browser drafts before the upgrade.
+The CMS loads live data in the browser. The route context contains route parameters.
 
 ## Server configuration
 

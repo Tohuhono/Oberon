@@ -277,6 +277,7 @@ test.describe("CMS Edit Actions", { tag: "@cms" }, () => {
     await cms.getByRole("button", { name: "Save", exact: true }).click()
     await expect(cms.getByText("Saved revision", { exact: true })).toBeVisible()
     await cms.reload()
+    await waitForEditorPreview(cms)
     await canvasLink.click({ position: { x: 4, y: 4 } })
     await expect(cms).toHaveURL(new RegExp(`/cms/edit${cmsSeededPageKey}$`, "u"))
     const inlineEditLink = preview.getByRole("button", { name: "Edit link", exact: true })

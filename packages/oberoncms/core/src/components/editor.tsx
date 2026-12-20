@@ -2,9 +2,9 @@
 
 import type { Config, Data } from "@puckeditor/core"
 import { toast } from "@tohuhono/ui/toast"
-import { useState, useRef } from "react"
+import { useState } from "react"
 
-import { useClientReady, useLocalData } from "../hooks/use-local-data"
+import { useBrowserDraftsReady, useLocalData } from "../hooks/use-local-data"
 import { useOberonActions, useRefresh } from "../hooks/use-oberon"
 import type {
   OberonEditorComponent,
@@ -26,33 +26,21 @@ function useEditorLifecycle(component: OberonEditorComponent, config: Config) {
   const refresh = useRefresh(rpc.components.key(), rpc.revisions.key())
   const refreshPublished = useRefresh(rpc.components.key(), rpc.revisions.key(), rpc.pages.key())
   const refreshStaged = useRefresh(rpc.components.key(), rpc.revisions.key(), rpc.releases.key())
-  const changed = useRef(0)
   const [localData, setLocalData] = useLocalData(component.key, config)
   const [editorData] = useState(() => localData ?? component.data)
 
   const prepareData = (nextData: Data) =>
     component.type === "shared" ? pruneSharedExposures(nextData, config) : nextData
 
-  const retryRevision = useRef<{ version: number; revisionId: string } | null>(null)
-  const save = async (nextData: Data) => {
-    const version = changed.current
-    const saved = await revisions.save({ componentKey: component.key, data: prepareData(nextData) })
-    if (version === changed.current) setLocalData(null)
-    retryRevision.current = { version, revisionId: saved.revisionId }
-    return saved.revisionId
-  }
-  const revisionForWrite = (data: Data) =>
-    retryRevision.current?.version === changed.current
-      ? retryRevision.current.revisionId
-      : save(data)
   const onSave = async (nextData: Data) => {
-    await save(nextData)
-    retryRevision.current = null
+    await revisions.save({ componentKey: component.key, data: prepareData(nextData) })
+    setLocalData(null)
     toast({ title: "Saved revision" })
     await refresh()
   }
   const onStage = async (nextData: Data, release: OberonRelease) => {
-    const revisionId = await revisionForWrite(nextData)
+    const saved = await revisions.save({ componentKey: component.key, data: prepareData(nextData) })
+    setLocalData(null)
     try {
       await releases.update({
         id: release.id,
@@ -60,11 +48,10 @@ function useEditorLifecycle(component: OberonEditorComponent, config: Config) {
           ...release.entries,
           [component.key]: {
             ...release.entries[component.key],
-            publication: { action: "publish", revisionId },
+            publication: { action: "publish", revisionId: saved.revisionId },
           },
         },
       })
-      retryRevision.current = null
       toast({ title: "Updated release" })
     } catch {
       throw new Error("Revision saved. Could not stage it in the Release.")
@@ -73,16 +60,10 @@ function useEditorLifecycle(component: OberonEditorComponent, config: Config) {
     }
   }
   const onPublish = async (nextData: Data) => {
-    const revisionId = await revisionForWrite(nextData)
-    try {
-      await components.publish({ key: component.key, revisionId })
-      retryRevision.current = null
-      toast({ title: "Successfully published " + (component.path ?? component.key) })
-    } catch {
-      throw new Error("Revision saved. Could not publish it.")
-    } finally {
-      await refreshPublished()
-    }
+    await components.publish({ key: component.key, data: prepareData(nextData) })
+    setLocalData(null)
+    toast({ title: "Successfully published " + (component.path ?? component.key) })
+    await refreshPublished()
   }
   const onUnpublish = async () => {
     await components.unpublish({ key: component.key })
@@ -93,7 +74,6 @@ function useEditorLifecycle(component: OberonEditorComponent, config: Config) {
   const onRestore = async (revisionId: string) => {
     const saved = await revisions.restore({ componentKey: component.key, revisionId })
     setLocalData(null)
-    retryRevision.current = null
     setRestored(saved)
     toast({ title: "Restored revision as new unpublished Revision" })
     await refresh()
@@ -101,10 +81,7 @@ function useEditorLifecycle(component: OberonEditorComponent, config: Config) {
   return {
     editorData: restored?.data ?? editorData,
     workspaceKey: restored?.revisionId,
-    setLocalData: (data: Data) => {
-      changed.current++
-      setLocalData(data)
-    },
+    setLocalData,
     onSave,
     onStage,
     onPublish,
@@ -122,7 +99,7 @@ export function Editor(props: {
   returnTo: string | null
 }) {
   const { activeTab, setActiveTab } = useSidebarTab()
-  return useClientReady() ? (
+  return useBrowserDraftsReady() ? (
     <ComponentEditor
       key={props.component.key}
       activeTab={activeTab}

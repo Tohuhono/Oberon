@@ -4,7 +4,7 @@ import { Link } from "@tohuhono/ui/link"
 import { ModeToggle } from "@tohuhono/ui/mode-toggle"
 import { PropsWithChildren } from "react"
 
-import { useCan, reportError } from "../hooks/use-oberon"
+import { useCan, reportError, useOberonNavigation } from "../hooks/use-oberon"
 import { rpc } from "../lib/rpc-client"
 
 export const Menu = ({
@@ -16,11 +16,12 @@ export const Menu = ({
   path?: string
 }>) => {
   const client = useQueryClient()
+  const { navigate } = useOberonNavigation()
   const signOut = useMutation(
     rpc.session.signOut.mutationOptions({
       onSuccess: () => {
         client.clear()
-        window.location.replace("/cms/login")
+        navigate("/cms/login")
       },
       onError: reportError,
     }),
