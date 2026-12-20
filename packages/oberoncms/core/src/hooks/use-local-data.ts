@@ -1,8 +1,9 @@
 import { Config, Data } from "@puckeditor/core"
 import { encode } from "@tohuhono/utils"
 import { useLocalStorage } from "@tohuhono/utils/use-local-storage"
-import { useCallback, useRef, useSyncExternalStore } from "react"
+import { useContext, useCallback, useRef, useSyncExternalStore } from "react"
 
+import { SessionContext } from "../components/provider"
 import { isSharedComponentKey } from "../lib/shared-components"
 
 function isData(value: unknown): value is Data {
@@ -22,7 +23,8 @@ export const useLocalData = (path: string, config: Config) => {
   } | null>(null)
 
   const componentKeys = Object.keys(config.components).filter((name) => !isSharedComponentKey(name))
-  const key = `${encode(componentKeys.join("-"))}:${path}`
+  const session = useContext(SessionContext)
+  const key = `${encode(JSON.stringify([session?.userId, componentKeys]))}:${path}`
 
   const parser = useCallback((maybeData: string | null) => {
     const cached = cachedSnapshot.current
@@ -62,7 +64,7 @@ export function clearLocalData(path: string) {
 }
 
 const subscribe = () => () => {}
-export function useBrowserDraftsReady() {
+export function useClientReady() {
   return useSyncExternalStore(
     subscribe,
     () => true,

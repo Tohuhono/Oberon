@@ -1,6 +1,6 @@
 "use client"
-
 import { zodResolver } from "@hookform/resolvers/zod"
+import { useMutation, useQuery } from "@tanstack/react-query"
 import { Button, buttonVariants } from "@tohuhono/ui/button"
 import { Form, FormControl, FormField, FormItem, FormMessage } from "@tohuhono/ui/form"
 import { Grid, GridHeading } from "@tohuhono/ui/grid"
@@ -8,51 +8,57 @@ import { Input } from "@tohuhono/ui/input"
 import { Link } from "@tohuhono/ui/link"
 import { Fragment } from "react"
 import { useForm } from "react-hook-form"
-import useSWR from "swr"
 import { z } from "zod"
 
-import { useAsyncAction } from "../hooks/use-async-action"
 import { clearLocalData } from "../hooks/use-local-data"
-import { useOberonActions, useOberonNavigation } from "../hooks/use-oberon"
+import { useCan, useRefresh } from "../hooks/use-oberon"
 import type { OberonSharedComponentRecord } from "../lib/dtd"
+import { rpc } from "../lib/rpc-client"
 import {
   createSharedComponent,
   getSharedComponentTitle,
   sharedComponentEditorUrl,
 } from "../lib/shared-components"
 import { ConfirmDialog } from "./confirm-dialog"
+import { QueryStatus } from "./query-status"
 
 const AddCustomComponentSchema = z.object({
   name: z.string().trim().min(1, "Name cannot be empty"),
 })
 
 function useCustomComponents() {
-  const { addComponent, deleteComponent } = useOberonActions()
-  const { refresh } = useOberonNavigation()
-  const { isPending, run } = useAsyncAction()
-
+  const refresh = useRefresh(rpc.components.key())
+  const list = useQuery(rpc.components.library.queryOptions())
   const form = useForm<z.infer<typeof AddCustomComponentSchema>>({
     resolver: zodResolver(AddCustomComponentSchema),
     defaultValues: { name: "" },
   })
 
-  const onSubmit = form.handleSubmit(({ name }) => {
-    run(async () => {
-      await addComponent(createSharedComponent(name))
-      form.reset()
-      refresh()
-    })
-  })
-
-  const deleteCustomComponent = (key: string) => {
-    run(async () => {
-      await deleteComponent({ key })
-      clearLocalData(key)
-      refresh()
-    })
+  const create = useMutation(
+    rpc.components.add.mutationOptions({
+      onError: (error) => form.setError("name", { message: error.message }),
+      onSuccess: () => {
+        form.reset()
+        return refresh()
+      },
+    }),
+  )
+  const remove = useMutation(
+    rpc.components.delete.mutationOptions({
+      onSuccess: (_, input) => {
+        clearLocalData(input.key)
+        return refresh()
+      },
+    }),
+  )
+  const deleteCustomComponent = (key: string) => remove.mutateAsync({ key })
+  return {
+    form,
+    list,
+    isPending: create.isPending || remove.isPending,
+    onSubmit: form.handleSubmit(({ name }) => create.mutate(createSharedComponent(name))),
+    deleteCustomComponent,
   }
-
-  return { form, isPending, onSubmit, deleteCustomComponent }
 }
 
 function CustomComponentRow({
@@ -64,7 +70,7 @@ function CustomComponentRow({
   component: OberonSharedComponentRecord
   canWrite: boolean
   isPending: boolean
-  onDelete: () => void
+  onDelete: () => Promise<void>
 }) {
   const { key, data } = component
   const title = getSharedComponentTitle(data, key)
@@ -121,13 +127,12 @@ function CustomComponentRow({
   )
 }
 
-export function CustomComponents({ components }: { components: OberonSharedComponentRecord[] }) {
-  const { can } = useOberonActions()
-  const { data: canWrite = false } = useSWR("/can/components/write", () =>
-    can({ action: "components", permission: "write" }),
-  )
-  const { form, isPending, onSubmit, deleteCustomComponent } = useCustomComponents()
+export function CustomComponents() {
+  const canWrite = useCan({ action: "components", permission: "write" })
+  const { list, form, isPending, onSubmit, deleteCustomComponent } = useCustomComponents()
 
+  if (!list.isSuccess) return <QueryStatus query={list} />
+  const components = list.data
   return (
     <Grid className={canWrite ? "grid-cols-[1fr_auto_auto]" : "grid-cols-[1fr]"}>
       <GridHeading>Name</GridHeading>
@@ -148,7 +153,7 @@ export function CustomComponents({ components }: { components: OberonSharedCompo
                       {...field}
                     />
                   </FormControl>
-                  <FormMessage>{form.formState.errors.name?.message}</FormMessage>
+                  <FormMessage role="alert">{form.formState.errors.name?.message}</FormMessage>
                 </FormItem>
               )}
             />

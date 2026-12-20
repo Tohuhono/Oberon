@@ -1,14 +1,13 @@
-# CMS UI uses a client cached-fetch model
+# TanStack Query owns CMS server data
 
-Oberon CMS UI reads dynamic server state, such as permission checks and CMS data, through a client
-cached-fetch model. The UI currently uses SWR and plans to migrate to TanStack Query. It does not
-push synchronized capability or data state through `OberonClientContext`.
+The CMS starts with an empty cache. Route loaders check access and missing targets. They pass route
+parameters to the client. A host can preload Pages with the same query key and permissions. Only
+hydrate private data for the User and role that requested it.
 
-This design keeps server-rendered context minimal and avoids coupling server renders to client state
-synchronization. Do not replace client cached fetches with server-pushed capability or state
-synchronization.
+Use oRPC query options for reads and mutations for writes. Invalidate affected resources after
+success. If a refresh fails, offer a read retry. Keep migration progress in the operation that
+started it. Keep form input, Puck state and browser drafts local. A background read must not replace
+work in progress.
 
-## Considered options
-
-- Push permissions and CMS state from server renders through `OberonClientContext`. This expands the
-  serialized context boundary and couples server rendering to client cache invalidation.
+Replace the private Query client when the identity or role changes. Keep public rendering, Framework
+caches and Release preview independent of this client.

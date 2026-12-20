@@ -1,5 +1,7 @@
 # Host apps export one Oberon action transport per action
 
+Superseded by [ADR 0010](0010-cms-handler.md).
+
 Host apps expose a separate static Oberon action transport for each Oberon action, such as Next.js
 `"use server"` exports and TanStack Start `createServerFn` handlers. They do not collapse all Oberon
 actions behind one generic RPC dispatcher.

@@ -1,10 +1,11 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { Button, buttonVariants } from "@tohuhono/ui/button"
 import { Link } from "@tohuhono/ui/link"
 import { ModeToggle } from "@tohuhono/ui/mode-toggle"
 import { PropsWithChildren } from "react"
-import useSWR from "swr"
 
-import { useOberonActions } from "../hooks/use-oberon"
+import { useCan, reportError } from "../hooks/use-oberon"
+import { rpc } from "../lib/rpc-client"
 
 export const Menu = ({
   title,
@@ -14,12 +15,20 @@ export const Menu = ({
   title?: string
   path?: string
 }>) => {
-  const { can, signOut } = useOberonActions()
-
-  const { data: showComponents } = useSWR("/can/components", () => can({ action: "components" }))
-  const { data: showReleases } = useSWR("/can/releases", () => can({ action: "releases" }))
-  const { data: showImages } = useSWR("/can/images", () => can({ action: "images" }))
-  const { data: showUsers } = useSWR("/can/users", () => can({ action: "users" }))
+  const client = useQueryClient()
+  const signOut = useMutation(
+    rpc.session.signOut.mutationOptions({
+      onSuccess: () => {
+        client.clear()
+        window.location.replace("/cms/login")
+      },
+      onError: reportError,
+    }),
+  )
+  const showComponents = useCan({ action: "components" })
+  const showReleases = useCan({ action: "releases" })
+  const showImages = useCan({ action: "images" })
+  const showUsers = useCan({ action: "users" })
 
   return (
     <div
@@ -68,7 +77,7 @@ export const Menu = ({
           </Link>
         )}
         <ModeToggle className="h-6" />
-        <Button size="sm" onClick={() => signOut()}>
+        <Button size="sm" disabled={signOut.isPending} onClick={() => signOut.mutate(undefined)}>
           Sign Out
         </Button>
       </div>

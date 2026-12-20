@@ -1,17 +1,18 @@
 "use client"
 
 import type { Config, Data } from "@puckeditor/core"
-import { useState } from "react"
+import { toast } from "@tohuhono/ui/toast"
+import { useState, useRef } from "react"
 
-import { useBrowserDraftsReady, useLocalData } from "../hooks/use-local-data"
-import { useOberonActions, useOberonNavigation } from "../hooks/use-oberon"
+import { useClientReady, useLocalData } from "../hooks/use-local-data"
+import { useOberonActions, useRefresh } from "../hooks/use-oberon"
 import type {
   OberonEditorComponent,
   OberonRelease,
-  OberonReleaseEntry,
   OberonRevisionMeta,
   SharedComponentLibrary,
 } from "../lib/dtd"
+import { rpc } from "../lib/rpc-client"
 import { pruneSharedExposures } from "../lib/shared-components"
 import { Header } from "./editor/header"
 import { HistoryPanel } from "./editor/history-panel"
@@ -21,58 +22,89 @@ import { useSidebarTab, type SidebarTab } from "./editor/sidebar"
 import { EditorWorkspace } from "./editor/workspace"
 
 function useEditorLifecycle(component: OberonEditorComponent, config: Config) {
-  const { publishComponent, saveRevision, unpublishComponent, restoreRevision, updateRelease } =
-    useOberonActions()
-  const { refresh } = useOberonNavigation()
+  const { components, revisions, releases } = useOberonActions()
+  const refresh = useRefresh(rpc.components.key(), rpc.revisions.key())
+  const refreshPublished = useRefresh(rpc.components.key(), rpc.revisions.key(), rpc.pages.key())
+  const refreshStaged = useRefresh(rpc.components.key(), rpc.revisions.key(), rpc.releases.key())
+  const changed = useRef(0)
   const [localData, setLocalData] = useLocalData(component.key, config)
   const [editorData] = useState(() => localData ?? component.data)
 
   const prepareData = (nextData: Data) =>
     component.type === "shared" ? pruneSharedExposures(nextData, config) : nextData
 
+  const retryRevision = useRef<{ version: number; revisionId: string } | null>(null)
+  const save = async (nextData: Data) => {
+    const version = changed.current
+    const saved = await revisions.save({ componentKey: component.key, data: prepareData(nextData) })
+    if (version === changed.current) setLocalData(null)
+    retryRevision.current = { version, revisionId: saved.revisionId }
+    return saved.revisionId
+  }
+  const revisionForWrite = (data: Data) =>
+    retryRevision.current?.version === changed.current
+      ? retryRevision.current.revisionId
+      : save(data)
   const onSave = async (nextData: Data) => {
-    await saveRevision({ componentKey: component.key, data: prepareData(nextData) })
-    setLocalData(null)
-    refresh()
+    await save(nextData)
+    retryRevision.current = null
+    toast({ title: "Saved revision" })
+    await refresh()
   }
-
   const onStage = async (nextData: Data, release: OberonRelease) => {
-    const saved = await saveRevision({ componentKey: component.key, data: prepareData(nextData) })
-    const entry: OberonReleaseEntry = {
-      ...release.entries[component.key],
-      publication: { action: "publish", revisionId: saved.revisionId },
+    const revisionId = await revisionForWrite(nextData)
+    try {
+      await releases.update({
+        id: release.id,
+        entries: {
+          ...release.entries,
+          [component.key]: {
+            ...release.entries[component.key],
+            publication: { action: "publish", revisionId },
+          },
+        },
+      })
+      retryRevision.current = null
+      toast({ title: "Updated release" })
+    } catch {
+      throw new Error("Revision saved. Could not stage it in the Release.")
+    } finally {
+      await refreshStaged()
     }
-    await updateRelease({
-      id: release.id,
-      entries: {
-        ...release.entries,
-        [component.key]: entry,
-      },
-    })
-    setLocalData(null)
-    refresh()
   }
-
   const onPublish = async (nextData: Data) => {
-    await publishComponent({ key: component.key, data: prepareData(nextData) })
-    setLocalData(null)
-    refresh()
+    const revisionId = await revisionForWrite(nextData)
+    try {
+      await components.publish({ key: component.key, revisionId })
+      retryRevision.current = null
+      toast({ title: "Successfully published " + (component.path ?? component.key) })
+    } catch {
+      throw new Error("Revision saved. Could not publish it.")
+    } finally {
+      await refreshPublished()
+    }
   }
-
   const onUnpublish = async () => {
-    await unpublishComponent({ key: component.key })
-    refresh()
+    await components.unpublish({ key: component.key })
+    toast({ title: "Unpublished component" })
+    await refreshPublished()
   }
-
+  const [restored, setRestored] = useState<{ data: Data; revisionId: string }>()
   const onRestore = async (revisionId: string) => {
-    await restoreRevision({ componentKey: component.key, revisionId })
+    const saved = await revisions.restore({ componentKey: component.key, revisionId })
     setLocalData(null)
-    refresh()
+    retryRevision.current = null
+    setRestored(saved)
+    toast({ title: "Restored revision as new unpublished Revision" })
+    await refresh()
   }
-
   return {
-    editorData,
-    setLocalData,
+    editorData: restored?.data ?? editorData,
+    workspaceKey: restored?.revisionId,
+    setLocalData: (data: Data) => {
+      changed.current++
+      setLocalData(data)
+    },
     onSave,
     onStage,
     onPublish,
@@ -90,9 +122,9 @@ export function Editor(props: {
   returnTo: string | null
 }) {
   const { activeTab, setActiveTab } = useSidebarTab()
-  return useBrowserDraftsReady() ? (
+  return useClientReady() ? (
     <ComponentEditor
-      key={`${props.component.key}:${props.component.revisionId}`}
+      key={props.component.key}
       activeTab={activeTab}
       setActiveTab={setActiveTab}
       {...props}
@@ -113,12 +145,21 @@ function ComponentEditor({
   activeTab: SidebarTab
   setActiveTab: (tab: SidebarTab) => void
 }) {
-  const { editorData, setLocalData, onSave, onStage, onPublish, onUnpublish, onRestore } =
-    useEditorLifecycle(component, config)
+  const {
+    editorData,
+    workspaceKey,
+    setLocalData,
+    onSave,
+    onStage,
+    onPublish,
+    onUnpublish,
+    onRestore,
+  } = useEditorLifecycle(component, config)
   const componentPath = component.path ?? component.key
 
   return (
     <EditorWorkspace
+      key={workspaceKey}
       config={config}
       data={editorData}
       metadata={component.type === "shared" ? { sharedComponentStack: [component.key] } : undefined}

@@ -1,0 +1,20 @@
+# Core owns the CMS HTTP Handler
+
+This decision supersedes [ADR 0004](0004-per-action-transport-exports.md). Per-action host bindings
+required source edits after package upgrades. Both Framework integrations now pass requests through
+the existing Handler route. After the one-time host migration, upgrade packages and rebuild to get
+new operations.
+
+Core selects each callable operation in a resource router. Each oRPC procedure validates its input
+with Zod. The client derives types from the router. The private protocol can change with the
+package. Server callers use the same authorised operations through `createActionHandler`. The
+Adapter and Plugin contracts stay independent of oRPC and TanStack Query.
+
+The Fetch Handler accepts POST with CSRF protection. Its interceptor checks Site read permission
+before it decodes the body. The host or reverse proxy limits body size. The operation checks its own
+permission with request authority from the Framework. Permission errors return 403. Other expected
+errors return 400. Hide unexpected errors and prevent shared caching.
+
+Keep authentication, file upload and Release preview in their specialised Handlers. Resolve public
+Pages directly on the server. In TanStack Start, construct server actions inside the server function
+so the browser never imports the Adapter.

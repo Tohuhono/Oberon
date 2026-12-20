@@ -20,6 +20,5 @@ export function createCmsClient(
   )
 }
 
-export const rpc = createTanstackQueryUtils(
-  createCmsClient(() => `${window.location.origin}${CMS_RPC_PATH}`),
-)
+export const actions = createCmsClient(() => window.location.origin + CMS_RPC_PATH)
+export const rpc = createTanstackQueryUtils(actions)

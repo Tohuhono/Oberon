@@ -5,6 +5,8 @@ import { defineConfig } from "../index"
 import {
   INITIAL_DATA,
   NotImplementedError,
+  ResponseError,
+  type OberonImage,
   type MigrationResult,
   type OberonAdapter,
   type OberonClientConfig,
@@ -85,10 +87,9 @@ describe("adapter handlers", { tags: ["ai", "feature-runtime-composition"] }, ()
     const actionHandler = createActionHandler(adapter)
 
     await expect(adapter.getAllUsers()).resolves.toHaveLength(1)
-    await expect(actionHandler.getAllUsers()).resolves.toEqual({
-      status: "error",
-      message: "You do not have permission to perform this action",
-    })
+    await expect(actionHandler.getAllUsers()).rejects.toThrow(
+      "You do not have permission to perform this action",
+    )
   })
 
   it("keeps Page, Component and Release permissions independent", async () => {
@@ -111,16 +112,12 @@ describe("adapter handlers", { tags: ["ai", "feature-runtime-composition"] }, ()
         plugins: [plugin],
       }),
     )
-    const denied = { status: "error", message: "You do not have permission to perform this action" }
-    await expect(actions.listComponents({ type: "shared" })).resolves.toMatchObject({
-      status: "success",
-    })
-    await expect(actions.listRevisions({ componentKey: "page-home" })).resolves.toMatchObject({
-      status: "success",
-    })
-    await expect(actions.deleteComponent({ key: "page-home" })).resolves.toEqual(denied)
-    await expect(actions.listReleases()).resolves.toEqual(denied)
-    await expect(actions.createRelease({ title: "Draft" })).resolves.toEqual(denied)
+    const denied = "You do not have permission to perform this action"
+    await expect(actions.listComponents({ type: "shared" })).resolves.toEqual([])
+    await expect(actions.listRevisions({ componentKey: "page-home" })).resolves.toEqual([])
+    await expect(actions.deleteComponent({ key: "page-home" })).rejects.toThrow(denied)
+    await expect(actions.listReleases()).rejects.toThrow(denied)
+    await expect(actions.createRelease({ title: "Draft" })).rejects.toThrow(denied)
   })
 
   it("keeps Component metadata private while allowing public Page lookup", async () => {
@@ -146,25 +143,18 @@ describe("adapter handlers", { tags: ["ai", "feature-runtime-composition"] }, ()
       message: "You do not have permission to perform this action",
     })
     const actions = createActionHandler(adapter)
-    const denied = {
-      status: "error",
-      message: "You do not have permission to perform this action",
-    }
+    const denied = "You do not have permission to perform this action"
 
-    await expect(actions.getAllPaths()).resolves.toMatchObject({ status: "success" })
-    await expect(actions.listComponents({ type: "page" })).resolves.toEqual(denied)
-    await expect(actions.getComponent({ key: "page-home" })).resolves.toEqual(denied)
+    await expect(actions.getAllPaths()).resolves.toEqual([])
+    await expect(actions.listComponents({ type: "page" })).rejects.toThrow(denied)
+    await expect(actions.getComponent({ key: "page-home" })).rejects.toThrow(denied)
 
     user = { id: "user-1", email: "user@example.com", role: "user" }
     await expect(client.pages.list()).resolves.toEqual([
       { path: "/welcome", componentKey: "page-home" },
     ])
-    await expect(actions.listComponents({ type: "page" })).resolves.toMatchObject({
-      status: "success",
-    })
-    await expect(actions.getComponent({ key: "page-home" })).resolves.toMatchObject({
-      status: "success",
-    })
+    await expect(actions.listComponents({ type: "page" })).resolves.toEqual([])
+    await expect(actions.getComponent({ key: "page-home" })).resolves.toBeNull()
   })
 
   it("rejects unauthorised, invalid and cross-site Page creation before writing", async () => {
@@ -211,6 +201,61 @@ describe("adapter handlers", { tags: ["ai", "feature-runtime-composition"] }, ()
     expect(createComponent).not.toHaveBeenCalled()
   })
 
+  it("preserves Image metadata and maps only expected errors through the mounted Handler", async () => {
+    const images: OberonImage[] = []
+    const user = { id: "editor", email: "editor@example.com", role: "admin" }
+    const adapter = initAdapter({
+      client: fromPartial<OberonClientConfig>({ version: 1, components: {} }),
+      plugins: [
+        () => ({
+          name: "image-storage",
+          adapter: {
+            getCurrentUser: () => async () => user,
+            addImage: () => async (image) => {
+              images.push(image)
+            },
+            getAllImages: () => async () => images,
+            deleteImage:
+              () =>
+              async ({ key }) => {
+                if (key === "protected") throw new ResponseError("Image in use")
+                throw new Error("private database details")
+              },
+          },
+        }),
+      ],
+    })
+    const client = createCmsClient("http://localhost/cms/api/rpc", (request) =>
+      adapter.handleRequest(request, { method: "POST", path: "rpc" }),
+    )
+    const image = await client.images.add({
+      key: "image",
+      url: "/images/a.webp",
+      alt: "$1 <b>“hello”</b> 🥐",
+      size: 42,
+      width: 4,
+      height: 2,
+      updatedBy: "forged",
+      updatedAt: new Date(0),
+    })
+    expect(image.updatedBy).toBe(user.email)
+    expect(image.updatedAt).toBeInstanceOf(Date)
+    expect(image.alt).toBe("$1 <b>“hello”</b> 🥐")
+    await expect(client.images.list()).resolves.toEqual([image])
+    await expect(client.images.delete({ key: "protected" })).rejects.toMatchObject({
+      status: 400,
+      message: "Image in use",
+    })
+    await expect(client.images.delete({ key: "other" })).rejects.toMatchObject({
+      status: 500,
+      message: expect.not.stringContaining("private database details"),
+    })
+    const response = await adapter.handleRequest(
+      new Request("http://localhost/cms/api/rpc/images/delete"),
+      { method: "GET", path: "rpc" },
+    )
+    expect(response.status).toBe(405)
+  })
   it("exposes missing routing capabilities as NotImplementedError adapter methods", () => {
     const adapter = initAdapter({
       client: fromPartial<OberonClientConfig>({ version: 1, components: {} }),
@@ -555,6 +600,7 @@ describe(
         name: "memory-migration-plugin",
         version: "1.0.0",
         adapter: {
+          getCurrentUser: () => async () => migrationUser,
           listComponents: () => async (type) =>
             [...store.values()]
               .filter((component) => !type || component.type === type)
@@ -629,6 +675,31 @@ describe(
           { name: "disabled-plugin", version: "0.1.0", disabled: true },
         ],
       })
+    })
+
+    it("distinguishes a denied migration from a terminal stream failure", async () => {
+      let user: OberonUser = { ...migrationUser, role: "user" }
+      const adapter = initAdapter({
+        client: fromPartial<OberonClientConfig>({ version: 1, components: {} }),
+        plugins: [
+          () => ({
+            name: "unavailable-site",
+            adapter: {
+              getCurrentUser: () => async () => user,
+              getSite: () => async () => {
+                throw new ResponseError("Cannot read Site state")
+              },
+            },
+          }),
+        ],
+      })
+      const client = createCmsClient("http://localhost/cms/api/rpc", (request) =>
+        adapter.handleRequest(request, { method: "POST", path: "rpc" }),
+      )
+      await expect(client.site.migrate()).rejects.toMatchObject({ status: 403 })
+      user = migrationUser
+      const stream = await client.site.migrate()
+      await expect(stream.next()).rejects.toThrow("Cannot read Site state")
     })
 
     it("returns no pending migrations when Site state is current or empty", async () => {
@@ -733,8 +804,11 @@ describe(
         plugins: [plugin],
       })
 
-      const chunks = await collectMigrationChunks(adapter)
-
+      const client = createCmsClient("http://localhost/cms/api/rpc", (request) =>
+        adapter.handleRequest(request, { method: "POST", path: "rpc" }),
+      )
+      const chunks = []
+      for await (const chunk of await client.site.migrate()) chunks.push(chunk)
       expect(chunks).toEqual([
         { type: "transform", key: "page-home", status: "success" },
         { type: "summary", total: 1, success: ["page-home"], error: [] },

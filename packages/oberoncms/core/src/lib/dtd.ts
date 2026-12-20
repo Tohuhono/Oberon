@@ -653,18 +653,6 @@ export type OberonPlugin = (context: OberonPluginContext) => OberonPluginBase & 
   adapter?: OberonPluginAdapterHooks
 }
 
-export type OberonResponse<T = unknown> = Promise<
-  | {
-      status: "success"
-      result: T
-      message?: string
-    }
-  | {
-      status: "error"
-      message: string
-    }
->
-
 export const GetAllImagesSchema = z.undefined()
 export const ListComponentsSchema = z.object({ type: ComponentTypeSchema })
 export const ListReleasesSchema = z.undefined()
@@ -676,98 +664,11 @@ export const SignOutSchema = z.undefined()
 
 export const ResolvePathSchema = z.object({ path: z.string() })
 
-export type OberonServerActions = {
-  resolvePath: (
-    data: z.infer<typeof ResolvePathSchema>,
-  ) => Promise<{ path: string; data: PageData }>
-  addComponent: (
-    component: z.infer<typeof AddComponentSchema>,
-  ) => OberonResponse<OberonComponentRecord>
-  addImage: (data: OberonImage) => OberonResponse<OberonImage[]>
-  addUser: (data: z.infer<typeof AddUserSchema>) => OberonResponse<OberonUser | null>
-  deleteComponent: (data: z.infer<typeof DeleteComponentSchema>) => OberonResponse<void>
-  deleteImage: (data: z.infer<typeof DeleteImageSchema>) => OberonResponse<void>
-  deleteUser: (
-    data: z.infer<typeof DeleteUserSchema>,
-  ) => OberonResponse<Pick<OberonUser, "id"> | null>
-  can: (data: z.infer<typeof CanSchema>) => OberonResponse<boolean>
-  changeRole: (
-    data: z.infer<typeof ChangeRoleSchema>,
-  ) => OberonResponse<Pick<OberonUser, "role" | "id"> | null>
-  getAllImages: (data?: z.infer<typeof GetAllImagesSchema>) => OberonResponse<OberonImage[]>
-  listComponents: (
-    data: z.infer<typeof ListComponentsSchema>,
-  ) => OberonResponse<OberonComponentMeta[]>
-  getAllPaths: (
-    data?: z.infer<typeof GetAllPathsSchema>,
-  ) => OberonResponse<Array<{ path: string[] }>>
-  getAllUsers: (data?: z.infer<typeof GetAllUsersSchema>) => OberonResponse<OberonUser[]>
-  getConfig: (data?: z.infer<typeof GetConfigSchema>) => OberonResponse<OberonSiteConfig>
-  getComponent: (
-    data: z.infer<typeof GetComponentSchema>,
-  ) => OberonResponse<OberonComponentRecord | null>
-  getRevision: (data: z.infer<typeof GetRevisionSchema>) => OberonResponse<OberonRevision | null>
-  listRevisions: (data: z.infer<typeof ListRevisionsSchema>) => OberonResponse<OberonRevisionMeta[]>
-  saveRevision: (data: z.infer<typeof SaveRevisionSchema>) => OberonResponse<OberonRevision>
-  restoreRevision: (data: z.infer<typeof RestoreRevisionSchema>) => OberonResponse<OberonRevision>
-  renamePage: (data: z.infer<typeof RenamePageSchema>) => OberonResponse<OberonPageMapping>
-  migrateData: (
-    data?: z.infer<typeof MigrateDataSchema>,
-  ) => OberonResponse<StreamResponseChunk<TransformResult | MigrationResult>>
-  publishComponent: (
-    data: z.infer<typeof PublishComponentSchema>,
-  ) => OberonResponse<{ key: string; revisionId: string }>
-  unpublishComponent: (data: z.infer<typeof UnpublishComponentSchema>) => OberonResponse<void>
-  createRelease: (data: z.infer<typeof CreateReleaseSchema>) => OberonResponse<OberonRelease>
-  getRelease: (data: z.infer<typeof GetReleaseSchema>) => OberonResponse<OberonRelease | null>
-  listReleases: (data?: z.infer<typeof ListReleasesSchema>) => OberonResponse<OberonRelease[]>
-  updateRelease: (data: z.infer<typeof UpdateReleaseSchema>) => OberonResponse<OberonRelease>
-  deleteRelease: (data: z.infer<typeof DeleteReleaseSchema>) => OberonResponse<void>
-  publishRelease: (
-    data: z.infer<typeof PublishReleaseSchema>,
-  ) => OberonResponse<PublishedReleaseResult>
-  signIn: (data: z.infer<typeof SignInSchema>) => OberonResponse<void>
-  signOut: (data?: z.infer<typeof SignOutSchema>) => OberonResponse<void>
-}
-
-/*
- * Context
- */
-
-export type ReleaseListContextData = {
-  releases: OberonRelease[]
-  pages: OberonPageMapping[]
-  sharedComponents: OberonSharedComponentRecord[]
-}
-
-type DescriminatedContext =
-  | {
-      action: "edit"
-      data: OberonEditorComponent
-      sharedComponents: SharedComponentLibrary
-      revisions: OberonRevisionMeta[]
-      releases: OberonRelease[]
-      returnTo: string | null
-    }
-  | {
-      action: "preview"
-      data: OberonEditorComponent
-      sharedComponents: SharedComponentLibrary
-    }
-  | { action: "users"; data: OberonUser[] }
-  | { action: "images"; data: OberonImage[] }
-  | { action: "pages"; data: null }
-  | { action: "library"; data: OberonSharedComponentRecord[] }
-  | { action: "releases"; data: ReleaseListContextData }
-  | { action: "site"; data: OberonSiteConfig }
-  | {
-      action: "login"
-      data: { callbackUrl: string; email: string; token: string }
-    }
-
-export type OberonClientContext = DescriminatedContext & {
-  slug: string
-}
+export type OberonClientContext = { slug: string } & (
+  | { action: "login"; data: { callbackUrl: string; email: string; token: string } }
+  | { action: "edit" | "preview"; returnTo: string | null; revisionId?: string }
+  | { action: "pages" | "library" | "releases" | "users" | "images" | "site" }
+)
 
 const OberonQueryParamValueSchema = z.union([z.string(), z.number(), z.boolean()]).transform(String)
 
@@ -793,17 +694,7 @@ export type OberonNavigation = {
   refresh: () => void
 }
 
-type UnwrappedResult<TResponse> =
-  TResponse extends OberonResponse<infer TResult> ? TResult : Awaited<TResponse>
-
-export type OberonClientActions = {
-  [Key in keyof OberonServerActions]: (
-    ...props: Parameters<OberonServerActions[Key]>
-  ) => Promise<UnwrappedResult<ReturnType<OberonServerActions[Key]>>>
-}
-
 export type OberonContext = {
-  actions: OberonClientActions
   context: OberonClientContext
   navigation: OberonNavigation
 }

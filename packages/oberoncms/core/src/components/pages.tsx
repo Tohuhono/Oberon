@@ -7,23 +7,22 @@ import { Form, FormControl, FormField, FormItem, FormMessage } from "@tohuhono/u
 import { Grid, GridHeading } from "@tohuhono/ui/grid"
 import { Input } from "@tohuhono/ui/input"
 import { Link } from "@tohuhono/ui/link"
-import { toast } from "@tohuhono/ui/toast"
-import { useOptimistic, useState, useTransition } from "react"
+import { useState, useRef } from "react"
 import { useForm } from "react-hook-form"
 import type { z } from "zod"
 
 import { clearLocalData } from "../hooks/use-local-data"
-import { useOberonActions } from "../hooks/use-oberon"
+import { reportError, useCan } from "../hooks/use-oberon"
 import { AddPageSchema, PagePathSchema, type OberonPageMapping } from "../lib/dtd"
 import { rpc } from "../lib/rpc-client"
 import { parsePagePath } from "../lib/utils"
 import { ConfirmDialog } from "./confirm-dialog"
 
-function copyPath(optimisticPages: OberonPageMapping[], path: string) {
+function copyPath(pages: OberonPageMapping[], path: string) {
   let iterator = 0
   let newPath = `${path}_copy`
 
-  while (optimisticPages.some((page) => page.path === newPath)) {
+  while (pages.some((page) => page.path === newPath)) {
     newPath = `${path}_copy_${++iterator}`
   }
 
@@ -38,99 +37,68 @@ function useOberonPages() {
     resolver: zodResolver(AddPageSchema),
     defaultValues: { path: "" },
   })
+  const refresh = async () => {
+    try {
+      await Promise.all(
+        [pagesQuery, { queryKey: rpc.components.key() }, { queryKey: rpc.releases.key() }].map(
+          (key) => client.invalidateQueries(key, { throwOnError: true }),
+        ),
+      )
+    } catch {
+      form.setError("root.refresh", { message: "Page saved. Could not refresh Pages." })
+    }
+  }
   const add = useMutation(
     rpc.pages.add.mutationOptions({
-      onSuccess: async () => {
+      onSuccess: () => {
         form.reset()
-        try {
-          await client.invalidateQueries(pagesQuery, { throwOnError: true })
-        } catch {
-          form.setError("root.refresh", { message: "Page saved. Could not refresh Pages." })
-        }
+        return refresh()
       },
       onError: (error) => form.setError("path", { message: error.message }),
     }),
   )
-
-  // Legacy optimistic state for copy/rename/delete until those mutations migrate to RPC (#453).
-  const { deleteComponent, addComponent, getComponent, getRevision, renamePage } =
-    useOberonActions()
-  const [optimisticPages, optimisticPageUpdate] = useOptimistic<
-    Array<OberonPageMapping & { pending?: boolean }>
-  >(list.data ?? [])
-  const [isPending, startTransition] = useTransition()
-  const pages: Array<OberonPageMapping & { pending?: boolean }> = add.isPending
-    ? [
-        ...optimisticPages.filter((page) => page.path !== add.variables.path),
-        { componentKey: `pending:${add.variables.path}`, path: add.variables.path, pending: true },
-      ]
-    : optimisticPages
-
+  const copy = useMutation(
+    rpc.pages.copy.mutationOptions({ onSuccess: refresh, onError: reportError }),
+  )
+  const rename = useMutation(rpc.pages.rename.mutationOptions({ onSuccess: refresh }))
+  const remove = useMutation(
+    rpc.components.delete.mutationOptions({
+      onSuccess: async (_, target) => {
+        clearLocalData(target.key)
+        const path = list.data?.find((page) => page.componentKey === target.key)?.path
+        if (path) clearLocalData(path)
+        await refresh()
+      },
+    }),
+  )
+  const pendingPath = add.isPending
+    ? add.variables.path
+    : copy.isPending
+      ? copy.variables.path
+      : undefined
+  const pages = list.data ?? []
+  const isPending =
+    add.isPending || copy.isPending || rename.isPending || remove.isPending || !list.isSuccess
   return {
     form,
     list,
+    pages,
+    isPending,
+    pendingPath,
     addPage: form.handleSubmit((data) => add.mutate(data)),
     retry: async () => {
-      const result = await list.refetch()
-      if (result.isSuccess) form.clearErrors("root.refresh")
+      if ((await list.refetch()).isSuccess) form.clearErrors("root.refresh")
     },
-    pages,
-    isPending: isPending || add.isPending || !list.isSuccess,
-    copyPage: (source: OberonPageMapping) => {
-      startTransition(async () => {
-        const newPath = copyPath(pages, source.path)
-        optimisticPageUpdate([
-          ...optimisticPages,
-          { componentKey: `pending:${newPath}`, path: newPath, pending: true },
-        ])
-        const component = await getComponent({ key: source.componentKey })
-        const revision =
-          component &&
-          (await getRevision({
-            componentKey: source.componentKey,
-            revisionId: component.latestRevisionId,
-          }))
-        if (!revision) {
-          toast({
-            variant: "destructive",
-            title: "Could not copy the Page. The source Page or Revision is missing.",
-          })
-          return
-        }
-        await addComponent({ path: newPath, type: "page", data: revision.data })
-        await client.invalidateQueries(pagesQuery)
-      })
+    copyPage: (source: OberonPageMapping) =>
+      copy.mutate({ componentKey: source.componentKey, path: copyPath(pages, source.path) }),
+    renamePage: async (target: OberonPageMapping, newPath: string) => {
+      await rename.mutateAsync({ oldPath: target.path, newPath })
     },
-    renamePage: (target: OberonPageMapping, newPath: string) => {
-      startTransition(async () => {
-        optimisticPageUpdate(
-          optimisticPages.map((page) =>
-            page.componentKey === target.componentKey
-              ? { ...page, path: newPath, pending: true }
-              : page,
-          ),
-        )
-        await renamePage({ oldPath: target.path, newPath })
-        await client.invalidateQueries(pagesQuery)
-      })
-    },
-    deletePage: (target: OberonPageMapping) => {
-      startTransition(async () => {
-        optimisticPageUpdate(
-          optimisticPages.map((page) =>
-            page.componentKey === target.componentKey ? { ...page, pending: true } : page,
-          ),
-        )
-        await deleteComponent({ key: target.componentKey })
-        clearLocalData(target.componentKey)
-        clearLocalData(target.path)
-        await client.invalidateQueries(pagesQuery)
-      })
-    },
+    deletePage: (target: OberonPageMapping) => remove.mutateAsync({ key: target.componentKey }),
   }
 }
 
-function useInlinePageRename(path: string, onRename: (newPath: string) => void) {
+function useInlinePageRename(path: string, onRename: (newPath: string) => Promise<void>) {
   const [isEditing, setIsEditing] = useState(false)
   const [draftPath, setDraftPath] = useState(path)
   const [error, setError] = useState<string | null>(null)
@@ -147,8 +115,9 @@ function useInlinePageRename(path: string, onRename: (newPath: string) => void) 
     setError(null)
   }
 
-  const commit = () => {
-    if (!isEditing) return
+  const committing = useRef(false)
+  const commit = async () => {
+    if (!isEditing || committing.current) return
     if (draftPath === path) {
       cancel()
       return
@@ -158,9 +127,16 @@ function useInlinePageRename(path: string, onRename: (newPath: string) => void) 
       setError(parsed.error.issues[0]?.message ?? "Invalid page path")
       return
     }
-    setIsEditing(false)
-    setError(null)
-    onRename(parsed.data)
+    try {
+      committing.current = true
+      await onRename(parsed.data)
+      setIsEditing(false)
+      setError(null)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not rename Page")
+    } finally {
+      committing.current = false
+    }
   }
 
   return {
@@ -184,7 +160,7 @@ function EditablePagePath({
 }: {
   path: string
   pending?: boolean
-  onRename: (newPath: string) => void
+  onRename: (newPath: string) => Promise<void>
 }) {
   const { isEditing, draftPath, error, startEditing, cancel, commit, updateDraft } =
     useInlinePageRename(path, onRename)
@@ -237,13 +213,19 @@ function PageRow({
 }: {
   path: string
   pending?: boolean
-  onCopy: () => void
-  onRename: (newPath: string) => void
-  onDelete: () => void
+  onCopy?: () => void
+  onRename?: (newPath: string) => Promise<void>
+  onDelete?: () => Promise<void>
 }) {
   return (
     <>
-      <EditablePagePath path={path} pending={pending} onRename={onRename} />
+      {onRename ? (
+        <EditablePagePath path={path} pending={pending} onRename={onRename} />
+      ) : (
+        <Button variant="ghost" size="link" disabled>
+          {path}
+        </Button>
+      )}
       {pending ? (
         <Button size="sm" disabled>
           Edit
@@ -261,61 +243,81 @@ function PageRow({
         Copy
       </Button>
 
-      <ConfirmDialog
-        trigger={
-          <Button
-            aria-label={`Delete ${path}`}
-            variant="destructive"
-            size="sm"
-            disabled={pending}
-          />
-        }
-        triggerLabel="Delete"
-        title="Delete Page?"
-        description={`This permanently deletes ${path} and its Revision history.`}
-        confirmLabel="Delete"
-        disabled={pending}
-        onConfirm={onDelete}
-      />
+      {onDelete ? (
+        <ConfirmDialog
+          trigger={
+            <Button
+              aria-label={`Delete ${path}`}
+              variant="destructive"
+              size="sm"
+              disabled={pending}
+            />
+          }
+          triggerLabel="Delete"
+          title="Delete Page?"
+          description={`This permanently deletes ${path} and its Revision history.`}
+          confirmLabel="Delete"
+          disabled={pending}
+          onConfirm={onDelete}
+        />
+      ) : (
+        <Button size="sm" disabled aria-label={"Delete " + path}>
+          Delete
+        </Button>
+      )}
     </>
   )
 }
 
 export function Pages() {
-  const { form, pages, list, addPage, retry, isPending, deletePage, copyPage, renamePage } =
-    useOberonPages()
+  const canWrite = useCan({ action: "components", permission: "write" })
+  const canRename = useCan({ action: "pages", permission: "write" })
+  const {
+    form,
+    pages,
+    pendingPath,
+    list,
+    addPage,
+    retry,
+    isPending,
+    deletePage,
+    copyPage,
+    renamePage,
+  } = useOberonPages()
 
   return (
     <Grid className="grid-cols-[1fr_auto_auto_auto]">
       <GridHeading>Path</GridHeading>
       <GridHeading className="col-span-3" />
-      <Form {...form}>
-        <form className="contents" onSubmit={addPage}>
-          <FormField
-            control={form.control}
-            name="path"
-            render={({ field }) => (
-              <FormItem className="row-span-2">
-                <FormControl>
-                  <Input
-                    aria-label="Page path"
-                    placeholder=""
-                    disabled={isPending}
-                    {...field}
-                    onChange={(e) => {
-                      field.onChange(parsePagePath(e.currentTarget.value))
-                    }}
-                  />
-                </FormControl>
-                <FormMessage role="alert">{form.formState.errors.path?.message}</FormMessage>
-              </FormItem>
-            )}
-          />
-          <Button type="submit" className="col-span-3 row-span-2" disabled={isPending}>
-            Add Page
-          </Button>
-        </form>
-      </Form>
+      {canWrite && (
+        <Form {...form}>
+          <form className="contents" onSubmit={addPage}>
+            <FormField
+              control={form.control}
+              name="path"
+              render={({ field }) => (
+                <FormItem className="row-span-2">
+                  <FormControl>
+                    <Input
+                      aria-label="Page path"
+                      placeholder=""
+                      disabled={isPending}
+                      {...field}
+                      onChange={(e) => {
+                        field.onChange(parsePagePath(e.currentTarget.value))
+                      }}
+                    />
+                  </FormControl>
+                  <FormMessage role="alert">{form.formState.errors.path?.message}</FormMessage>
+                </FormItem>
+              )}
+            />
+            <Button type="submit" className="col-span-3 row-span-2" disabled={isPending}>
+              Add Page
+            </Button>
+          </form>
+        </Form>
+      )}
       {list.isPending && (
         <p role="status" className="col-span-4">
           Loading Pages…
@@ -331,17 +333,27 @@ export function Pages() {
           </Button>
         </div>
       )}
-      {list.isSuccess &&
-        pages.map((page) => (
-          <PageRow
-            key={page.componentKey}
-            path={page.path}
-            pending={page.pending}
-            onCopy={() => copyPage(page)}
-            onRename={(newPath) => renamePage(page, newPath)}
-            onDelete={() => deletePage(page)}
-          />
-        ))}
+      {(list.isSuccess ||
+        (list.isRefetchError && !("status" in list.error && list.error.status === 403))) &&
+        pages
+          .filter((page) => page.path !== pendingPath)
+          .map((page) =>
+            canWrite ? (
+              <PageRow
+                key={page.componentKey}
+                path={page.path}
+                pending={isPending}
+                onCopy={() => copyPage(page)}
+                onRename={canRename ? (newPath) => renamePage(page, newPath) : undefined}
+                onDelete={() => deletePage(page)}
+              />
+            ) : (
+              <span className="col-span-4" key={page.componentKey}>
+                {page.path}
+              </span>
+            ),
+          )}
+      {pendingPath && <PageRow pending path={pendingPath} />}
     </Grid>
   )
 }

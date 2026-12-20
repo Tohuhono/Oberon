@@ -1,38 +1,15 @@
 import type { OberonImage } from "@oberoncms/core"
 import { useOberonImages } from "@oberoncms/core/editor"
 import { FieldLabel } from "@puckeditor/core"
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useState } from "react"
 import { useDropzone } from "react-dropzone"
-const useImages = (value: OberonImage | null, onChange: (value: OberonImage | null) => void) => {
-  const { images, loading, addImage } = useOberonImages()
-
-  const [imageKey, setImageKey] = useState<OberonImage["key"] | "">(value?.key || "")
-
-  useEffect(() => {
-    if (!imageKey) {
-      return onChange(null)
-    }
-
-    onChange(images?.find((image) => image.key === imageKey) || null)
-  }, [images, imageKey, onChange])
-
-  return {
-    images,
-    loading,
-    imageKey,
-    setImageKey,
-    addImage,
-  }
-}
-
 export const ImageField = ({
-  value,
   onChange,
 }: {
   value: OberonImage | null
   onChange: (value: OberonImage | null) => void
 }) => {
-  const { images, loading, setImageKey, addImage } = useImages(value, onChange)
+  const { images, loading, addImage, error: loadError, retry } = useOberonImages()
 
   const onDrop = useCallback(
     async (acceptedFiles: File[]) => {
@@ -51,7 +28,7 @@ export const ImageField = ({
           if (response.ok) {
             const { key, alt, size, url, width, height } = await response.json()
 
-            addImage({
+            const saved = await addImage({
               key,
               url,
               alt,
@@ -62,7 +39,7 @@ export const ImageField = ({
               updatedBy: "unknown",
             })
 
-            setImageKey(key)
+            onChange(saved)
           } else {
             throw new Error("Failed to upload image")
           }
@@ -76,7 +53,7 @@ export const ImageField = ({
         }
       }
     },
-    [setImageKey, addImage],
+    [onChange, addImage],
   )
   const { getRootProps, getInputProps } = useDropzone({
     onDrop,
@@ -93,6 +70,14 @@ export const ImageField = ({
   const [pickerVisible, setPickerVisible] = useState(false)
   return (
     <div>
+      {loadError && (
+        <div role="alert">
+          Could not load Images.{" "}
+          <button type="button" onClick={() => retry()}>
+            Retry loading Images
+          </button>
+        </div>
+      )}
       <FieldLabel label="Image" />
       <button
         className="
@@ -143,20 +128,20 @@ export const ImageField = ({
       {pickerVisible && (
         <div className="mt-2 h-96 overflow-hidden">
           <div className="grid size-full grid-cols-1 gap-4 overflow-y-auto">
-            {images?.map(({ key, url, alt }) => (
+            {images?.map((image) => (
               <div
                 aria-label="image"
                 className="
                   relative h-48 w-full cursor-pointer overflow-hidden rounded-lg
                   border border-gray-300 bg-white p-4 shadow-md
                 "
-                key={key}
+                key={image.key}
                 onClick={() => {
-                  setImageKey(key)
+                  onChange(image)
                   setPickerVisible(false)
                 }}
               >
-                <img src={url} alt={alt} className="size-full object-cover" />
+                <img src={image.url} alt={image.alt} className="size-full object-cover" />
               </div>
             ))}
           </div>

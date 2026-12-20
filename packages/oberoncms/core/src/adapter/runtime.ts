@@ -509,7 +509,8 @@ export function composeAdapter(
       const { from, components: nextVersions, transforms } = getTransforms(site?.components, config)
 
       if (!transforms) {
-        return summary
+        yield summary
+        return
       }
 
       const migrationStartedAt = new Date()

@@ -9,9 +9,36 @@ these files in `oberon/`:
 | `config.ts`         | Server-only configuration and plugins               |
 | `adapter.ts`        | Runtime initialization                              |
 | `prebuild.ts`       | Database migrations and initial CMS data            |
-| `actions.ts`        | CMS actions for the selected framework              |
+| `actions.ts`        | Public Page resolution or the CMS route loader      |
 | `send.ts`           | Generated email plugin                              |
 | `database.ts`       | Generated database plugin, when you select `custom` |
+
+## Upgrade the CMS integration
+
+Upgrade Core, your Framework Plugin and the storage Plugins together. Compare your routes with the
+matching Starter app. Keep the existing catch-all Handler at `/cms/api` and the Auth Plugin. The
+Handler must accept POST, preserve request cookies and support streaming. Set a request size limit
+at the host or reverse proxy. Keep authenticated responses out of shared caches.
+
+1. Remove the per-action bindings from `oberon/actions.ts`. In Next.js, use
+   `createActionHandler(adapter).resolvePath({ path })` on the server for public Pages. Remove the
+   `actions` prop from `OberonProvider`.
+2. In TanStack Start, keep the CMS loader that calls `getOberonClientContext` in a server function.
+   Call `createActionHandler(adapter).resolvePath({ path })` inside the public Page server function.
+   Remove the `serverActions` prop from `TanstackOberonClientProvider`.
+3. Rebuild. Future CMS operations arrive with the package. Upgrade and rebuild to use them.
+
+These pre-release API changes remove `OberonServerActions` and `OberonResponse`. Server calls return
+results directly and throw on failure. The Adapter remains available for trusted code. In client
+extensions, import `useOberonActions` from `@oberoncms/core/provider/client` and call resource
+methods such as `actions.pages.list()` and `actions.revisions.save(input)`. Consume
+`await actions.site.migrate()` with `for await` after an explicit user action. Storage Plugins can
+await `addImage(image)` from `useOberonImages` and select the returned Image.
+
+The CMS loads live data in the browser. The route context contains route parameters. To preload
+Pages, set `preloadPages` on `OberonProvider` or pass the result of `prefetchPages(adapter)` from
+`@oberoncms/core/provider` as the client provider's `state`. Use this data only for the current
+request. Browser drafts now belong to a User. Save any pending browser drafts before the upgrade.
 
 ## Server configuration
 

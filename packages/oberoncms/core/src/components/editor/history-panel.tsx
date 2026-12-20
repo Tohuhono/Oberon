@@ -1,11 +1,12 @@
 "use client"
 
 import { InfoCircledIcon } from "@radix-ui/react-icons"
+import { useMutation, useIsMutating } from "@tanstack/react-query"
 import { Button } from "@tohuhono/ui/button"
 import { LocalDate } from "@tohuhono/ui/date"
 import { Popover, PopoverContent, PopoverTrigger } from "@tohuhono/ui/popover"
 
-import { useAsyncAction } from "../../hooks/use-async-action"
+import { reportError } from "../../hooks/use-oberon"
 import type { OberonRevisionMeta } from "../../lib/dtd"
 import { previewUrl } from "../../lib/utils"
 
@@ -54,7 +55,12 @@ export function HistoryPanel({
   revisions: OberonRevisionMeta[]
   onRestore: (revisionId: string) => Promise<void>
 }) {
-  const { isPending, run } = useAsyncAction()
+  const isPending = useIsMutating({ mutationKey: ["editor"] }) > 0
+  const { mutate: restore } = useMutation({
+    mutationKey: ["editor"],
+    onError: reportError,
+    mutationFn: onRestore,
+  })
 
   return (
     <div className="space-y-3">
@@ -119,7 +125,7 @@ export function HistoryPanel({
                     size="sm"
                     variant="outline"
                     disabled={isPending}
-                    onClick={() => run(() => onRestore(revision.revisionId))}
+                    onClick={() => restore(revision.revisionId)}
                   >
                     Restore
                   </Button>

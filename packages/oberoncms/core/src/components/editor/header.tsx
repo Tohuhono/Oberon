@@ -1,6 +1,7 @@
 "use client"
 
 import { useGetPuck, createUsePuck, type Data } from "@puckeditor/core"
+import { useMutation, useIsMutating } from "@tanstack/react-query"
 import { Button } from "@tohuhono/ui/button"
 import {
   Dialog,
@@ -13,8 +14,7 @@ import {
 } from "@tohuhono/ui/dialog"
 import { useState } from "react"
 
-import { useAsyncAction } from "../../hooks/use-async-action"
-import { useOberonNavigation } from "../../hooks/use-oberon"
+import { reportError, useOberonNavigation, useCan } from "../../hooks/use-oberon"
 import type { ComponentType, OberonRelease } from "../../lib/dtd"
 import { previewUrl } from "../../lib/utils"
 import { Menu } from "../menu"
@@ -28,7 +28,9 @@ function StagePickerDialog({
   releases,
   isPending,
   onSelect,
+  error,
 }: {
+  error: Error | null
   open: boolean
   onOpenChange: (open: boolean) => void
   componentKey: string
@@ -43,6 +45,7 @@ function StagePickerDialog({
           <DialogTitle>Stage in Release</DialogTitle>
           <DialogDescription>Choose an open Release to stage this revision.</DialogDescription>
         </DialogHeader>
+        {error && <p role="alert">{error.message}</p>}
         <div className="space-y-2">
           {releases.map((release) => {
             const isStaged = Object.hasOwn(release.entries, componentKey)
@@ -92,8 +95,28 @@ function useEditorHeader({
     return s.appState.data.root.title || path
   })
   const getPuck = useGetPuck()
-  const { isPending, run } = useAsyncAction()
   const [stageDialogOpen, setStageDialogOpen] = useState(false)
+
+  const isPending = useIsMutating({ mutationKey: ["editor"] }) > 0
+  const save = useMutation({ mutationKey: ["editor"], onError: reportError, mutationFn: onSave })
+  const publish = useMutation({
+    mutationKey: ["editor"],
+    onError: reportError,
+    mutationFn: onPublish,
+  })
+  const unpublish = useMutation({
+    mutationKey: ["editor"],
+    onError: reportError,
+    mutationFn: onUnpublish,
+  })
+  const stage = useMutation({
+    mutationKey: ["editor"],
+    onError: (error) => {
+      if (!stageDialogOpen) reportError(error)
+    },
+    mutationFn: (release: OberonRelease) => onStage(getPuck().appState.data, release),
+    onSuccess: () => setStageDialogOpen(false),
+  })
 
   const stagedReleases = releases.filter((release) => Object.hasOwn(release.entries, componentKey))
   const directStageTarget =
@@ -103,23 +126,13 @@ function useEditorHeader({
         ? releases[0]
         : null
 
-  const handleSave = () => run(() => onSave(getPuck().appState.data))
-  const handlePublish = () => run(() => onPublish(getPuck().appState.data))
-  const handleUnpublish = () => run(onUnpublish)
-
   const handleStageClick = () => {
     if (directStageTarget) {
-      run(() => onStage(getPuck().appState.data, directStageTarget))
+      stage.mutate(directStageTarget)
       return
     }
+    stage.reset()
     setStageDialogOpen(true)
-  }
-
-  const handleSelectRelease = (release: OberonRelease) => {
-    run(async () => {
-      await onStage(getPuck().appState.data, release)
-      setStageDialogOpen(false)
-    })
   }
 
   return {
@@ -127,12 +140,13 @@ function useEditorHeader({
     title,
     isPending,
     stageDialogOpen,
+    stageError: stage.error,
     setStageDialogOpen,
-    handleSave,
+    handleSave: () => save.mutate(getPuck().appState.data),
     handleStageClick,
-    handleSelectRelease,
-    handlePublish,
-    handleUnpublish,
+    handleSelectRelease: stage.mutate,
+    handlePublish: () => publish.mutate(getPuck().appState.data),
+    handleUnpublish: () => unpublish.mutate(),
   }
 }
 
@@ -159,11 +173,13 @@ export const Header = ({
   onPublish: (data: Data) => Promise<void>
   onUnpublish: () => Promise<void>
 }) => {
+  const canStage = useCan({ action: "releases", permission: "write" })
   const {
     navigate,
     title,
     isPending,
     stageDialogOpen,
+    stageError,
     setStageDialogOpen,
     handleSave,
     handleStageClick,
@@ -204,7 +220,7 @@ export const Header = ({
           Save
         </Button>
         <Button
-          disabled={isPending || releases.length === 0}
+          disabled={!canStage || isPending || releases.length === 0}
           variant="outline"
           onClick={handleStageClick}
           size="sm"
@@ -222,6 +238,7 @@ export const Header = ({
       </Menu>
       <StagePickerDialog
         open={stageDialogOpen}
+        error={stageError}
         onOpenChange={setStageDialogOpen}
         componentKey={componentKey}
         releases={releases}

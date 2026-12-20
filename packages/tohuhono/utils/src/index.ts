@@ -32,18 +32,12 @@ export type StreamResponseChunk<T, R = void> = {
   next?: Promise<StreamResponseChunk<T, R>>
 }
 
-async function streamChunk<T, R = void>(generator: AsyncGenerator<T, R>) {
-  const next = generator.next()
-  return new Promise<StreamResponseChunk<T, R>>((resolve, reject) => {
-    next.then((res) => {
-      if (res.done) {
-        resolve({ iteratorResult: res })
-      } else {
-        resolve({ iteratorResult: res, next: streamChunk(generator) })
-      }
-    })
-    next.catch((error) => reject(error))
-  })
+async function streamChunk<T, R = void>(
+  generator: AsyncGenerator<T, R>,
+): Promise<StreamResponseChunk<T, R>> {
+  const iteratorResult = await generator.next()
+  if (iteratorResult.done) return { iteratorResult }
+  return { iteratorResult, next: streamChunk(generator) }
 }
 
 /*

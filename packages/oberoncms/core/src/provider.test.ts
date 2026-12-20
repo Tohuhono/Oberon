@@ -107,7 +107,7 @@ describe("server routing surfaces", { tags: ["ai", "feature-remove-nextjs-from-c
       }),
     ).resolves.toMatchObject({
       action: "edit",
-      data: { ...sharedComponent, data: INITIAL_DATA, revisionId: revId },
+      slug: "/_shared/hero",
       returnTo: expected,
     })
   })

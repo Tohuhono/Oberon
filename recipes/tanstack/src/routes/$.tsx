@@ -1,17 +1,17 @@
 import { ResolvePathSchema } from "@oberoncms/core"
+import { createActionHandler } from "@oberoncms/core/adapter"
 import { createFileRoute } from "@tanstack/react-router"
 import { createServerFn } from "@tanstack/react-start"
 import { renderServerComponent } from "@tanstack/react-start/rsc"
 
-import { actions } from "../../oberon/actions"
-import { Render } from "../../oberon/adapter"
+import { adapter, Render } from "../../oberon/adapter"
 import { applyCDNHeaders } from "../../oberon/vercel"
 
 const getPage = createServerFn({ method: "GET" })
   .middleware([applyCDNHeaders])
   .validator(ResolvePathSchema)
   .handler(async ({ data }) => {
-    const page = await actions.resolvePath(data)
+    const page = await createActionHandler(adapter).resolvePath(data)
 
     return await renderServerComponent(<Render data={page.data} />)
   })

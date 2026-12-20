@@ -71,8 +71,6 @@
     "dotenv": "^18.0.10",
     "filesize": "^11.0.36",
     "react-hook-form": "^7.93.0",
-    "swr": "^2.5.1",
-    "use-debounce": "^10.1.1",
     "walkjs": "^6.0.1",
     "zod": "^4.6.7"
   },

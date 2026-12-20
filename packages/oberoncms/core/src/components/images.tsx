@@ -1,37 +1,47 @@
 "use client"
 
+import { useMutation, useQuery } from "@tanstack/react-query"
 import { Button } from "@tohuhono/ui/button"
 import { LocalDate } from "@tohuhono/ui/date"
 import { Grid, GridHeading } from "@tohuhono/ui/grid"
 import { Image } from "@tohuhono/ui/image"
 import { filesize } from "filesize"
-import { Fragment, startTransition, useOptimistic } from "react"
+import { Fragment } from "react"
 
-import { useOberonActions } from "../hooks/use-oberon"
-import type { OberonImage } from "../lib/dtd"
-
-const useOberonImages = (images: OberonImage[]) => {
-  const { deleteImage } = useOberonActions()
-  const [optimisticImages, optimisticImageUpdate] = useOptimistic<OberonImage[]>(images)
-
-  return {
-    images: optimisticImages,
-    deleteImage: async (key: OberonImage["key"]) => {
-      startTransition(() =>
-        optimisticImageUpdate(
-          optimisticImages.map((image) =>
-            image.key === key ? { ...image, pending: true } : image,
-          ),
-        ),
-      )
-      return deleteImage({ key })
-    },
-  }
+import { reportError, useRefresh, useCan } from "../hooks/use-oberon"
+import { rpc } from "../lib/rpc-client"
+import { QueryStatus } from "./query-status"
+function DeleteImageButton({
+  imageKey,
+  alt,
+  invalidate,
+}: {
+  imageKey: string
+  alt: string
+  invalidate: () => Promise<void>
+}) {
+  const { mutate, isPending } = useMutation(
+    rpc.images.delete.mutationOptions({ onSuccess: invalidate, onError: reportError }),
+  )
+  return (
+    <Button
+      aria-label={"Delete " + alt}
+      variant="destructive"
+      size="sm"
+      disabled={isPending}
+      onClick={() => mutate({ key: imageKey })}
+    >
+      Delete
+    </Button>
+  )
 }
 
-export function Images({ images: initialImages }: { images: OberonImage[] }) {
-  const { images, deleteImage } = useOberonImages(initialImages)
-
+export function Images() {
+  const canWrite = useCan({ action: "images", permission: "write" })
+  const invalidate = useRefresh(rpc.images.key())
+  const list = useQuery(rpc.images.list.queryOptions())
+  if (!list.isSuccess) return <QueryStatus query={list} />
+  const images = list.data
   return (
     <Grid className="grid-cols-[auto_1fr_auto_auto_auto_auto]">
       <GridHeading></GridHeading>
@@ -41,40 +51,34 @@ export function Images({ images: initialImages }: { images: OberonImage[] }) {
       <GridHeading>By</GridHeading>
       <GridHeading />
 
-      {images.map(({ key, alt, size, updatedAt, updatedBy, url }) => {
-        const pending = false
-        return (
-          <Fragment key={key}>
-            <a href={url} target="_blank" rel="noreferrer">
-              <Image
-                src={url}
-                width={28}
-                height={28}
-                alt={alt}
-                className="
-                  m-0
-                  lg:m-0
-                "
-              />
-            </a>
+      {images.map(({ key, alt, size, updatedAt, updatedBy, url }) => (
+        <Fragment key={key}>
+          <a href={url} target="_blank" rel="noreferrer">
+            <Image
+              src={url}
+              width={28}
+              height={28}
+              alt={alt}
+              className="
+                m-0
+                lg:m-0
+              "
+            />
+          </a>
 
-            <div>{alt}</div>
-            <div>{filesize(size)}</div>
-            <div>
-              <LocalDate date={updatedAt} />
-            </div>
-            <div>{updatedBy}</div>
-            <Button
-              variant="destructive"
-              size="sm"
-              disabled={pending}
-              onClick={() => deleteImage(key)}
-            >
-              Delete
-            </Button>
-          </Fragment>
-        )
-      })}
+          <div>{alt}</div>
+          <div>{filesize(size)}</div>
+          <div>
+            <LocalDate date={updatedAt} />
+          </div>
+          <div>{updatedBy}</div>
+          {canWrite ? (
+            <DeleteImageButton alt={alt} imageKey={key} invalidate={invalidate} />
+          ) : (
+            <span />
+          )}
+        </Fragment>
+      ))}
     </Grid>
   )
 }

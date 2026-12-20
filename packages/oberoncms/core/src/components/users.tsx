@@ -1,53 +1,90 @@
 "use client"
-
 import { zodResolver } from "@hookform/resolvers/zod"
+import { useMutation, useQuery } from "@tanstack/react-query"
 import { Button } from "@tohuhono/ui/button"
 import { Form, FormControl, FormField, FormItem, FormMessage } from "@tohuhono/ui/form"
 import { Grid, GridHeading } from "@tohuhono/ui/grid"
 import { Input } from "@tohuhono/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@tohuhono/ui/select"
-import { Fragment, startTransition, useOptimistic } from "react"
+import { useContext } from "react"
 import { useForm } from "react-hook-form"
 import { z } from "zod"
 
-import { useOberonActions } from "../hooks/use-oberon"
+import { reportError, useRefresh } from "../hooks/use-oberon"
 import { AddUserSchema, OberonUser, roles } from "../lib/dtd"
+import { rpc } from "../lib/rpc-client"
+import { SessionContext } from "./provider"
+import { QueryStatus } from "./query-status"
 
-type OptimisticUser = OberonUser & { pending?: boolean }
+function UserRow({
+  user,
+  invalidate,
+}: {
+  user: z.infer<typeof AddUserSchema> & { id?: string }
+  invalidate: () => Promise<void>
+}) {
+  const update = useMutation(
+    rpc.users.changeRole.mutationOptions({ onSuccess: invalidate, onError: reportError }),
+  )
+  const remove = useMutation(
+    rpc.users.delete.mutationOptions({ onSuccess: invalidate, onError: reportError }),
+  )
+  const { id, email } = user
+  const pending = !id || update.isPending || remove.isPending
 
-const useOberonUsers = (users: OberonUser[]) => {
-  const { addUser, changeRole, deleteUser } = useOberonActions()
-  const [optimisticUsers, optimisticUserUpdate] = useOptimistic<OptimisticUser[]>(users)
-
-  return {
-    users: optimisticUsers,
-    addUser: (user: Pick<OberonUser, "email" | "role">) => {
-      startTransition(() => {
-        optimisticUserUpdate([...optimisticUsers, { ...user, id: user.email, pending: true }])
-      })
-      return addUser(user)
-    },
-    deleteUser: async (id: OberonUser["id"]) => {
-      startTransition(() =>
-        optimisticUserUpdate(
-          optimisticUsers.map((user) => (user.id === id ? { ...user, pending: true } : user)),
-        ),
-      )
-      return deleteUser({ id })
-    },
-    changeRole: async (id: OberonUser["id"], role: OberonUser["role"]) => {
-      startTransition(() =>
-        optimisticUserUpdate(
-          optimisticUsers.map((user) => (user.id === id ? { ...user, role, pending: true } : user)),
-        ),
-      )
-      return changeRole({ id, role })
-    },
-  }
+  return (
+    <>
+      <div className="pr-6">{email}</div>
+      <Select
+        value={update.isPending ? update.variables.role : user.role}
+        disabled={pending}
+        onValueChange={(nextRole: OberonUser["role"] | null) => {
+          if (id && nextRole) {
+            update.mutate({ id, role: nextRole })
+          }
+        }}
+      >
+        <SelectTrigger aria-label={`Role ${email}`} className="h-6 text-xs">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {roles.map((role) => (
+            <SelectItem key={role} value={role}>
+              {role}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <Button
+        aria-label={`Delete ${email}`}
+        variant="destructive"
+        size="sm"
+        disabled={pending}
+        onClick={() => id && remove.mutate({ id })}
+      >
+        Delete
+      </Button>
+    </>
+  )
 }
 
-export function Users({ users: serverUsers }: { users: OberonUser[] }) {
-  const { users, addUser, deleteUser, changeRole } = useOberonUsers(serverUsers)
+export function Users() {
+  const list = useQuery(rpc.users.list.queryOptions())
+  const session = useContext(SessionContext)
+  const refresh = useRefresh(rpc.users.key(), rpc.site.can.key())
+  const invalidate = async () => {
+    await Promise.all([refresh(), session?.refresh()])
+  }
+  const create = useMutation(
+    rpc.users.add.mutationOptions({
+      onSuccess: () => {
+        form.reset()
+        return invalidate()
+      },
+      onError: (error) => form.setError("email", { message: error.message }),
+    }),
+  )
+  const pending = create.isPending ? create.variables : undefined
 
   const form = useForm<z.infer<typeof AddUserSchema>>({
     resolver: zodResolver(AddUserSchema),
@@ -57,6 +94,8 @@ export function Users({ users: serverUsers }: { users: OberonUser[] }) {
     },
   })
 
+  if (!list.isSuccess) return <QueryStatus query={list} />
+  const users = list.data
   return (
     <Grid className="grid-cols-[1fr_auto_auto]">
       <GridHeading>Email</GridHeading>
@@ -66,8 +105,7 @@ export function Users({ users: serverUsers }: { users: OberonUser[] }) {
         <form
           className="contents"
           onSubmit={form.handleSubmit((data) => {
-            addUser(data)
-            form.reset()
+            create.mutate(data)
           })}
         >
           <FormField
@@ -76,9 +114,14 @@ export function Users({ users: serverUsers }: { users: OberonUser[] }) {
             render={({ field }) => (
               <FormItem className="row-span-2">
                 <FormControl>
-                  <Input aria-label="User email" placeholder="" {...field} />
+                  <Input
+                    disabled={create.isPending}
+                    aria-label="User email"
+                    placeholder=""
+                    {...field}
+                  />
                 </FormControl>
-                <FormMessage>{form.formState.errors.email?.message}</FormMessage>
+                <FormMessage role="alert">{form.formState.errors.email?.message}</FormMessage>
               </FormItem>
             )}
           />
@@ -87,7 +130,11 @@ export function Users({ users: serverUsers }: { users: OberonUser[] }) {
             name="role"
             render={({ field }) => (
               <FormItem className="row-span-2">
-                <Select onValueChange={field.onChange} value={field.value.toString()}>
+                <Select
+                  disabled={create.isPending}
+                  onValueChange={field.onChange}
+                  value={field.value.toString()}
+                >
                   <FormControl>
                     <SelectTrigger>
                       <SelectValue />
@@ -101,50 +148,21 @@ export function Users({ users: serverUsers }: { users: OberonUser[] }) {
                     ))}
                   </SelectContent>
                 </Select>
-                <FormMessage>{form.formState.errors.role?.message}</FormMessage>
+                <FormMessage role="alert">{form.formState.errors.role?.message}</FormMessage>
               </FormItem>
             )}
           />
-          <Button className="row-span-2" type="submit">
+          <Button className="row-span-2" type="submit" disabled={create.isPending}>
             Add User
           </Button>
         </form>
       </Form>
-      {users.map(({ role: currentRole, id, email, pending }) => {
-        return (
-          <Fragment key={id}>
-            <div className="pr-6">{email}</div>
-            <Select
-              disabled={pending}
-              onValueChange={(nextRole: OberonUser["role"] | null) => {
-                if (nextRole) {
-                  return changeRole(id, nextRole)
-                }
-              }}
-            >
-              <SelectTrigger aria-label={`Role ${email}`} className="h-6 text-xs">
-                <SelectValue placeholder={currentRole} />
-              </SelectTrigger>
-              <SelectContent>
-                {roles.map((role) => (
-                  <SelectItem key={role} value={role}>
-                    {role}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Button
-              aria-label={`Delete ${email}`}
-              variant="destructive"
-              size="sm"
-              disabled={pending}
-              onClick={() => deleteUser(id)}
-            >
-              Delete
-            </Button>
-          </Fragment>
-        )
-      })}
+      {users.map((user) => (
+        <UserRow key={user.id} user={user} invalidate={invalidate} />
+      ))}
+      {pending && !users.some((user) => user.email === pending.email) && (
+        <UserRow user={pending} invalidate={invalidate} />
+      )}
     </Grid>
   )
 }

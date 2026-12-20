@@ -1,20 +1,16 @@
-import useSWR from "swr"
+import { useQuery, useMutation } from "@tanstack/react-query"
 
-import { OberonImage } from "../lib/dtd"
-import { useOberonActions } from "./use-oberon"
-
-export const useOberonImages = () => {
-  const { getAllImages, addImage } = useOberonActions()
-
-  const { data: images, mutate, isLoading: loading } = useSWR("/oberon/images", getAllImages)
-
+import { rpc } from "../lib/rpc-client"
+import { useRefresh } from "./use-oberon"
+export function useOberonImages() {
+  const list = useQuery(rpc.images.list.queryOptions())
+  const refresh = useRefresh(rpc.images.key())
+  const upload = useMutation(rpc.images.add.mutationOptions({ onSuccess: refresh }))
   return {
-    images,
-    loading,
-    addImage: (image: OberonImage) => {
-      mutate(async () => await addImage(image), {
-        optimisticData: (currentData) => [...(currentData || []), image],
-      })
-    },
+    error: list.error,
+    retry: list.refetch,
+    images: list.isSuccess ? list.data : undefined,
+    loading: list.isLoading || upload.isPending,
+    addImage: upload.mutateAsync,
   }
 }

@@ -1,5 +1,7 @@
+import { QueryClient, dehydrate } from "@tanstack/react-query"
 import { type PropsWithChildren } from "react"
 
+import { createActionHandler } from "./adapter/init-action-handler"
 import { OberonClientProvider } from "./components/provider"
 import type {
   AdapterActionGroup,
@@ -8,14 +10,9 @@ import type {
   OberonClientContext,
   OberonClientContextRequest,
   OberonQueryParams,
-  OberonServerActions,
 } from "./lib/dtd"
 import { ResponseError } from "./lib/dtd"
-import {
-  getSharedComponentLibrary,
-  isSharedComponentKey,
-  listSharedComponents,
-} from "./lib/shared-components"
+import { rpc } from "./lib/rpc-client"
 import { parseClientAction, resolveSlug } from "./lib/utils"
 
 function pageEditorReturnPath(value: unknown) {
@@ -27,21 +24,6 @@ function pageEditorReturnPath(value: unknown) {
   }
 
   return value.split("/").some((segment) => segment === "." || segment === "..") ? null : value
-}
-
-async function resolveTargetComponent(
-  adapter: Pick<OberonAdapter, "getPageByPath" | "getComponent">,
-  slug: string,
-) {
-  if (isSharedComponentKey(slug)) {
-    const component = await adapter.getComponent({ key: slug })
-    return component ? { component, path: undefined } : null
-  }
-
-  const page = await adapter.getPageByPath({ path: slug })
-  if (!page) return null
-  const component = await adapter.getComponent({ key: page.componentKey })
-  return component ? { component, path: page.path } : null
 }
 
 async function getContext(
@@ -61,113 +43,23 @@ async function getContext(
           token: typeof searchParams.token === "string" ? searchParams.token : "",
         },
       }
-    case "edit": {
-      await adapter.will({ action: "releases", permission: "read" })
-      const resolved = await resolveTargetComponent(adapter, slug)
-      if (!resolved) {
-        return adapter.notFound()
-      }
-      const [revision, revisions, sharedComponents, releases] = await Promise.all([
-        adapter.getRevision({
-          componentKey: resolved.component.key,
-          revisionId: resolved.component.latestRevisionId,
-        }),
-        adapter.listRevisions({ componentKey: resolved.component.key }),
-        getSharedComponentLibrary(adapter),
-        adapter.listReleases(),
-      ])
-      if (!revision) {
-        return adapter.notFound()
-      }
-      return {
-        action,
-        slug,
-        data: {
-          ...resolved.component,
-          data: revision.data,
-          revisionId: revision.revisionId,
-          path: resolved.path,
-        },
-        sharedComponents,
-        revisions,
-        releases: releases.filter((release) => release.status === "open"),
-        returnTo: pageEditorReturnPath(searchParams.returnTo),
-      }
-    }
+    case "edit":
     case "preview": {
-      const resolved = await resolveTargetComponent(adapter, slug)
-      if (!resolved) {
-        return adapter.notFound()
-      }
-      const targetRevisionId =
-        typeof searchParams.revision === "string" && searchParams.revision
-          ? searchParams.revision
-          : resolved.component.latestRevisionId
-      const [revision, sharedComponents] = await Promise.all([
-        adapter.getRevision({
-          componentKey: resolved.component.key,
-          revisionId: targetRevisionId,
-        }),
-        getSharedComponentLibrary(adapter),
-      ])
-      if (!revision) {
-        return adapter.notFound()
-      }
-      return {
-        action,
-        slug,
-        data: {
-          ...resolved.component,
-          data: revision.data,
-          revisionId: revision.revisionId,
-          path: resolved.path,
-        },
-        sharedComponents,
-      }
+      if (action === "edit") await adapter.will({ action: "releases", permission: "read" })
+      const revisionId =
+        (action === "preview" &&
+          typeof searchParams.revision === "string" &&
+          searchParams.revision) ||
+        undefined
+      const document = await createActionHandler(adapter).document({ slug, revisionId })
+      if (!document) return adapter.notFound()
+      return { action, slug, revisionId, returnTo: pageEditorReturnPath(searchParams.returnTo) }
     }
-    case "users":
-      return {
-        action,
-        slug,
-        data: await adapter.getAllUsers(),
-      }
-    case "images":
-      return {
-        action,
-        slug,
-        data: await adapter.getAllImages(),
-      }
-    case "site":
-      return {
-        action,
-        slug,
-        data: await adapter.getConfig(),
-      }
-    case "pages":
-      return {
-        action,
-        slug,
-        data: null,
-      }
-    case "library":
-      return {
-        action,
-        slug,
-        data: await listSharedComponents(adapter),
-      }
-    case "releases": {
+    case "releases":
       await adapter.will({ action: "components", permission: "read" })
-      const [releases, pages, sharedComponents] = await Promise.all([
-        adapter.listReleases(),
-        adapter.listPages(),
-        listSharedComponents(adapter),
-      ])
-      return {
-        action,
-        slug,
-        data: { releases, pages, sharedComponents },
-      }
-    }
+      return { action, slug }
+    default:
+      return { action, slug }
   }
 }
 
@@ -178,24 +70,34 @@ function getActionGroup(action: Exclude<ClientAction, "login">): AdapterActionGr
   return action
 }
 
+export async function prefetchPages(adapter: OberonAdapter) {
+  const user = await adapter.whoWill({ action: "site", permission: "read" })
+  const client = new QueryClient()
+  const pages = await createActionHandler(adapter).listPages()
+  client.setQueryData(rpc.pages.list.queryKey(), pages)
+  return { userId: user.id, role: user.role, cache: dehydrate(client) }
+}
+
 export async function OberonProvider({
   children,
   adapter,
-  actions,
   path,
   searchParams,
+  preloadPages = false,
   ClientProvider = OberonClientProvider,
 }: PropsWithChildren<{
   adapter: OberonAdapter
-  actions: OberonServerActions
   path: string[]
   searchParams: OberonQueryParams
+  preloadPages?: boolean
   ClientProvider?: typeof OberonClientProvider
 }>) {
   const context = await getOberonClientContext({ adapter, path, searchParams })
 
+  const state =
+    preloadPages && context.action === "pages" ? await prefetchPages(adapter) : undefined
   return (
-    <ClientProvider serverActions={actions} context={context}>
+    <ClientProvider context={context} state={state}>
       {children}
     </ClientProvider>
   )

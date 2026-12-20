@@ -2,6 +2,8 @@ import { completeUiLoginWithOtp } from "@dev/playwright/helpers/bootstrap"
 import { expect, expectCmsPagePersisted, test as base } from "@dev/playwright/helpers/fixtures"
 import { type Page } from "@playwright/test"
 
+import { insertTextComponent } from "../helpers/editor"
+
 async function addUser(page: Page, email: string) {
   await page.goto("/cms/users")
   await page.getByLabel("User email").fill(email)
@@ -79,6 +81,7 @@ test.describe("CMS Users Actions", { tag: "@cms" }, () => {
     await roleTrigger.click()
     await cms.getByRole("option", { name: "admin" }).click()
     await expect(roleTrigger).toContainText("admin")
+    await expect(roleTrigger).toBeEnabled()
 
     await cms.goto("/cms/pages")
     await cms.goto("/cms/users")
@@ -103,6 +106,7 @@ test.describe("CMS Users Actions", { tag: "@cms" }, () => {
     serverLog,
     testKey,
   }, testInfo) => {
+    test.setTimeout(60000)
     const pageKey = `/${testKey}_author`
     const userContext = await browser.newContext()
     const userPage = await userContext.newPage()
@@ -115,13 +119,25 @@ test.describe("CMS Users Actions", { tag: "@cms" }, () => {
         storageStatePath: testInfo.outputPath("regular-user-session.json"),
       })
 
-      await expect(userPage.getByRole("link", { name: "Manage Users" })).toHaveCount(0)
+      await expect(userPage.getByRole("link", { name: "Users", exact: true })).toHaveCount(0)
 
       await userPage.getByLabel("Page path", { exact: true }).fill(pageKey)
       await userPage.getByRole("button", { name: "Add Page", exact: true }).click()
       await expect(userPage.getByRole("button", { name: pageKey, exact: true })).toBeVisible()
       await expectCmsPagePersisted(userPage, pageKey)
 
+      const role = cms.getByRole("combobox", { name: "Role " + cmsSeededUserEmail })
+      await role.click()
+      await cms.getByRole("option", { name: "admin", exact: true }).click()
+      await expect(role).toBeEnabled()
+      await userPage.goto("/cms/users")
+      await expect(userPage.getByRole("button", { name: "Add User" })).toBeVisible()
+      await role.click()
+      await cms.getByRole("option", { name: "user", exact: true }).click()
+      await expect(role).toBeEnabled()
+      await userPage.evaluate(() => window.dispatchEvent(new Event("visibilitychange")))
+      await expect(userPage.getByRole("button", { name: "Add User" })).toBeHidden()
+      await expect(userPage.getByRole("link", { name: "Users", exact: true })).toBeHidden()
       const deniedResponse = await userPage.goto("/cms/users")
       expect(deniedResponse?.status()).toBeGreaterThanOrEqual(400)
       await expect(userPage.getByRole("button", { name: "Add User" })).toHaveCount(0)
@@ -131,6 +147,20 @@ test.describe("CMS Users Actions", { tag: "@cms" }, () => {
         "user",
       )
 
+      await userPage.goto("/cms/edit" + pageKey)
+      await insertTextComponent(userPage)
+      const draft = "Private browser draft " + testKey
+      await userPage.getByRole("textbox", { name: "text", exact: true }).fill(draft)
+      const preview = userPage.frameLocator("iframe#preview-frame")
+      await expect(preview.getByText(draft, { exact: true })).toBeVisible()
+      await userPage.getByRole("button", { name: "Sign Out", exact: true }).click()
+      await expect(userPage).toHaveURL("/cms/login")
+      await userContext.addCookies(await cms.context().cookies())
+      await userPage.goto("/cms/pages")
+      await expect(userPage.getByRole("link", { name: "Users", exact: true })).toBeVisible()
+      await userPage.goto("/cms/edit" + pageKey)
+      await expect(preview.getByTestId("dropzone:root:default-zone")).toBeVisible()
+      await expect(preview.getByText(draft, { exact: true })).toHaveCount(0)
       await deleteUserByEmail(cms, cmsSeededUserEmail)
       await cms.goto("/cms/pages")
       await expect(cms.getByRole("button", { name: pageKey, exact: true })).toBeVisible()

@@ -11,34 +11,31 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@tohuhono/ui/dialog"
-import { useState, type ComponentProps, type ReactElement } from "react"
+import { useRef, useState, type ComponentProps, type ReactElement } from "react"
 
-import { useAsyncAction } from "../hooks/use-async-action"
+import { reportError } from "../hooks/use-oberon"
 
 function useConfirmDialog(onConfirm: () => void | Promise<void>) {
   const [open, setOpen] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const { isPending, run } = useAsyncAction()
-
-  const onOpenChange = (nextOpen: boolean) => {
-    setOpen(nextOpen)
-    setError(null)
+  const [error, setError] = useState<string>()
+  const visible = useRef(false)
+  const onOpenChange = (next: boolean) => {
+    visible.current = next
+    setOpen(next)
+    setError(undefined)
   }
-
-  const confirm = () => {
-    setError(null)
-    run(
-      async () => {
-        await onConfirm()
-        setOpen(false)
-      },
-      (cause) => {
-        setError(cause instanceof Error ? cause.message : "Action failed.")
-      },
-    )
+  const confirm = async () => {
+    setError(undefined)
+    try {
+      await onConfirm()
+      setOpen(false)
+    } catch (cause) {
+      const failure = cause instanceof Error ? cause : new Error("Action failed.")
+      if (visible.current) setError(failure.message)
+      else reportError(failure)
+    }
   }
-
-  return { open, error, isPending, onOpenChange, confirm }
+  return { open, error, confirm, onOpenChange }
 }
 
 export function ConfirmDialog({
@@ -60,7 +57,7 @@ export function ConfirmDialog({
   disabled?: boolean
   onConfirm: () => void | Promise<void>
 }) {
-  const { open, error, isPending, onOpenChange, confirm } = useConfirmDialog(onConfirm)
+  const { open, error, onOpenChange, confirm } = useConfirmDialog(onConfirm)
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -77,7 +74,7 @@ export function ConfirmDialog({
         )}
         <DialogFooter>
           <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
-          <Button variant={confirmVariant} disabled={disabled || isPending} onClick={confirm}>
+          <Button variant={confirmVariant} disabled={disabled} onClick={confirm}>
             {confirmLabel}
           </Button>
         </DialogFooter>
