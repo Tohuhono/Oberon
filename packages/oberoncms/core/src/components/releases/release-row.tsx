@@ -42,8 +42,8 @@ function useReleaseActions(release: OberonRelease) {
     rpc.components.key(),
     rpc.revisions.key(),
   )
-  const update = useMutation(
-    rpc.releases.update.mutationOptions({ onSuccess: refresh, onError: reportError }),
+  const unstage = useMutation(
+    rpc.releases.unstage.mutationOptions({ onSuccess: refresh, onError: reportError }),
   )
   const publish = useMutation(
     rpc.releases.publish.mutationOptions({
@@ -56,14 +56,8 @@ function useReleaseActions(release: OberonRelease) {
   )
   const remove = useMutation(rpc.releases.delete.mutationOptions({ onSuccess: refresh }))
   return {
-    isPending: update.isPending || publish.isPending || remove.isPending,
-    handleRemoveEntry: (componentKey: string) =>
-      update.mutate({
-        id: release.id,
-        entries: Object.fromEntries(
-          Object.entries(release.entries).filter(([key]) => key !== componentKey),
-        ),
-      }),
+    isPending: unstage.isPending || publish.isPending || remove.isPending,
+    handleRemoveEntry: (componentKey: string) => unstage.mutate({ id: release.id, componentKey }),
     handlePublishRelease: () => publish.mutate({ id: release.id }),
     handleDeleteRelease: () => remove.mutateAsync({ id: release.id }),
   }

@@ -1,7 +1,6 @@
 "use client"
 
 import { useGetPuck, createUsePuck, type Data } from "@puckeditor/core"
-import { useMutation, useIsMutating } from "@tanstack/react-query"
 import { Button } from "@tohuhono/ui/button"
 import {
   Dialog,
@@ -75,18 +74,22 @@ function useEditorHeader({
   componentKey,
   path,
   releases,
+  resetStage,
   onSave,
   onStage,
   onPublish,
-  onUnpublish,
 }: {
   componentKey: string
   path: string
   releases: OberonRelease[]
-  onSave: (data: Data) => Promise<void>
-  onStage: (data: Data, release: OberonRelease) => Promise<void>
-  onPublish: (data: Data) => Promise<void>
-  onUnpublish: () => Promise<void>
+  resetStage: () => void
+  onSave: (data: Data) => void
+  onStage: (
+    data: Data,
+    release: OberonRelease,
+    options?: { onSuccess?: () => void; onError?: (error: Error) => void },
+  ) => void
+  onPublish: (data: Data) => void
 }) {
   const { navigate } = useOberonNavigation()
   const title = usePuck((s) => {
@@ -96,27 +99,6 @@ function useEditorHeader({
   })
   const getPuck = useGetPuck()
   const [stageDialogOpen, setStageDialogOpen] = useState(false)
-
-  const isPending = useIsMutating({ mutationKey: ["editor"] }) > 0
-  const save = useMutation({ mutationKey: ["editor"], onError: reportError, mutationFn: onSave })
-  const publish = useMutation({
-    mutationKey: ["editor"],
-    onError: reportError,
-    mutationFn: onPublish,
-  })
-  const unpublish = useMutation({
-    mutationKey: ["editor"],
-    onError: reportError,
-    mutationFn: onUnpublish,
-  })
-  const stage = useMutation({
-    mutationKey: ["editor"],
-    onError: (error) => {
-      if (!stageDialogOpen) reportError(error)
-    },
-    mutationFn: (release: OberonRelease) => onStage(getPuck().appState.data, release),
-    onSuccess: () => setStageDialogOpen(false),
-  })
 
   const stagedReleases = releases.filter((release) => Object.hasOwn(release.entries, componentKey))
   const directStageTarget =
@@ -128,25 +110,23 @@ function useEditorHeader({
 
   const handleStageClick = () => {
     if (directStageTarget) {
-      stage.mutate(directStageTarget)
+      onStage(getPuck().appState.data, directStageTarget, { onError: reportError })
       return
     }
-    stage.reset()
+    resetStage()
     setStageDialogOpen(true)
   }
 
   return {
     navigate,
     title,
-    isPending,
     stageDialogOpen,
-    stageError: stage.error,
     setStageDialogOpen,
-    handleSave: () => save.mutate(getPuck().appState.data),
+    handleSave: () => onSave(getPuck().appState.data),
     handleStageClick,
-    handleSelectRelease: stage.mutate,
-    handlePublish: () => publish.mutate(getPuck().appState.data),
-    handleUnpublish: () => unpublish.mutate(),
+    handleSelectRelease: (release: OberonRelease) =>
+      onStage(getPuck().appState.data, release, { onSuccess: () => setStageDialogOpen(false) }),
+    handlePublish: () => onPublish(getPuck().appState.data),
   }
 }
 
@@ -155,6 +135,9 @@ export const Header = ({
   path,
   type,
   isPublished,
+  isPending,
+  stageError,
+  resetStage,
   releases,
   returnTo,
   onSave,
@@ -166,34 +149,38 @@ export const Header = ({
   path: string
   type: ComponentType
   isPublished: boolean
+  isPending: boolean
+  stageError: Error | null
+  resetStage: () => void
   releases: OberonRelease[]
   returnTo: string | null
-  onSave: (data: Data) => Promise<void>
-  onStage: (data: Data, release: OberonRelease) => Promise<void>
-  onPublish: (data: Data) => Promise<void>
-  onUnpublish: () => Promise<void>
+  onSave: (data: Data) => void
+  onStage: (
+    data: Data,
+    release: OberonRelease,
+    options?: { onSuccess?: () => void; onError?: (error: Error) => void },
+  ) => void
+  onPublish: (data: Data) => void
+  onUnpublish: () => void
 }) => {
   const canStage = useCan({ action: "releases", permission: "write" })
   const {
     navigate,
     title,
-    isPending,
     stageDialogOpen,
-    stageError,
     setStageDialogOpen,
     handleSave,
     handleStageClick,
     handleSelectRelease,
     handlePublish,
-    handleUnpublish,
   } = useEditorHeader({
     componentKey,
     path,
     releases,
+    resetStage,
     onSave,
     onStage,
     onPublish,
-    onUnpublish,
   })
 
   return (
@@ -228,7 +215,7 @@ export const Header = ({
           Stage
         </Button>
         {isPublished && (
-          <Button disabled={isPending} variant="outline" onClick={handleUnpublish} size="sm">
+          <Button disabled={isPending} variant="outline" onClick={onUnpublish} size="sm">
             Unpublish
           </Button>
         )}

@@ -1,5 +1,4 @@
-import { ResolvePathSchema } from "@oberoncms/core"
-import { createActionHandler } from "@oberoncms/core/adapter"
+import { ResolvePathSchema, resolvePath } from "@oberoncms/core"
 import { createFileRoute } from "@tanstack/react-router"
 import { createServerFn } from "@tanstack/react-start"
 import { renderServerComponent } from "@tanstack/react-start/rsc"
@@ -11,7 +10,7 @@ const getPage = createServerFn({ method: "GET" })
   .middleware([applyCDNHeaders])
   .validator(ResolvePathSchema)
   .handler(async ({ data }) => {
-    const page = await createActionHandler(adapter).public.resolvePath(data)
+    const page = await resolvePath(adapter, data.path)
 
     return await renderServerComponent(<Render data={page.data} />)
   })

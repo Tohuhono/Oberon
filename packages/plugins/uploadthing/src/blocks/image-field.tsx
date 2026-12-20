@@ -58,8 +58,6 @@ export const ImageField = ({
               size,
               width,
               height,
-              updatedAt: new Date(),
-              updatedBy: "unknown",
             })
             onChange(saved)
           } catch (error) {

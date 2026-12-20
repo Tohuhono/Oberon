@@ -10,10 +10,11 @@ import {
   INITIAL_DATA,
   PermissionError,
   ResponseError,
+  type AdapterActionGroup,
+  type AdapterPermission,
   type OberonAdapter,
   type OberonHandler,
 } from "../lib/dtd"
-import { getActivePreviewRelease, resolveReleasePreviewPage } from "../lib/releases"
 import {
   getSharedComponentLibrary,
   isSharedComponentKey,
@@ -39,9 +40,9 @@ async function* migrationResults<T>(results: AsyncIterable<T>) {
 
 async function addComponent(
   adapter: OberonAdapter,
+  createdBy: string,
   component: z.infer<typeof model.AddComponentSchema>,
 ) {
-  const user = await adapter.whoWill({ action: "components", permission: "write" })
   const now = new Date()
   const revisionId = createTimeOrderedId()
   if (component.type === "page") {
@@ -53,7 +54,7 @@ async function addComponent(
       data: component.data ?? INITIAL_DATA,
       publish: false,
       createdAt: now,
-      createdBy: user.email,
+      createdBy,
     })
   }
   return adapter.createComponent({
@@ -63,7 +64,7 @@ async function addComponent(
     data: component.data,
     publish: false,
     createdAt: now,
-    createdBy: user.email,
+    createdBy,
   })
 }
 
@@ -84,43 +85,36 @@ async function resolveTargetComponent(
 
 const procedure = os.$context<{ adapter: OberonAdapter }>()
 
+const requirePermission = (action: AdapterActionGroup, permission: AdapterPermission = "read") =>
+  procedure.use(async ({ context, next }) => {
+    await context.adapter.will({ action, permission })
+    return next()
+  })
+
+const requireUser = (action: AdapterActionGroup, permission: AdapterPermission = "write") =>
+  procedure.use(async ({ context, next }) => {
+    const user = await context.adapter.whoWill({ action, permission })
+    return next({ context: { user } })
+  })
+
 const router = {
   public: {
-    resolvePath: procedure
-      .input(model.ResolvePathSchema)
-      .handler(async ({ context: { adapter }, input: { path } }) => {
-        await adapter.will({ action: "pages", permission: "read" })
-        const previewRelease = await getActivePreviewRelease(adapter)
-        if (previewRelease) {
-          const overlaid = await resolveReleasePreviewPage(adapter, previewRelease, path)
-          if (!overlaid) return adapter.notFound()
-          return overlaid
-        }
-
-        const page = await adapter.getPageByPath({ path })
-        if (!page) return adapter.notFound()
-
-        const component = await adapter.getPublishedComponent({ key: page.componentKey })
-        if (component?.type !== "page") return adapter.notFound()
-
-        return { path: page.path, data: component.publishedData }
-      }),
     signIn: procedure
       .input(z.object({ email: z.email() }))
       .handler(({ context: { adapter }, input }) => adapter.signIn(input)),
   },
   pages: {
-    list: procedure.input(z.undefined()).handler(async ({ context: { adapter } }) => {
-      await adapter.will({ action: "components", permission: "read" })
-      return adapter.listPages()
-    }),
-    add: procedure.input(model.AddPageSchema).handler(async ({ context: { adapter }, input }) => {
-      await addComponent(adapter, { type: "page", path: input.path })
-    }),
-    copy: procedure
+    list: requirePermission("components")
+      .input(z.undefined())
+      .handler(({ context: { adapter } }) => adapter.listPages()),
+    add: requireUser("components")
+      .input(model.AddPageSchema)
+      .handler(async ({ context: { adapter, user }, input }) => {
+        await addComponent(adapter, user.email, { type: "page", path: input.path })
+      }),
+    copy: requireUser("components")
       .input(model.AddPageSchema.extend({ componentKey: model.ComponentKeySchema }))
-      .handler(async ({ context: { adapter }, input: { componentKey, path } }) => {
-        await adapter.will({ action: "components", permission: "read" })
+      .handler(async ({ context: { adapter, user }, input: { componentKey, path } }) => {
         const source = await adapter.getComponent({ key: componentKey })
         const revision =
           source?.type === "page" &&
@@ -129,53 +123,39 @@ const router = {
           throw new ResponseError(
             "Could not copy the Page. The source Page or Revision is missing.",
           )
-        await addComponent(adapter, { type: "page", path, data: revision.data })
+        await addComponent(adapter, user.email, { type: "page", path, data: revision.data })
       }),
-    rename: procedure
+    rename: requirePermission("pages", "write")
       .input(model.RenamePageSchema)
-      .handler(async ({ context: { adapter }, input }) => {
-        await adapter.will({ action: "pages", permission: "write" })
-        return adapter.renamePage(input)
-      }),
-    paths: procedure.input(z.undefined()).handler(async ({ context: { adapter } }) => {
-      await adapter.will({ action: "pages", permission: "read" })
-      return adapter.getAllPaths()
-    }),
+      .handler(({ context: { adapter }, input }) => adapter.renamePage(input)),
+    paths: requirePermission("pages")
+      .input(z.undefined())
+      .handler(({ context: { adapter } }) => adapter.getAllPaths()),
   },
   components: {
-    add: procedure
+    add: requireUser("components")
       .input(model.AddComponentSchema)
-      .handler(({ context: { adapter }, input }) => addComponent(adapter, input)),
-    delete: procedure
+      .handler(({ context: { adapter, user }, input }) => addComponent(adapter, user.email, input)),
+    delete: requirePermission("components", "write")
       .input(model.DeleteComponentSchema)
       .handler(async ({ context: { adapter }, input }) => {
-        await adapter.will({ action: "components", permission: "write" })
         await adapter.deleteComponent(input)
       }),
-    get: procedure
+    get: requirePermission("components")
       .input(model.GetComponentSchema)
-      .handler(async ({ context: { adapter }, input }) => {
-        await adapter.will({ action: "components", permission: "read" })
-        return adapter.getComponent(input)
-      }),
-    list: procedure
+      .handler(({ context: { adapter }, input }) => adapter.getComponent(input)),
+    list: requirePermission("components")
       .input(z.object({ type: model.ComponentTypeSchema }))
-      .handler(async ({ context: { adapter }, input }) => {
-        await adapter.will({ action: "components", permission: "read" })
-        return adapter.listComponents(input.type)
-      }),
-    library: procedure.input(z.undefined()).handler(async ({ context: { adapter } }) => {
-      await adapter.will({ action: "components", permission: "read" })
-      return listSharedComponents(adapter)
-    }),
-    shared: procedure.input(z.undefined()).handler(async ({ context: { adapter } }) => {
-      await adapter.will({ action: "components", permission: "write" })
-      return getSharedComponentLibrary(adapter)
-    }),
-    document: procedure
+      .handler(({ context: { adapter }, input }) => adapter.listComponents(input.type)),
+    library: requirePermission("components")
+      .input(z.undefined())
+      .handler(({ context: { adapter } }) => listSharedComponents(adapter)),
+    shared: requirePermission("components", "write")
+      .input(z.undefined())
+      .handler(({ context: { adapter } }) => getSharedComponentLibrary(adapter)),
+    document: requirePermission("components", "write")
       .input(z.object({ slug: z.string(), revisionId: model.RevisionIdSchema.optional() }))
       .handler(async ({ context: { adapter }, input: { slug, revisionId } }) => {
-        await adapter.will({ action: "components", permission: "write" })
         const resolved = await resolveTargetComponent(adapter, slug)
         if (!resolved) return null
         const revision = await adapter.getRevision({
@@ -190,7 +170,7 @@ const router = {
           revisionId: revision.revisionId,
         }
       }),
-    publish: procedure
+    publish: requireUser("components")
       .input(
         z.object({
           key: model.ComponentKeySchema,
@@ -198,8 +178,7 @@ const router = {
           data: model.PuckDataSchema.optional(),
         }),
       )
-      .handler(async ({ context: { adapter }, input: { key, revisionId, data } }) => {
-        const user = await adapter.whoWill({ action: "components", permission: "write" })
+      .handler(async ({ context: { adapter, user }, input: { key, revisionId, data } }) => {
         const now = new Date()
         let targetRevisionId = revisionId
 
@@ -229,10 +208,9 @@ const router = {
 
         return { key, revisionId: targetRevisionId }
       }),
-    unpublish: procedure
+    unpublish: requireUser("components")
       .input(z.object({ key: model.ComponentKeySchema }))
-      .handler(async ({ context: { adapter }, input: { key } }) => {
-        const user = await adapter.whoWill({ action: "components", permission: "write" })
+      .handler(async ({ context: { adapter, user }, input: { key } }) => {
         await adapter.unpublishComponent({
           key,
           updatedAt: new Date(),
@@ -241,104 +219,88 @@ const router = {
       }),
   },
   revisions: {
-    get: procedure
+    get: requirePermission("components")
       .input(model.GetRevisionSchema)
-      .handler(async ({ context: { adapter }, input }) => {
-        await adapter.will({ action: "components", permission: "read" })
-        return adapter.getRevision(input)
-      }),
-    list: procedure
+      .handler(({ context: { adapter }, input }) => adapter.getRevision(input)),
+    list: requirePermission("components")
       .input(model.ListRevisionsSchema)
-      .handler(async ({ context: { adapter }, input }) => {
-        await adapter.will({ action: "components", permission: "read" })
-        return adapter.listRevisions(input)
-      }),
-    save: procedure
+      .handler(({ context: { adapter }, input }) => adapter.listRevisions(input)),
+    save: requireUser("components")
       .input(z.object({ componentKey: model.ComponentKeySchema, data: model.PuckDataSchema }))
-      .handler(async ({ context: { adapter }, input }) => {
-        const user = await adapter.whoWill({ action: "components", permission: "write" })
-        return adapter.saveRevision({
+      .handler(({ context: { adapter, user }, input }) =>
+        adapter.saveRevision({
           componentKey: input.componentKey,
           revisionId: createTimeOrderedId(),
           data: input.data,
           createdAt: new Date(),
           createdBy: user.email,
-        })
-      }),
-    restore: procedure
+        }),
+      ),
+    restore: requireUser("components")
       .input(
         z.object({ componentKey: model.ComponentKeySchema, revisionId: model.RevisionIdSchema }),
       )
-      .handler(async ({ context: { adapter }, input: { componentKey, revisionId } }) => {
-        const user = await adapter.whoWill({ action: "components", permission: "write" })
-        return adapter.restoreRevision({
+      .handler(({ context: { adapter, user }, input: { componentKey, revisionId } }) =>
+        adapter.restoreRevision({
           componentKey,
           revisionId,
           createdBy: user.email,
-        })
-      }),
+        }),
+      ),
   },
   users: {
-    list: procedure.input(z.undefined()).handler(async ({ context: { adapter } }) => {
-      await adapter.will({ action: "users", permission: "read" })
-      return adapter.getAllUsers()
-    }),
-    add: procedure.input(model.AddUserSchema).handler(async ({ context: { adapter }, input }) => {
-      await adapter.will({ action: "users", permission: "write" })
-      const { email, role } = input
-      const { id } = await adapter.addUser({ email, role })
-      return { id, email, role }
-    }),
-    changeRole: procedure
+    list: requirePermission("users")
+      .input(z.undefined())
+      .handler(({ context: { adapter } }) => adapter.getAllUsers()),
+    add: requirePermission("users", "write")
+      .input(model.AddUserSchema)
+      .handler(async ({ context: { adapter }, input }) => {
+        const { email, role } = input
+        const { id } = await adapter.addUser({ email, role })
+        return { id, email, role }
+      }),
+    changeRole: requirePermission("users", "write")
       .input(model.ChangeRoleSchema)
       .handler(async ({ context: { adapter }, input }) => {
-        await adapter.will({ action: "users", permission: "write" })
         const { role, id } = input
         await adapter.changeRole({ role, id })
         return { role, id }
       }),
-    delete: procedure
+    delete: requirePermission("users", "write")
       .input(model.DeleteUserSchema)
       .handler(async ({ context: { adapter }, input }) => {
-        await adapter.will({ action: "users", permission: "write" })
         const { id } = input
         await adapter.deleteUser(input)
         return { id }
       }),
   },
   images: {
-    list: procedure.input(z.undefined()).handler(async ({ context: { adapter } }) => {
-      await adapter.will({ action: "images", permission: "read" })
-      return adapter.getAllImages()
-    }),
-    add: procedure.input(model.ImageSchema).handler(async ({ context: { adapter }, input }) => {
-      const user = await adapter.whoWill({ action: "images", permission: "write" })
-      const image = { ...input, updatedAt: new Date(), updatedBy: user.email }
-      await adapter.addImage(image)
-      return image
-    }),
-    delete: procedure
+    list: requirePermission("images")
+      .input(z.undefined())
+      .handler(({ context: { adapter } }) => adapter.getAllImages()),
+    add: requireUser("images")
+      .input(model.AddImageSchema)
+      .handler(async ({ context: { adapter, user }, input }) => {
+        const image = { ...input, updatedAt: new Date(), updatedBy: user.email }
+        await adapter.addImage(image)
+        return image
+      }),
+    delete: requirePermission("images", "write")
       .input(model.DeleteImageSchema)
       .handler(async ({ context: { adapter }, input }) => {
-        await adapter.will({ action: "images", permission: "write" })
         await adapter.deleteImage(input)
       }),
   },
   releases: {
-    list: procedure.input(z.undefined()).handler(async ({ context: { adapter } }) => {
-      await adapter.will({ action: "releases", permission: "read" })
-      return adapter.listReleases()
-    }),
-    get: procedure
+    list: requirePermission("releases")
+      .input(z.undefined())
+      .handler(({ context: { adapter } }) => adapter.listReleases()),
+    get: requirePermission("releases")
       .input(model.GetReleaseSchema)
-      .handler(async ({ context: { adapter }, input }) => {
-        await adapter.will({ action: "releases", permission: "read" })
-        return adapter.getRelease(input)
-      }),
-    create: procedure
+      .handler(({ context: { adapter }, input }) => adapter.getRelease(input)),
+    create: requireUser("releases")
       .input(model.CreateReleaseSchema)
-      .handler(async ({ context: { adapter }, input: { title } }) => {
-        const user = await adapter.whoWill({ action: "releases", permission: "write" })
+      .handler(({ context: { adapter, user }, input: { title } }) => {
         const now = new Date()
         return adapter.createRelease({
           id: createTimeOrderedId(),
@@ -354,7 +316,7 @@ const router = {
           publishedBy: null,
         })
       }),
-    update: procedure
+    update: requireUser("releases")
       .input(
         z.object({
           id: model.ReleaseIdSchema,
@@ -362,42 +324,106 @@ const router = {
           entries: z.record(model.ComponentKeySchema, model.ReleaseEntrySchema).optional(),
         }),
       )
-      .handler(async ({ context: { adapter }, input: { id, title, entries } }) => {
-        const user = await adapter.whoWill({ action: "releases", permission: "write" })
-        return adapter.updateRelease({
+      .handler(({ context: { adapter, user }, input: { id, title, entries } }) =>
+        adapter.updateRelease({
           id,
           title,
           entries,
           updatedAt: new Date(),
           updatedBy: user.email,
+        }),
+      ),
+    stage: requireUser("releases")
+      .input(
+        z.object({
+          id: model.ReleaseIdSchema,
+          componentKey: model.ComponentKeySchema,
+          revisionId: model.RevisionIdSchema.optional(),
+          data: model.PuckDataSchema.optional(),
+        }),
+      )
+      .handler(
+        async ({ context: { adapter, user }, input: { id, componentKey, revisionId, data } }) => {
+          if (data) {
+            await adapter.will({ action: "components", permission: "write" })
+          }
+          const release = await adapter.getRelease({ id })
+          if (!release) {
+            throw new ResponseError(`Release not found: ${id}`)
+          }
+          const now = new Date()
+          let targetRevisionId = revisionId
+
+          if (data) {
+            const saved = await adapter.saveRevision({
+              componentKey,
+              revisionId: createTimeOrderedId(),
+              data,
+              createdAt: now,
+              createdBy: user.email,
+            })
+            targetRevisionId = saved.revisionId
+          } else if (!targetRevisionId) {
+            const existing = await adapter.getComponent({ key: componentKey })
+            if (!existing) {
+              throw new ResponseError(`Component not found: ${componentKey}`)
+            }
+            targetRevisionId = existing.latestRevisionId
+          }
+
+          return adapter.updateRelease({
+            id,
+            entries: {
+              ...release.entries,
+              [componentKey]: {
+                ...release.entries[componentKey],
+                publication: { action: "publish", revisionId: targetRevisionId },
+              },
+            },
+            updatedAt: now,
+            updatedBy: user.email,
+          })
+        },
+      ),
+    unstage: requireUser("releases")
+      .input(z.object({ id: model.ReleaseIdSchema, componentKey: model.ComponentKeySchema }))
+      .handler(async ({ context: { adapter, user }, input: { id, componentKey } }) => {
+        const release = await adapter.getRelease({ id })
+        if (!release) {
+          throw new ResponseError(`Release not found: ${id}`)
+        }
+        const { [componentKey]: _, ...entries } = release.entries
+        return adapter.updateRelease({
+          id,
+          entries,
+          updatedAt: new Date(),
+          updatedBy: user.email,
         })
       }),
-    delete: procedure
+    delete: requirePermission("releases", "write")
       .input(model.DeleteReleaseSchema)
       .handler(async ({ context: { adapter }, input }) => {
-        await adapter.will({ action: "releases", permission: "write" })
         await adapter.deleteRelease(input)
       }),
-    publish: procedure
+    publish: requireUser("releases")
       .input(model.GetReleaseSchema)
-      .handler(async ({ context: { adapter }, input: { id } }) => {
-        const user = await adapter.whoWill({ action: "releases", permission: "write" })
-        return adapter.publishRelease({
+      .handler(({ context: { adapter, user }, input: { id } }) =>
+        adapter.publishRelease({
           id,
           publishedAt: new Date(),
           publishedBy: user.email,
-        })
-      }),
+        }),
+      ),
   },
   site: {
-    config: procedure.input(z.undefined()).handler(async ({ context: { adapter } }) => {
-      await adapter.will({ action: "site", permission: "read" })
-      return adapter.getConfig()
-    }),
-    migrate: procedure.input(z.undefined()).handler(async ({ context: { adapter } }) => {
-      const user = await adapter.whoWill({ action: "site", permission: "write" })
-      return migrationResults(iterateStreamResponse(adapter.migrateData(user)))
-    }),
+    config: requirePermission("site")
+      .input(z.undefined())
+      .handler(({ context: { adapter } }) => adapter.getConfig()),
+    migrate: requireUser("site")
+      .input(z.undefined())
+      .handler(({ context: { adapter, user } }) =>
+        migrationResults(iterateStreamResponse(adapter.migrateData(user))),
+      ),
     can: procedure
       .input(model.CanSchema)
       .handler(({ context: { adapter }, input }) => adapter.can(input)),

@@ -25,8 +25,6 @@ test(
       width: 50,
       height: 2,
       url: "/example.png",
-      updatedAt: new Date(),
-      updatedBy: "unknown",
     })
     try {
       expect(image.updatedAt).toBeInstanceOf(Date)

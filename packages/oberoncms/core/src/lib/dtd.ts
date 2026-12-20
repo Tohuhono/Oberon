@@ -370,6 +370,7 @@ export const ImageSchema = z.object({
   updatedBy: z.string(),
 })
 
+export const AddImageSchema = ImageSchema.omit({ updatedAt: true, updatedBy: true })
 export const DeleteImageSchema = ImageSchema.pick({ key: true })
 
 export type OberonImage = z.infer<typeof ImageSchema>

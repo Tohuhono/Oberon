@@ -117,20 +117,18 @@ test.describe("CMS Revisions, Unpublish, Rename, and Releases", { tag: "@cms" },
     await insertTextComponent(cms)
     await cms.getByRole("textbox", { name: "text", exact: true }).fill(initialStagedText)
     await expect(stageButton).toBeEnabled()
-    await cms.route("**/rpc/releases/update", (route) => route.abort(), { times: 1 })
+    await cms.route("**/rpc/releases/stage", (route) => route.abort(), { times: 1 })
     await stageButton.click()
-    await expect(
-      cms.getByText("Revision saved. Could not stage it in the Release.", { exact: true }),
-    ).toBeVisible()
+    await expect(cms.getByRole("status").or(cms.getByRole("alert")).first()).toBeVisible()
     await cms.getByRole("tab", { name: "History", exact: true }).click()
     const revisions = cms
       .getByRole("tabpanel")
       .getByRole("button", { name: "Preview", exact: true })
-    await expect(revisions).toHaveCount(2)
+    await expect(revisions).toHaveCount(1)
     await stageButton.click()
     await expect(updatedToast).toBeVisible()
     await expect(stageDialog).toBeHidden()
-    await expect(revisions).toHaveCount(3)
+    await expect(revisions).toHaveCount(2)
 
     await cms.reload()
     await cms

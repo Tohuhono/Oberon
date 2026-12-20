@@ -9,7 +9,7 @@ these files in `oberon/`:
 | `config.ts`         | Server-only configuration and plugins               |
 | `adapter.ts`        | Runtime initialization                              |
 | `prebuild.ts`       | Database migrations and initial CMS data            |
-| `actions.ts`        | Public Page resolution or the CMS route loader      |
+| `actions.ts`        | CMS route loader (TanStack Start)                   |
 | `send.ts`           | Generated email plugin                              |
 | `database.ts`       | Generated database plugin, when you select `custom` |
 
@@ -20,11 +20,10 @@ matching Starter app. Keep the existing catch-all Handler at `/cms/api` and the 
 Handler must accept POST, preserve request cookies and support streaming. Set a request size limit
 at the host or reverse proxy. Keep authenticated responses out of shared caches.
 
-1. Remove the per-action bindings from `oberon/actions.ts`. In Next.js, use
-   `createActionHandler(adapter).public.resolvePath({ path })` on the server for public Pages.
-   Remove the `actions` prop from `OberonProvider`.
+1. In Next.js, delete `oberon/actions.ts`, call `resolvePath(adapter, path)` from `@oberoncms/core`
+   on the server for public Pages, and remove the `actions` prop from `OberonProvider`.
 2. In TanStack Start, keep the CMS loader that calls `getOberonClientContext` in a server function.
-   Call `createActionHandler(adapter).public.resolvePath({ path })` inside the public Page server
+   Call `resolvePath(adapter, data.path)` from `@oberoncms/core` inside the public Page server
    function. Remove the `serverActions` prop from `TanstackOberonClientProvider`.
 3. Rebuild. Future CMS operations arrive with the package. Upgrade and rebuild to use them.
 
