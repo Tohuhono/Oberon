@@ -33,9 +33,15 @@ export const OberonClientProvider = ({
   const [queryClient] = useState(() => {
     const client = new QueryClient({
       queryCache: new QueryCache({
-        onError: (error) => {
+        onError: (error, failedQuery) => {
           if ("status" in error && error.status === 403) {
-            client.clear()
+            client.removeQueries({
+              predicate: (query) => query !== failedQuery && !query.isActive(),
+            })
+            void client.resetQueries({
+              predicate: (query) =>
+                query !== failedQuery && query.isActive() && query.state.status !== "error",
+            })
           }
         },
       }),
