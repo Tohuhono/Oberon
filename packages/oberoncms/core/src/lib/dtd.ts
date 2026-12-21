@@ -13,9 +13,6 @@ import type { BetterAuthOptions } from "better-auth/minimal"
 import type { ComponentType as ReactComponentType, PropsWithChildren, ReactNode } from "react"
 import { z } from "zod"
 
-// Compatible with Nextjs
-type OberonRoute = string & {}
-
 export class OberonError extends Error {}
 
 export class ResponseError extends Error {}
@@ -163,10 +160,6 @@ export const INITIAL_DATA = {
   root: { props: { title: "" } },
 } satisfies Data
 
-export type MaybeOptimistic<T> = T & {
-  pending?: boolean
-}
-
 export const JsonValueSchema = z.json()
 
 export type JsonValue = z.infer<typeof JsonValueSchema>
@@ -264,21 +257,6 @@ export const GetComponentSchema = z.object({ key: ComponentKeySchema })
 
 export const DeleteComponentSchema = GetComponentSchema
 
-export const SaveRevisionSchema = z.object({
-  componentKey: ComponentKeySchema,
-  data: PuckDataSchema,
-})
-
-export const PublishComponentSchema = z.object({
-  key: ComponentKeySchema,
-  revisionId: RevisionIdSchema.optional(),
-  data: PuckDataSchema.optional(),
-})
-
-export const UnpublishComponentSchema = z.object({
-  key: ComponentKeySchema,
-})
-
 export const GetRevisionSchema = z.object({
   componentKey: ComponentKeySchema,
   revisionId: RevisionIdSchema,
@@ -286,11 +264,6 @@ export const GetRevisionSchema = z.object({
 
 export const ListRevisionsSchema = z.object({
   componentKey: ComponentKeySchema,
-})
-
-export const RestoreRevisionSchema = z.object({
-  componentKey: ComponentKeySchema,
-  revisionId: RevisionIdSchema,
 })
 
 export const ComponentMetaSchema = z.object({
@@ -353,23 +326,16 @@ export const GetReleaseSchema = z.object({
   id: ReleaseIdSchema,
 })
 
-export const UpdateReleaseSchema = z.object({
-  id: ReleaseIdSchema,
-  title: z.string().trim().min(1, "Release title cannot be empty").optional(),
-  entries: z.record(ComponentKeySchema, ReleaseEntrySchema).optional(),
-})
-
 export const DeleteReleaseSchema = GetReleaseSchema
-export const PublishReleaseSchema = GetReleaseSchema
 
 export type OberonComponentRecord = z.infer<typeof ComponentRecordSchema>
 export type OberonPublishedComponent = z.infer<typeof PublishedComponentSchema>
-export type OberonComponentMeta = MaybeOptimistic<z.infer<typeof ComponentMetaSchema>>
+export type OberonComponentMeta = z.infer<typeof ComponentMetaSchema>
 export type OberonRevision = z.infer<typeof RevisionSchema>
 export type OberonRevisionMeta = z.infer<typeof RevisionMetaSchema>
 export type OberonReleaseEntry = z.infer<typeof ReleaseEntrySchema>
 export type OberonReleaseStatus = z.infer<typeof ReleaseStatusSchema>
-export type OberonRelease = MaybeOptimistic<z.infer<typeof ReleaseSchema>>
+export type OberonRelease = z.infer<typeof ReleaseSchema>
 
 export type PublishedReleaseResult = {
   release: OberonRelease
@@ -389,14 +355,6 @@ export type OberonEditorComponent = OberonComponentRecord & {
   path?: string
 }
 
-// Cannot infer from zod because we need nextjs to understand Page paths are valid Routes.
-export type OberonPageMeta = MaybeOptimistic<
-  z.infer<typeof ComponentMetaSchema> & {
-    path: OberonRoute
-    type: "page"
-  }
->
-
 /*
  * Images
  */
@@ -412,11 +370,10 @@ export const ImageSchema = z.object({
   updatedBy: z.string(),
 })
 
-export const AddImageSchema = ImageSchema
-
+export const AddImageSchema = ImageSchema.omit({ updatedAt: true, updatedBy: true })
 export const DeleteImageSchema = ImageSchema.pick({ key: true })
 
-export type OberonImage = MaybeOptimistic<z.infer<typeof ImageSchema>>
+export type OberonImage = z.infer<typeof ImageSchema>
 
 /*
  * Users
@@ -431,13 +388,11 @@ export const AddUserSchema = UserSchema.pick({ email: true, role: true })
 export const ChangeRoleSchema = UserSchema.pick({ id: true, role: true })
 export const DeleteUserSchema = UserSchema.pick({ id: true })
 
-export type OberonUser = MaybeOptimistic<z.infer<typeof UserSchema>> & {
+export type OberonUser = z.infer<typeof UserSchema> & {
   role: "user" | "admin" | (string & {})
 }
 
 export const roles: OberonRole[] = ["user", "admin"] as const
-
-export const SignInSchema = z.object({ email: z.email() })
 
 /*
  * Site
@@ -461,12 +416,12 @@ export type TransformVersions = Record<string, number>
 
 export type PluginVersion = Pick<ReturnType<OberonPlugin>, "name" | "version" | "disabled">
 
-export type OberonSiteConfig = MaybeOptimistic<{
+export type OberonSiteConfig = {
   version: string
   plugins: PluginVersion[]
   components: TransformVersions
   pendingMigrations: string[] | false
-}>
+}
 
 export const SiteSchema = z.object({
   version: z.number(),
@@ -653,121 +608,13 @@ export type OberonPlugin = (context: OberonPluginContext) => OberonPluginBase & 
   adapter?: OberonPluginAdapterHooks
 }
 
-export type OberonResponse<T = unknown> = Promise<
-  | {
-      status: "success"
-      result: T
-      message?: string
-    }
-  | {
-      status: "error"
-      message: string
-    }
->
-
-export const GetAllImagesSchema = z.undefined()
-export const ListComponentsSchema = z.object({ type: ComponentTypeSchema })
-export const ListReleasesSchema = z.undefined()
-export const GetAllPathsSchema = z.undefined()
-export const GetAllUsersSchema = z.undefined()
-export const GetConfigSchema = z.undefined()
-export const MigrateDataSchema = z.undefined()
-export const SignOutSchema = z.undefined()
-
 export const ResolvePathSchema = z.object({ path: z.string() })
 
-export type OberonServerActions = {
-  resolvePath: (
-    data: z.infer<typeof ResolvePathSchema>,
-  ) => Promise<{ path: string; data: PageData }>
-  addComponent: (
-    component: z.infer<typeof AddComponentSchema>,
-  ) => OberonResponse<OberonComponentRecord>
-  addImage: (data: OberonImage) => OberonResponse<OberonImage[]>
-  addUser: (data: z.infer<typeof AddUserSchema>) => OberonResponse<OberonUser | null>
-  deleteComponent: (data: z.infer<typeof DeleteComponentSchema>) => OberonResponse<void>
-  deleteImage: (data: z.infer<typeof DeleteImageSchema>) => OberonResponse<void>
-  deleteUser: (
-    data: z.infer<typeof DeleteUserSchema>,
-  ) => OberonResponse<Pick<OberonUser, "id"> | null>
-  can: (data: z.infer<typeof CanSchema>) => OberonResponse<boolean>
-  changeRole: (
-    data: z.infer<typeof ChangeRoleSchema>,
-  ) => OberonResponse<Pick<OberonUser, "role" | "id"> | null>
-  getAllImages: (data?: z.infer<typeof GetAllImagesSchema>) => OberonResponse<OberonImage[]>
-  listComponents: (
-    data: z.infer<typeof ListComponentsSchema>,
-  ) => OberonResponse<OberonComponentMeta[]>
-  getAllPaths: (
-    data?: z.infer<typeof GetAllPathsSchema>,
-  ) => OberonResponse<Array<{ path: string[] }>>
-  getAllUsers: (data?: z.infer<typeof GetAllUsersSchema>) => OberonResponse<OberonUser[]>
-  getConfig: (data?: z.infer<typeof GetConfigSchema>) => OberonResponse<OberonSiteConfig>
-  getComponent: (
-    data: z.infer<typeof GetComponentSchema>,
-  ) => OberonResponse<OberonComponentRecord | null>
-  getRevision: (data: z.infer<typeof GetRevisionSchema>) => OberonResponse<OberonRevision | null>
-  listRevisions: (data: z.infer<typeof ListRevisionsSchema>) => OberonResponse<OberonRevisionMeta[]>
-  saveRevision: (data: z.infer<typeof SaveRevisionSchema>) => OberonResponse<OberonRevision>
-  restoreRevision: (data: z.infer<typeof RestoreRevisionSchema>) => OberonResponse<OberonRevision>
-  renamePage: (data: z.infer<typeof RenamePageSchema>) => OberonResponse<OberonPageMapping>
-  migrateData: (
-    data?: z.infer<typeof MigrateDataSchema>,
-  ) => OberonResponse<StreamResponseChunk<TransformResult | MigrationResult>>
-  publishComponent: (
-    data: z.infer<typeof PublishComponentSchema>,
-  ) => OberonResponse<{ key: string; revisionId: string }>
-  unpublishComponent: (data: z.infer<typeof UnpublishComponentSchema>) => OberonResponse<void>
-  createRelease: (data: z.infer<typeof CreateReleaseSchema>) => OberonResponse<OberonRelease>
-  getRelease: (data: z.infer<typeof GetReleaseSchema>) => OberonResponse<OberonRelease | null>
-  listReleases: (data?: z.infer<typeof ListReleasesSchema>) => OberonResponse<OberonRelease[]>
-  updateRelease: (data: z.infer<typeof UpdateReleaseSchema>) => OberonResponse<OberonRelease>
-  deleteRelease: (data: z.infer<typeof DeleteReleaseSchema>) => OberonResponse<void>
-  publishRelease: (
-    data: z.infer<typeof PublishReleaseSchema>,
-  ) => OberonResponse<PublishedReleaseResult>
-  signIn: (data: z.infer<typeof SignInSchema>) => OberonResponse<void>
-  signOut: (data?: z.infer<typeof SignOutSchema>) => OberonResponse<void>
-}
-
-/*
- * Context
- */
-
-export type ReleaseListContextData = {
-  releases: OberonRelease[]
-  pages: OberonPageMapping[]
-  sharedComponents: OberonSharedComponentRecord[]
-}
-
-type DescriminatedContext =
-  | {
-      action: "edit"
-      data: OberonEditorComponent
-      sharedComponents: SharedComponentLibrary
-      revisions: OberonRevisionMeta[]
-      releases: OberonRelease[]
-      returnTo: string | null
-    }
-  | {
-      action: "preview"
-      data: OberonEditorComponent
-      sharedComponents: SharedComponentLibrary
-    }
-  | { action: "users"; data: OberonUser[] }
-  | { action: "images"; data: OberonImage[] }
-  | { action: "pages"; data: null }
-  | { action: "library"; data: OberonSharedComponentRecord[] }
-  | { action: "releases"; data: ReleaseListContextData }
-  | { action: "site"; data: OberonSiteConfig }
-  | {
-      action: "login"
-      data: { callbackUrl: string; email: string; token: string }
-    }
-
-export type OberonClientContext = DescriminatedContext & {
-  slug: string
-}
+export type OberonClientContext = { slug: string } & (
+  | { action: "login"; data: { callbackUrl: string; email: string; token: string } }
+  | { action: "edit" | "preview"; returnTo: string | null; revisionId?: string }
+  | { action: "pages" | "library" | "releases" | "users" | "images" | "site" }
+)
 
 const OberonQueryParamValueSchema = z.union([z.string(), z.number(), z.boolean()]).transform(String)
 
@@ -790,20 +637,9 @@ export type OberonImageTransform = ImageTransform
 export type OberonNavigation = {
   navigate: (href: string) => void
   notFound: () => never
-  refresh: () => void
-}
-
-type UnwrappedResult<TResponse> =
-  TResponse extends OberonResponse<infer TResult> ? TResult : Awaited<TResponse>
-
-export type OberonClientActions = {
-  [Key in keyof OberonServerActions]: (
-    ...props: Parameters<OberonServerActions[Key]>
-  ) => Promise<UnwrappedResult<ReturnType<OberonServerActions[Key]>>>
 }
 
 export type OberonContext = {
-  actions: OberonClientActions
   context: OberonClientContext
   navigation: OberonNavigation
 }

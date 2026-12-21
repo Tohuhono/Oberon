@@ -1,7 +1,6 @@
 import { getMetaData, actionPaths } from "@oberoncms/core"
 import { NextOberonProvider } from "@oberoncms/plugin-nextjs/provider"
 
-import { actions } from "@/oberon/actions"
 import { adapter } from "@/oberon/adapter"
 
 import { Client } from "./client"
@@ -24,12 +23,7 @@ export default async function Oberon({
 }) {
   const { path = [] } = await params
   return (
-    <NextOberonProvider
-      adapter={adapter}
-      actions={actions}
-      path={path}
-      searchParams={await searchParams}
-    >
+    <NextOberonProvider adapter={adapter} path={path} searchParams={await searchParams}>
       <Client />
     </NextOberonProvider>
   )

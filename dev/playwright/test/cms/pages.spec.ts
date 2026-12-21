@@ -70,14 +70,53 @@ test.describe("CMS Pages Actions", { tag: "@cms" }, () => {
     await cms.route("**/rpc/pages/list", (route) => route.abort(), { times: 1 })
     await input.fill(key)
     await add.click()
-    await expect(cms.getByRole("alert").filter({ hasText: "Page saved" })).toBeVisible()
-    await expect(add).toBeDisabled()
-    await cms.getByRole("button", { name: "Retry loading Pages" }).click()
+    await expect(
+      cms.getByText("Changes saved. Could not refresh data.", { exact: true }),
+    ).toBeVisible()
+    await cms.getByRole("button", { name: "Retry loading data", exact: true }).click()
     await expectCmsPagePersisted(cms, key)
     await expect(input).toHaveValue("")
     await expect(add).toBeEnabled()
   })
 
+  test("keeps rejected rename input and blocks editing after dismissing a pending deletion", async ({
+    cms,
+    cmsSeededPageKey,
+  }) => {
+    const target = cmsSeededPageKey + "_taken"
+    await cms.getByLabel("Page path", { exact: true }).fill(target)
+    await cms.getByRole("button", { name: "Add Page", exact: true }).click()
+    await expectCmsPagePersisted(cms, target)
+    await cms.getByRole("button", { name: target, exact: true }).click()
+    const input = cms.getByLabel("Rename " + target, { exact: true })
+    await input.fill(cmsSeededPageKey)
+    await input.press("Enter")
+    await expect(cms.getByRole("alert").filter({ hasText: /exist|use|taken/iu })).toBeVisible()
+    await expect(input).toHaveValue(cmsSeededPageKey)
+    await input.press("Escape")
+    const deletion = Promise.withResolvers<undefined>()
+    await cms.route(
+      "**/rpc/components/delete",
+      async (route) => {
+        await deletion.promise
+        await route.continue()
+      },
+      { times: 1 },
+    )
+    try {
+      const trigger = cms.getByRole("button", { name: "Delete " + target, exact: true })
+      await trigger.click()
+      const dialog = cms.getByRole("dialog", { name: "Delete Page?" })
+      await dialog.getByRole("button", { name: "Delete", exact: true }).click()
+      await cms.keyboard.press("Escape")
+      await expect(dialog).toBeHidden()
+      await expect(trigger).toBeDisabled()
+      await expect(cms.locator('a[href="/cms/edit' + target + '"]')).toHaveCount(0)
+    } finally {
+      deletion.resolve(undefined)
+    }
+    await expect(cms.getByRole("button", { name: target, exact: true })).toBeHidden()
+  })
   test("copies the latest Revision saved after Pages opened", async ({ cms, cmsSeededPageKey }) => {
     const copy = `${cmsSeededPageKey}_copy`
     const text = `Unpublished edit to ${cmsSeededPageKey}`
@@ -97,57 +136,60 @@ test.describe("CMS Pages Actions", { tag: "@cms" }, () => {
     ).toBeVisible()
   })
 
-  test(
-    "does not show old content after deleting and recreating a Page",
-    { tag: "@playground" },
-    async ({ cms, cmsSeededPageKey, page, request, testKey }) => {
-      const text = `Deleted page ${testKey}`
-      const htmlHeaders = { Accept: "text/html" }
-      await cms.goto(`/cms/edit${cmsSeededPageKey}`)
-      await insertTextComponent(cms)
-      await cms.getByRole("textbox", { name: "text", exact: true }).fill(text)
-      await cms.getByRole("button", { name: "Publish", exact: true }).click()
-      await expect(
-        cms.getByText(`Successfully published ${cmsSeededPageKey}`, { exact: true }),
-      ).toBeVisible()
+  test("does not show old content after deleting and recreating a Page", async ({
+    cms,
+    cmsSeededPageKey,
+    page,
+    request,
+    testKey,
+  }) => {
+    const text = `Deleted page ${testKey}`
+    const htmlHeaders = { Accept: "text/html" }
+    await cms.goto(`/cms/edit${cmsSeededPageKey}`)
+    await insertTextComponent(cms)
+    await cms.getByRole("textbox", { name: "text", exact: true }).fill(text)
+    await cms.getByRole("button", { name: "Publish", exact: true }).click()
+    await expect(
+      cms.getByText(`Successfully published ${cmsSeededPageKey}`, { exact: true }),
+    ).toBeVisible()
 
-      const published = await page.goto(cmsSeededPageKey)
-      expect(published?.status()).toBe(200)
-      await expect(page.getByText(text, { exact: true })).toBeVisible()
-      await page.reload()
-      await expect(page.getByText(text, { exact: true })).toBeVisible()
+    const published = await page.goto(cmsSeededPageKey)
+    expect(published?.status()).toBe(200)
+    await expect(page.getByText(text, { exact: true })).toBeVisible()
+    await page.reload()
+    await expect(page.getByText(text, { exact: true })).toBeVisible()
 
-      await cms.goto(`/cms/edit${cmsSeededPageKey}`)
-      const preview = cms.frameLocator("iframe#preview-frame")
-      await expect(preview.getByText(text, { exact: true })).toBeVisible()
-      await cms.goto("/cms/pages")
-      await cms.getByRole("button", { name: `Delete ${cmsSeededPageKey}`, exact: true }).click()
-      await cms
-        .getByRole("dialog", { name: "Delete Page?" })
-        .getByRole("button", { name: "Delete", exact: true })
-        .click()
-      await expect(cms.getByRole("button", { name: cmsSeededPageKey, exact: true })).toBeHidden()
-      const deleted = await page.reload()
-      expect(deleted?.status()).toBe(404)
-      await expect(page.getByText(text, { exact: true })).toBeHidden()
+    await cms.goto(`/cms/edit${cmsSeededPageKey}`)
+    const preview = cms.frameLocator("iframe#preview-frame")
+    await expect(preview.getByText(text, { exact: true })).toBeVisible()
+    await cms.goto("/cms/pages")
+    await cms.getByRole("button", { name: `Delete ${cmsSeededPageKey}`, exact: true }).click()
+    await cms
+      .getByRole("dialog", { name: "Delete Page?" })
+      .getByRole("button", { name: "Delete", exact: true })
+      .click()
+    await expect(cms.getByRole("dialog", { name: "Delete Page?" })).toBeHidden()
+    await expect(cms.getByRole("button", { name: cmsSeededPageKey, exact: true })).toBeHidden()
+    const deleted = await page.reload()
+    expect(deleted?.status()).toBe(404)
+    await expect(page.getByText(text, { exact: true })).toBeHidden()
 
-      await cms.getByLabel("Page path", { exact: true }).fill(cmsSeededPageKey)
-      await cms.getByRole("button", { name: "Add Page", exact: true }).click()
-      await expectCmsPagePersisted(cms, cmsSeededPageKey)
-      const recreatedUnpublished = await request.get(cmsSeededPageKey, { headers: htmlHeaders })
-      expect(recreatedUnpublished.status()).toBe(404)
+    await cms.getByLabel("Page path", { exact: true }).fill(cmsSeededPageKey)
+    await cms.getByRole("button", { name: "Add Page", exact: true }).click()
+    await expectCmsPagePersisted(cms, cmsSeededPageKey)
+    const recreatedUnpublished = await request.get(cmsSeededPageKey, { headers: htmlHeaders })
+    expect(recreatedUnpublished.status()).toBe(404)
 
-      await cms.goto(`/cms/edit${cmsSeededPageKey}`)
-      await expect(cms.locator("iframe#preview-frame")).toBeVisible()
-      await expect(preview.getByTestId("dropzone:root:default-zone")).toBeVisible()
-      await expect(preview.getByText(text, { exact: true })).toHaveCount(0)
-      await cms.getByRole("button", { name: "Publish", exact: true }).click()
-      await expect(
-        cms.getByText(`Successfully published ${cmsSeededPageKey}`, { exact: true }),
-      ).toBeVisible()
-      const recreated = await request.get(cmsSeededPageKey, { headers: htmlHeaders })
-      expect(recreated.status()).toBe(200)
-      expect(await recreated.text()).not.toContain(text)
-    },
-  )
+    await cms.goto(`/cms/edit${cmsSeededPageKey}`)
+    await expect(cms.locator("iframe#preview-frame")).toBeVisible()
+    await expect(preview.getByTestId("dropzone:root:default-zone")).toBeVisible()
+    await expect(preview.getByText(text, { exact: true })).toHaveCount(0)
+    await cms.getByRole("button", { name: "Publish", exact: true }).click()
+    await expect(
+      cms.getByText(`Successfully published ${cmsSeededPageKey}`, { exact: true }),
+    ).toBeVisible()
+    const recreated = await request.get(cmsSeededPageKey, { headers: htmlHeaders })
+    expect(recreated.status()).toBe(200)
+    expect(await recreated.text()).not.toContain(text)
+  })
 })

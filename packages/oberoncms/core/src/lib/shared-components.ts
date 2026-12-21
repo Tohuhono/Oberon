@@ -1,4 +1,4 @@
-import { migrate, walkTree, type ComponentData, type Config, type Data } from "@puckeditor/core"
+import { walkTree, type ComponentData, type Config, type Data } from "@puckeditor/core"
 
 import type {
   OberonAdapter,
@@ -137,7 +137,7 @@ function indexSharedTree(tree: Data, config: Config) {
 export function pruneSharedExposures(data: PageData, config: Config): PageData {
   const exposures = getSharedComponentExposures(data)
   if (exposures.length === 0) return data
-  const nodes = indexSharedTree(migrate(data, config), config)
+  const nodes = indexSharedTree(data, config)
   const valid = exposures.filter((exposure) => {
     const node = nodes.get(exposure.nodeId)
     return Boolean(node && getExposureField(node, exposure.prop, config))
@@ -159,7 +159,7 @@ export function getSharedInstanceProps(sharedComponent: Data, config: Config) {
   const fields: NonNullable<Config["components"][string]["fields"]> = {}
   const defaultProps: Record<string, unknown> = {}
   const exposures = getSharedComponentExposures(sharedComponent)
-  const nodes = indexSharedTree(migrate(sharedComponent, config), config)
+  const nodes = indexSharedTree(sharedComponent, config)
 
   for (const exposure of exposures) {
     const node = nodes.get(exposure.nodeId)

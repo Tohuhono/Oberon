@@ -5,7 +5,6 @@ import { Button } from "@tohuhono/ui/button"
 import { LocalDate } from "@tohuhono/ui/date"
 import { Popover, PopoverContent, PopoverTrigger } from "@tohuhono/ui/popover"
 
-import { useAsyncAction } from "../../hooks/use-async-action"
 import type { OberonRevisionMeta } from "../../lib/dtd"
 import { previewUrl } from "../../lib/utils"
 
@@ -46,16 +45,16 @@ export function HistoryPanel({
   latestRevisionId,
   publishedRevisionId,
   revisions,
+  isPending,
   onRestore,
 }: {
   path: string
   latestRevisionId: string
   publishedRevisionId: string | null
   revisions: OberonRevisionMeta[]
-  onRestore: (revisionId: string) => Promise<void>
+  isPending: boolean
+  onRestore: (revisionId: string) => void
 }) {
-  const { isPending, run } = useAsyncAction()
-
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
@@ -119,7 +118,7 @@ export function HistoryPanel({
                     size="sm"
                     variant="outline"
                     disabled={isPending}
-                    onClick={() => run(() => onRestore(revision.revisionId))}
+                    onClick={() => onRestore(revision.revisionId)}
                   >
                     Restore
                   </Button>

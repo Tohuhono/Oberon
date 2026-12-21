@@ -27,7 +27,7 @@ names, not planned implementation.
 | **Router adapter**          | The framework Link component supplied to Oberon UI.                            | navigation adapter              |
 | **Oberon Link component**   | A UI link rendered through framework routing.                                  | Next Link, anchor wrapper       |
 | **Oberon action**           | A framework-neutral CMS operation exposed to UI.                               | server action, client action    |
-| **Oberon action transport** | Framework code that exposes actions across the client/server boundary.         | action wrapper                  |
+| **Oberon action transport** | The private CMS Handler that exposes selected Oberon actions.                  | action wrapper                  |
 | **Oberon action response**  | An action's success or error result.                                           | server action response          |
 | **Client route effects**    | Navigation or refresh after a client workflow.                                 | action effects                  |
 

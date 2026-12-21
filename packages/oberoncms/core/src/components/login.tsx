@@ -1,17 +1,18 @@
 "use client"
 import { zodResolver } from "@hookform/resolvers/zod"
+import { useMutation } from "@tanstack/react-query"
 import { Button } from "@tohuhono/ui/button"
-import { Form, FormControl, FormField, FormItem, FormLabel } from "@tohuhono/ui/form"
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@tohuhono/ui/form"
 import { Input } from "@tohuhono/ui/input"
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@tohuhono/ui/input-otp"
 import { toast } from "@tohuhono/ui/toast"
 import { cn } from "@tohuhono/utils"
 import { useState } from "react"
 import { useForm } from "react-hook-form"
-import { useDebouncedCallback } from "use-debounce"
 import { z } from "zod"
 
-import { useOberonActions, useOberonNavigation } from "../hooks/use-oberon"
+import { useOberonNavigation } from "../hooks/use-oberon"
+import { rpc } from "../lib/rpc-client"
 
 const LoginSchema = z.object({
   email: z.email(),
@@ -27,10 +28,7 @@ export function Login({
   email: string
   token: string
 }) {
-  const { signIn } = useOberonActions()
-
-  const navigation = useOberonNavigation()
-
+  const { navigate } = useOberonNavigation()
   const form = useForm<z.infer<typeof LoginSchema>>({
     resolver: zodResolver(LoginSchema),
     defaultValues: {
@@ -39,57 +37,33 @@ export function Login({
     },
   })
 
-  const [sending, setSending] = useState(false)
-  const [submitting, setSubmitting] = useState(false)
   const [sent, setSent] = useState(!!initialEmail && !!initialToken)
-
-  const debouncedSetSending = useDebouncedCallback((loading: boolean) => setSending(loading), 3000)
-
-  const sendOnCLick = form.handleSubmit(async ({ email }) => {
-    setSending(true)
-    try {
-      await signIn({
-        email: typeof email === "string" ? email : "",
-      })
-      form.resetField("token")
-      setSent(true)
-    } catch (error) {
-      setSending(false)
-      throw error
-    }
-    toast({
-      title: `Token sent to ${email}`,
-      description: "Please check your emails",
-    })
-    debouncedSetSending(false)
-  })
-
-  const tokenOnClick = form.handleSubmit(async ({ email, token }) => {
-    setSubmitting(true)
-    const response = await fetch("/cms/api/auth/sign-in/email-otp", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
+  const send = useMutation(
+    rpc.public.signIn.mutationOptions({
+      onSuccess: (_, { email }) => {
+        form.resetField("token")
+        setSent(true)
+        toast({ title: "Token sent to " + email, description: "Please check your emails" })
       },
-      body: JSON.stringify({
-        email,
-        otp: token || "",
-      }),
-    })
-    if (response.ok) {
-      navigation.navigate(callbackUrl || "/cms/pages")
-    }
-    if (!response.ok) {
-      toast({
-        variant: "destructive",
-        title: "Authentication failed",
-        description: "Please check your credentials and try again",
+      onError: () => form.setError("email", { message: "Could not send token" }),
+    }),
+  )
+  const authenticate = useMutation({
+    mutationFn: async ({ email, token }: z.infer<typeof LoginSchema>) => {
+      const response = await fetch("/cms/api/auth/sign-in/email-otp", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ email, otp: token ?? "" }),
       })
-    }
-    form.resetField("token")
-    setSubmitting(false)
+      if (!response.ok) throw new Error("Authentication failed")
+    },
+    onSuccess: () => navigate(callbackUrl || "/cms/pages"),
+    onError: () =>
+      form.setError("token", { message: "Authentication failed. Check your token and try again." }),
   })
-
+  const sending = send.isPending || authenticate.isPending
+  const sendOnClick = form.handleSubmit(({ email }) => send.mutate({ email }))
+  const tokenOnClick = form.handleSubmit((data) => authenticate.mutate(data))
   return (
     <div className="grid h-screen place-content-center gap-3">
       <Form {...form}>
@@ -99,10 +73,11 @@ export function Login({
             name="email"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>{form.formState.errors.email?.message ?? "Email adress"}</FormLabel>
+                <FormLabel>Email address</FormLabel>
                 <FormControl>
                   <Input {...field} />
                 </FormControl>
+                <FormMessage role="alert" />
               </FormItem>
             )}
           />
@@ -112,7 +87,7 @@ export function Login({
             name="token"
             render={({ field }) => (
               <FormItem className={cn(sent ? "visible animate-fade-in" : "hidden")}>
-                <FormLabel>{form.formState.errors.token?.message ?? "OTP Token"}</FormLabel>
+                <FormLabel>OTP Token</FormLabel>
                 <FormControl>
                   <InputOTP maxLength={6} {...field}>
                     <InputOTPGroup>
@@ -126,17 +101,18 @@ export function Login({
                     </InputOTPGroup>
                   </InputOTP>
                 </FormControl>
+                <FormMessage role="alert" />
               </FormItem>
             )}
           />
           {!sent && (
-            <Button disabled={sending} variant="default" onClick={sendOnCLick}>
+            <Button disabled={sending} variant="default" onClick={sendOnClick}>
               Sign in
             </Button>
           )}
 
           <Button
-            disabled={submitting}
+            disabled={sending}
             className={cn(
               "pt-2",
               sent ? "visible animate-fade-in" : "collapse",
@@ -155,7 +131,7 @@ export function Login({
               sending ? "transition-none" : "transition-opacity",
             )}
             variant="secondary"
-            onClick={sendOnCLick}
+            onClick={sendOnClick}
           >
             Resend OTP Token
           </Button>

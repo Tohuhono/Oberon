@@ -13,32 +13,28 @@ import {
 } from "@tohuhono/ui/dialog"
 import { useState, type ComponentProps, type ReactElement } from "react"
 
-import { useAsyncAction } from "../hooks/use-async-action"
-
 function useConfirmDialog(onConfirm: () => void | Promise<void>) {
   const [open, setOpen] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const { isPending, run } = useAsyncAction()
-
-  const onOpenChange = (nextOpen: boolean) => {
-    setOpen(nextOpen)
-    setError(null)
+  const [isPending, setIsPending] = useState(false)
+  const [error, setError] = useState<string>()
+  const onOpenChange = (next: boolean) => {
+    setOpen(next)
+    setError(undefined)
   }
-
-  const confirm = () => {
-    setError(null)
-    run(
-      async () => {
-        await onConfirm()
-        setOpen(false)
-      },
-      (cause) => {
-        setError(cause instanceof Error ? cause.message : "Action failed.")
-      },
-    )
+  const confirm = async () => {
+    if (isPending) return
+    setIsPending(true)
+    setError(undefined)
+    try {
+      await onConfirm()
+      setOpen(false)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Action failed.")
+    } finally {
+      setIsPending(false)
+    }
   }
-
-  return { open, error, isPending, onOpenChange, confirm }
+  return { open, isPending, error, confirm, onOpenChange }
 }
 
 export function ConfirmDialog({
@@ -60,7 +56,7 @@ export function ConfirmDialog({
   disabled?: boolean
   onConfirm: () => void | Promise<void>
 }) {
-  const { open, error, isPending, onOpenChange, confirm } = useConfirmDialog(onConfirm)
+  const { open, isPending, error, onOpenChange, confirm } = useConfirmDialog(onConfirm)
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

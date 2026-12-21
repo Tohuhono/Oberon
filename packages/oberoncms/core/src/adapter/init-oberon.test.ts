@@ -5,16 +5,21 @@ import { defineConfig } from "../index"
 import {
   INITIAL_DATA,
   NotImplementedError,
+  ResponseError,
+  type OberonImage,
   type MigrationResult,
   type OberonAdapter,
   type OberonClientConfig,
   type OberonComponentRecord,
   type OberonPlugin,
+  type OberonRelease,
   type OberonRevision,
   type OberonSite,
   type OberonUser,
+  type PageData,
   type TransformResult,
 } from "../lib/dtd"
+import { resolvePath } from "../lib/resolve-path"
 import { createCmsClient } from "../lib/rpc-client"
 import { getInitialData } from "./get-initial-data"
 
@@ -85,10 +90,9 @@ describe("adapter handlers", { tags: ["ai", "feature-runtime-composition"] }, ()
     const actionHandler = createActionHandler(adapter)
 
     await expect(adapter.getAllUsers()).resolves.toHaveLength(1)
-    await expect(actionHandler.getAllUsers()).resolves.toEqual({
-      status: "error",
-      message: "You do not have permission to perform this action",
-    })
+    await expect(actionHandler.users.list()).rejects.toThrow(
+      "You do not have permission to perform this action",
+    )
   })
 
   it("keeps Page, Component and Release permissions independent", async () => {
@@ -111,16 +115,12 @@ describe("adapter handlers", { tags: ["ai", "feature-runtime-composition"] }, ()
         plugins: [plugin],
       }),
     )
-    const denied = { status: "error", message: "You do not have permission to perform this action" }
-    await expect(actions.listComponents({ type: "shared" })).resolves.toMatchObject({
-      status: "success",
-    })
-    await expect(actions.listRevisions({ componentKey: "page-home" })).resolves.toMatchObject({
-      status: "success",
-    })
-    await expect(actions.deleteComponent({ key: "page-home" })).resolves.toEqual(denied)
-    await expect(actions.listReleases()).resolves.toEqual(denied)
-    await expect(actions.createRelease({ title: "Draft" })).resolves.toEqual(denied)
+    const denied = "You do not have permission to perform this action"
+    await expect(actions.components.list({ type: "shared" })).resolves.toEqual([])
+    await expect(actions.revisions.list({ componentKey: "page-home" })).resolves.toEqual([])
+    await expect(actions.components.delete({ key: "page-home" })).rejects.toThrow(denied)
+    await expect(actions.releases.list()).rejects.toThrow(denied)
+    await expect(actions.releases.create({ title: "Draft" })).rejects.toThrow(denied)
   })
 
   it("keeps Component metadata private while allowing public Page lookup", async () => {
@@ -146,25 +146,18 @@ describe("adapter handlers", { tags: ["ai", "feature-runtime-composition"] }, ()
       message: "You do not have permission to perform this action",
     })
     const actions = createActionHandler(adapter)
-    const denied = {
-      status: "error",
-      message: "You do not have permission to perform this action",
-    }
+    const denied = "You do not have permission to perform this action"
 
-    await expect(actions.getAllPaths()).resolves.toMatchObject({ status: "success" })
-    await expect(actions.listComponents({ type: "page" })).resolves.toEqual(denied)
-    await expect(actions.getComponent({ key: "page-home" })).resolves.toEqual(denied)
+    await expect(actions.pages.paths()).resolves.toEqual([])
+    await expect(actions.components.list({ type: "page" })).rejects.toThrow(denied)
+    await expect(actions.components.get({ key: "page-home" })).rejects.toThrow(denied)
 
     user = { id: "user-1", email: "user@example.com", role: "user" }
     await expect(client.pages.list()).resolves.toEqual([
       { path: "/welcome", componentKey: "page-home" },
     ])
-    await expect(actions.listComponents({ type: "page" })).resolves.toMatchObject({
-      status: "success",
-    })
-    await expect(actions.getComponent({ key: "page-home" })).resolves.toMatchObject({
-      status: "success",
-    })
+    await expect(actions.components.list({ type: "page" })).resolves.toEqual([])
+    await expect(actions.components.get({ key: "page-home" })).resolves.toBeNull()
   })
 
   it("rejects unauthorised, invalid and cross-site Page creation before writing", async () => {
@@ -211,6 +204,153 @@ describe("adapter handlers", { tags: ["ai", "feature-runtime-composition"] }, ()
     expect(createComponent).not.toHaveBeenCalled()
   })
 
+  it("routes unauthenticated public.signIn through the auth adapter", async () => {
+    const signIn = vi.fn<OberonAdapter["signIn"]>(async () => {})
+    const adapter = initAdapter({
+      client: fromPartial<OberonClientConfig>({ version: 1, components: {} }),
+      plugins: [
+        () => ({
+          name: "custom-auth",
+          adapter: {
+            getCurrentUser: () => async () => null,
+            signIn: () => signIn,
+          },
+        }),
+      ],
+    })
+    const client = createCmsClient("http://localhost/cms/api/rpc", (request) =>
+      adapter.handleRequest(request, { method: "POST", path: "rpc" }),
+    )
+    await expect(client.public.signIn({ email: "user@example.com" })).resolves.toBeUndefined()
+    expect(signIn).toHaveBeenCalledExactlyOnceWith({ email: "user@example.com" })
+  })
+
+  it("preserves Image metadata and maps only expected errors through the mounted Handler", async () => {
+    const images: OberonImage[] = []
+    const user = { id: "editor", email: "editor@example.com", role: "admin" }
+    const adapter = initAdapter({
+      client: fromPartial<OberonClientConfig>({ version: 1, components: {} }),
+      plugins: [
+        () => ({
+          name: "image-storage",
+          adapter: {
+            getCurrentUser: () => async () => user,
+            addImage: () => async (image) => {
+              images.push(image)
+            },
+            getAllImages: () => async () => images,
+            deleteImage:
+              () =>
+              async ({ key }) => {
+                if (key === "protected") throw new ResponseError("Image in use")
+                throw new Error("private database details")
+              },
+          },
+        }),
+      ],
+    })
+    const client = createCmsClient("http://localhost/cms/api/rpc", (request) =>
+      adapter.handleRequest(request, { method: "POST", path: "rpc" }),
+    )
+    const image = await client.images.add({
+      key: "image",
+      url: "/images/a.webp",
+      alt: "$1 <b>“hello”</b> 🥐",
+      size: 42,
+      width: 4,
+      height: 2,
+    })
+    expect(image.updatedBy).toBe(user.email)
+    expect(image.updatedAt).toBeInstanceOf(Date)
+    expect(image.alt).toBe("$1 <b>“hello”</b> 🥐")
+    await expect(client.images.list()).resolves.toEqual([image])
+    await expect(client.images.delete({ key: "protected" })).rejects.toMatchObject({
+      status: 400,
+      message: "Image in use",
+    })
+    await expect(client.images.delete({ key: "other" })).rejects.toMatchObject({
+      status: 500,
+      message: expect.not.stringContaining("private database details"),
+    })
+    const response = await adapter.handleRequest(
+      new Request("http://localhost/cms/api/rpc/images/delete"),
+      { method: "GET", path: "rpc" },
+    )
+    expect(response.status).toBe(405)
+  })
+  it("stages and unstages component revisions on the server without clobbering other entries", async () => {
+    const now = new Date("2026-04-12T10:00:00.000Z")
+    const user = { id: "user-1", email: "editor@example.com", role: "user" as const }
+    const savedRevisions: Array<{ componentKey: string; revisionId: string; data: PageData }> = []
+    let release: OberonRelease = {
+      id: "rel-1",
+      title: "Launch",
+      status: "open",
+      previewSecret: null,
+      entries: {
+        "other-page": { publication: { action: "publish", revisionId: "rev-other" } },
+      },
+      createdAt: now,
+      createdBy: user.email,
+      updatedAt: now,
+      updatedBy: user.email,
+      publishedAt: null,
+      publishedBy: null,
+    }
+    const adapter = initAdapter({
+      client: fromPartial<OberonClientConfig>({ version: 1, components: {} }),
+      plugins: [
+        () => ({
+          name: "release-stage-test",
+          adapter: {
+            getCurrentUser: () => async () => user,
+            getRelease:
+              () =>
+              async ({ id }) =>
+                id === release.id ? release : null,
+            saveRevision: () => async (input) => {
+              savedRevisions.push(input)
+              return input
+            },
+            updateRelease: () => async (input) => {
+              release = {
+                ...release,
+                title: input.title ?? release.title,
+                entries: input.entries ?? release.entries,
+                updatedAt: input.updatedAt,
+                updatedBy: input.updatedBy,
+              }
+              return release
+            },
+          },
+        }),
+      ],
+    })
+    const client = createCmsClient("http://localhost/cms/api/rpc", (request) =>
+      adapter.handleRequest(request, { method: "POST", path: "rpc" }),
+    )
+    const nextData: PageData = { content: [], root: { props: { title: "Staged" } } }
+
+    const staged = await client.releases.stage({
+      id: "rel-1",
+      componentKey: "page-1",
+      data: nextData,
+    })
+
+    expect(savedRevisions).toHaveLength(1)
+    expect(staged.entries).toEqual({
+      "other-page": { publication: { action: "publish", revisionId: "rev-other" } },
+      "page-1": {
+        publication: { action: "publish", revisionId: savedRevisions[0]?.revisionId },
+      },
+    })
+
+    const unstaged = await client.releases.unstage({ id: "rel-1", componentKey: "page-1" })
+    expect(unstaged.entries).toEqual({
+      "other-page": { publication: { action: "publish", revisionId: "rev-other" } },
+    })
+  })
+
   it("exposes missing routing capabilities as NotImplementedError adapter methods", () => {
     const adapter = initAdapter({
       client: fromPartial<OberonClientConfig>({ version: 1, components: {} }),
@@ -244,7 +384,7 @@ describe("adapter handlers", { tags: ["ai", "feature-runtime-composition"] }, ()
       plugins: [plugin],
     })
 
-    await expect(createActionHandler(adapter).resolvePath({ path })).resolves.toEqual({
+    await expect(resolvePath(adapter, path)).resolves.toEqual({
       path,
       data: page.data,
     })
@@ -269,9 +409,7 @@ describe("adapter handlers", { tags: ["ai", "feature-runtime-composition"] }, ()
       plugins: [plugin],
     })
 
-    await expect(createActionHandler(adapter).resolvePath({ path: "/missing" })).rejects.toBe(
-      missing,
-    )
+    await expect(resolvePath(adapter, "/missing")).rejects.toBe(missing)
     expect(notFound).toHaveBeenCalledOnce()
   })
 
@@ -290,7 +428,7 @@ describe("adapter handlers", { tags: ["ai", "feature-runtime-composition"] }, ()
       plugins: [plugin],
     })
 
-    await expect(createActionHandler(adapter).resolvePath({ path: "/private" })).rejects.toThrow(
+    await expect(resolvePath(adapter, "/private")).rejects.toThrow(
       "You do not have permission to perform this action",
     )
     expect(getPageByPath).not.toHaveBeenCalled()
@@ -555,6 +693,7 @@ describe(
         name: "memory-migration-plugin",
         version: "1.0.0",
         adapter: {
+          getCurrentUser: () => async () => migrationUser,
           listComponents: () => async (type) =>
             [...store.values()]
               .filter((component) => !type || component.type === type)
@@ -629,6 +768,31 @@ describe(
           { name: "disabled-plugin", version: "0.1.0", disabled: true },
         ],
       })
+    })
+
+    it("distinguishes a denied migration from a terminal stream failure", async () => {
+      let user: OberonUser = { ...migrationUser, role: "user" }
+      const adapter = initAdapter({
+        client: fromPartial<OberonClientConfig>({ version: 1, components: {} }),
+        plugins: [
+          () => ({
+            name: "unavailable-site",
+            adapter: {
+              getCurrentUser: () => async () => user,
+              getSite: () => async () => {
+                throw new ResponseError("Cannot read Site state")
+              },
+            },
+          }),
+        ],
+      })
+      const client = createCmsClient("http://localhost/cms/api/rpc", (request) =>
+        adapter.handleRequest(request, { method: "POST", path: "rpc" }),
+      )
+      await expect(client.site.migrate()).rejects.toMatchObject({ status: 403 })
+      user = migrationUser
+      const stream = await client.site.migrate()
+      await expect(stream.next()).rejects.toThrow("Cannot read Site state")
     })
 
     it("returns no pending migrations when Site state is current or empty", async () => {
@@ -733,8 +897,11 @@ describe(
         plugins: [plugin],
       })
 
-      const chunks = await collectMigrationChunks(adapter)
-
+      const client = createCmsClient("http://localhost/cms/api/rpc", (request) =>
+        adapter.handleRequest(request, { method: "POST", path: "rpc" }),
+      )
+      const chunks = []
+      for await (const chunk of await client.site.migrate()) chunks.push(chunk)
       expect(chunks).toEqual([
         { type: "transform", key: "page-home", status: "success" },
         { type: "summary", total: 1, success: ["page-home"], error: [] },
@@ -1231,27 +1398,25 @@ describe("release preview mode", { tags: ["ai", "feature-runtime-composition"] }
       client: fromPartial<OberonClientConfig>({ version: 1, components: {} }),
       plugins: [plugin],
     })
-    const actionHandler = createActionHandler(adapter)
-
-    await expect(actionHandler.resolvePath({ path: "/company" })).resolves.toEqual({
+    await expect(resolvePath(adapter, "/company")).resolves.toEqual({
       path: "/company",
       data: stagedData,
     })
-    await expect(actionHandler.resolvePath({ path: "/about" })).rejects.toBe(missing)
-    await expect(actionHandler.resolvePath({ path: "/retiring" })).rejects.toBe(missing)
+    await expect(resolvePath(adapter, "/about")).rejects.toBe(missing)
+    await expect(resolvePath(adapter, "/retiring")).rejects.toBe(missing)
 
     // Unauthenticated visitors ignore the preview cookie and see live content
     currentUser = null
-    await expect(actionHandler.resolvePath({ path: "/about" })).resolves.toEqual({
+    await expect(resolvePath(adapter, "/about")).resolves.toEqual({
       path: "/about",
       data: liveData,
     })
-    await expect(actionHandler.resolvePath({ path: "/company" })).rejects.toBe(missing)
+    await expect(resolvePath(adapter, "/company")).rejects.toBe(missing)
 
     // Clearing the cookie also returns to live content
     currentUser = { id: "user-1", email: "editor@example.com", role: "user" }
     cookieHeader = ""
-    await expect(actionHandler.resolvePath({ path: "/about" })).resolves.toEqual({
+    await expect(resolvePath(adapter, "/about")).resolves.toEqual({
       path: "/about",
       data: liveData,
     })

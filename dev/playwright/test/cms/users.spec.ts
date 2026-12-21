@@ -79,6 +79,7 @@ test.describe("CMS Users Actions", { tag: "@cms" }, () => {
     await roleTrigger.click()
     await cms.getByRole("option", { name: "admin" }).click()
     await expect(roleTrigger).toContainText("admin")
+    await expect(roleTrigger).toBeEnabled()
 
     await cms.goto("/cms/pages")
     await cms.goto("/cms/users")
@@ -103,6 +104,7 @@ test.describe("CMS Users Actions", { tag: "@cms" }, () => {
     serverLog,
     testKey,
   }, testInfo) => {
+    test.setTimeout(60000)
     const pageKey = `/${testKey}_author`
     const userContext = await browser.newContext()
     const userPage = await userContext.newPage()
@@ -115,7 +117,7 @@ test.describe("CMS Users Actions", { tag: "@cms" }, () => {
         storageStatePath: testInfo.outputPath("regular-user-session.json"),
       })
 
-      await expect(userPage.getByRole("link", { name: "Manage Users" })).toHaveCount(0)
+      await expect(userPage.getByRole("link", { name: "Users", exact: true })).toHaveCount(0)
 
       await userPage.getByLabel("Page path", { exact: true }).fill(pageKey)
       await userPage.getByRole("button", { name: "Add Page", exact: true }).click()
@@ -126,11 +128,37 @@ test.describe("CMS Users Actions", { tag: "@cms" }, () => {
       expect(deniedResponse?.status()).toBeGreaterThanOrEqual(400)
       await expect(userPage.getByRole("button", { name: "Add User" })).toHaveCount(0)
 
+      const role = cms.getByRole("combobox", { name: "Role " + cmsSeededUserEmail })
+      await role.click()
+      await cms.getByRole("option", { name: "admin", exact: true }).click()
+      await expect(role).toContainText("admin")
+      await expect(role).toBeEnabled()
+
+      await userPage.goto("/cms/pages")
+      await userPage.getByRole("button", { name: "Sign Out", exact: true }).click()
+      await expect(userPage).toHaveURL("/cms/login")
+      await completeUiLoginWithOtp({
+        page: userPage,
+        email: cmsSeededUserEmail,
+        getLog: serverLog.read,
+        storageStatePath: testInfo.outputPath("promoted-user-session.json"),
+      })
+      await userPage.goto("/cms/users")
+      await expect(userPage.getByRole("button", { name: "Add User" })).toBeVisible()
+
+      await role.click()
+      await cms.getByRole("option", { name: "user", exact: true }).click()
+      await expect(role).toContainText("user")
+      await expect(role).toBeEnabled()
+
       await cms.goto("/cms/users")
       await expect(cms.getByRole("combobox", { name: `Role ${cmsSeededUserEmail}` })).toContainText(
         "user",
       )
 
+      await userPage.goto("/cms/pages")
+      await userPage.getByRole("button", { name: "Sign Out", exact: true }).click()
+      await expect(userPage).toHaveURL("/cms/login")
       await deleteUserByEmail(cms, cmsSeededUserEmail)
       await cms.goto("/cms/pages")
       await expect(cms.getByRole("button", { name: pageKey, exact: true })).toBeVisible()

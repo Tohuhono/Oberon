@@ -1,14 +1,16 @@
 "use client"
 
+import { useMutation } from "@tanstack/react-query"
 import { Button, buttonVariants } from "@tohuhono/ui/button"
 import { LocalDate } from "@tohuhono/ui/date"
 import { Link } from "@tohuhono/ui/link"
+import { toast } from "@tohuhono/ui/toast"
 import { Fragment } from "react"
 
-import { useAsyncAction } from "../../hooks/use-async-action"
-import { useOberonActions, useOberonNavigation } from "../../hooks/use-oberon"
+import { useRefresh, reportError } from "../../hooks/use-oberon"
 import type { OberonRelease, OberonSharedComponentRecord } from "../../lib/dtd"
 import { getReleasePreviewHref } from "../../lib/releases"
+import { rpc } from "../../lib/rpc-client"
 import { getSharedComponentTitle, sharedComponentEditorUrl } from "../../lib/shared-components"
 import { ConfirmDialog } from "../confirm-dialog"
 
@@ -33,46 +35,42 @@ function resolveReleaseEntryTarget(componentKey: string, catalog: ReleaseCompone
 }
 
 function useReleaseActions(release: OberonRelease) {
-  const { updateRelease, publishRelease, deleteRelease } = useOberonActions()
-  const { refresh } = useOberonNavigation()
-  const { isPending, run } = useAsyncAction()
-
-  const handleRemoveEntry = (componentKey: string) => {
-    run(async () => {
-      const nextEntries = Object.fromEntries(
-        Object.entries(release.entries).filter(([key]) => key !== componentKey),
-      )
-      await updateRelease({ id: release.id, entries: nextEntries })
-      refresh()
-    })
-  }
-
-  const handlePublishRelease = () => {
-    run(async () => {
-      await publishRelease({ id: release.id })
-      refresh()
-    })
-  }
-
-  const handleDeleteRelease = async () => {
-    await deleteRelease({ id: release.id })
-    refresh()
-  }
-
+  const refresh = useRefresh(rpc.releases.key())
+  const refreshPublished = useRefresh(
+    rpc.releases.key(),
+    rpc.pages.key(),
+    rpc.components.key(),
+    rpc.revisions.key(),
+  )
+  const unstage = useMutation(
+    rpc.releases.unstage.mutationOptions({ onSuccess: refresh, onError: reportError }),
+  )
+  const publish = useMutation(
+    rpc.releases.publish.mutationOptions({
+      onSuccess: () => {
+        toast({ title: "Successfully published release " + release.title })
+        return refreshPublished()
+      },
+      onError: reportError,
+    }),
+  )
+  const remove = useMutation(rpc.releases.delete.mutationOptions({ onSuccess: refresh }))
   return {
-    isPending,
-    handleRemoveEntry,
-    handlePublishRelease,
-    handleDeleteRelease,
+    isPending: unstage.isPending || publish.isPending || remove.isPending,
+    handleRemoveEntry: (componentKey: string) => unstage.mutate({ id: release.id, componentKey }),
+    handlePublishRelease: () => publish.mutate({ id: release.id }),
+    handleDeleteRelease: () => remove.mutateAsync({ id: release.id }),
   }
 }
 
 export function OpenReleaseRow({
+  canWrite,
   release,
   catalog,
 }: {
   release: OberonRelease
   catalog: ReleaseComponentCatalog
+  canWrite: boolean
 }) {
   const { isPending, handleRemoveEntry, handlePublishRelease, handleDeleteRelease } =
     useReleaseActions(release)
@@ -93,30 +91,36 @@ export function OpenReleaseRow({
       >
         Preview
       </a>
-      <Button
-        aria-label={`Publish ${release.title}`}
-        size="sm"
-        disabled={isPending || entries.length === 0}
-        onClick={handlePublishRelease}
-      >
-        Publish
-      </Button>
-      <ConfirmDialog
-        trigger={
+      {canWrite ? (
+        <>
           <Button
-            aria-label={`Delete ${release.title}`}
+            aria-label={`Publish ${release.title}`}
             size="sm"
-            variant="destructive"
+            disabled={isPending || entries.length === 0}
+            onClick={handlePublishRelease}
+          >
+            Publish
+          </Button>
+          <ConfirmDialog
+            trigger={
+              <Button
+                aria-label={`Delete ${release.title}`}
+                size="sm"
+                variant="destructive"
+                disabled={isPending}
+              />
+            }
+            triggerLabel="Delete"
+            title="Delete Release?"
+            description={`This permanently deletes "${release.title}" without publishing its staged changes.`}
+            confirmLabel="Delete"
             disabled={isPending}
+            onConfirm={handleDeleteRelease}
           />
-        }
-        triggerLabel="Delete"
-        title="Delete Release?"
-        description={`This permanently deletes "${release.title}" without publishing its staged changes.`}
-        confirmLabel="Delete"
-        disabled={isPending}
-        onConfirm={handleDeleteRelease}
-      />
+        </>
+      ) : (
+        <span className="col-span-2" />
+      )}
       <div className="col-span-4 pb-3 pl-4">
         {entries.length > 0 ? (
           <ul className="not-prose m-0 list-none space-y-1 p-0">
@@ -153,15 +157,17 @@ export function OpenReleaseRow({
                         Edit
                       </Link>
                     )}
-                    <Button
-                      aria-label={`Remove ${target.label} from ${release.title}`}
-                      size="sm"
-                      variant="ghost"
-                      disabled={isPending}
-                      onClick={() => handleRemoveEntry(componentKey)}
-                    >
-                      Remove
-                    </Button>
+                    {canWrite && (
+                      <Button
+                        aria-label={`Remove ${target.label} from ${release.title}`}
+                        size="sm"
+                        variant="ghost"
+                        disabled={isPending}
+                        onClick={() => handleRemoveEntry(componentKey)}
+                      >
+                        Remove
+                      </Button>
+                    )}
                   </div>
                 </li>
               )

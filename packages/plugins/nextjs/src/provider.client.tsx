@@ -2,7 +2,7 @@
 
 import { OberonClientProvider } from "@oberoncms/core/provider/client"
 import { notFound, useRouter } from "next/navigation"
-import { type ComponentProps } from "react"
+import { useCallback, type ComponentProps } from "react"
 
 import { NextRenderProvider } from "./render-provider.client"
 
@@ -11,16 +11,11 @@ export function NextOberonClientProvider({
   ...props
 }: ComponentProps<typeof OberonClientProvider>) {
   const router = useRouter()
+  const navigate = useCallback((href: string) => router.push(href), [router])
 
   return (
     <NextRenderProvider>
-      <OberonClientProvider
-        context={context}
-        navigate={(href) => router.push(href)}
-        notFound={notFound}
-        refresh={() => router.refresh()}
-        {...props}
-      />
+      <OberonClientProvider context={context} navigate={navigate} notFound={notFound} {...props} />
     </NextRenderProvider>
   )
 }

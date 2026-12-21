@@ -52,7 +52,7 @@ export function EditorWorkspace({
   data: Data
   metadata?: Metadata
   onChange: (data: Data) => void
-  onPublish: (data: Data) => Promise<void>
+  onPublish: (data: Data) => void | Promise<void>
   header: ReactNode
   fieldsFooter: ReactNode
   historyContent?: ReactNode

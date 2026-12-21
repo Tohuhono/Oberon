@@ -14,7 +14,7 @@ const baseURL =
   process.env.BASE_URL || (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : undefined)
 const secret = process.env.AUTH_SECRET
 
-const getAuth = (
+const createAuth = (
   adapter: Pick<
     OberonPluginAdapter,
     "getAuthDatabase" | "getAuthPlugins" | "sendVerificationRequest"
@@ -25,6 +25,12 @@ const getAuth = (
     basePath: cmsAuthBasePath,
     baseURL,
     secret,
+    session: {
+      cookieCache: {
+        enabled: true,
+        maxAge: 60 * 60,
+      },
+    },
     user: {
       additionalFields: {
         role: {
@@ -37,6 +43,10 @@ const getAuth = (
     plugins: [
       emailOTP({
         disableSignUp: true,
+        rateLimit: {
+          window: 60,
+          max: 10,
+        },
 
         sendVerificationOTP: async ({ email, otp, type }, ctx) => {
           if (type !== "sign-in") {
@@ -76,68 +86,78 @@ async function ensureMasterUser(adapter: OberonPluginAdapter) {
   }
 }
 
-export const authPlugin: OberonPlugin = ({ getAdapter: getBootstrapAdapter }) => ({
-  name: `${name}/auth`,
-  version,
-  handlers: {
-    auth: (adapter) => {
-      const handleAuthRequest = async (request: Request) => getAuth(adapter).handler(request)
+export const authPlugin: OberonPlugin = ({ getAdapter: getBootstrapAdapter }) => {
+  let auth: ReturnType<typeof createAuth> | undefined
+  const getAuth = (
+    adapter: Pick<
+      OberonPluginAdapter,
+      "getAuthDatabase" | "getAuthPlugins" | "sendVerificationRequest"
+    >,
+  ) => (auth ??= createAuth(adapter))
 
-      return {
-        GET: handleAuthRequest,
-        POST: handleAuthRequest,
-        PATCH: handleAuthRequest,
-        PUT: handleAuthRequest,
-        DELETE: handleAuthRequest,
-      }
-    },
-  },
-  bootstrap: async () => {
-    await ensureMasterUser(getBootstrapAdapter())
-  },
-  adapter: {
-    getCurrentUser:
-      ({ getAdapter }) =>
-      async () => {
-        const adapter = getAdapter()
-        const headers = await adapter.getRequestHeaders()
+  return {
+    name: `${name}/auth`,
+    version,
+    handlers: {
+      auth: (adapter) => {
+        const handleAuthRequest = async (request: Request) => getAuth(adapter).handler(request)
 
-        try {
-          const session = await getAuth(adapter).api.getSession({
-            headers,
-          })
-
-          if (!session?.user?.id || !session.user.email || !session.user.role) {
-            return null
-          }
-
-          return {
-            id: session.user.id,
-            email: session.user.email,
-            role: session.user.role,
-          }
-        } catch {
-          return null
+        return {
+          GET: handleAuthRequest,
+          POST: handleAuthRequest,
+          PATCH: handleAuthRequest,
+          PUT: handleAuthRequest,
+          DELETE: handleAuthRequest,
         }
       },
-    signOut:
-      ({ getAdapter }) =>
-      async () => {
-        const adapter = getAdapter()
-        const headers = await adapter.getRequestHeaders()
-        await getAuth(adapter).api.signOut({
-          headers,
-        })
-      },
-    signIn:
-      ({ getAdapter }) =>
-      async ({ email }) => {
-        const adapter = getAdapter()
-        const headers = await adapter.getRequestHeaders()
-        await getAuth(adapter).api.sendVerificationOTP({
-          body: { email, type: "sign-in" },
-          headers,
-        })
-      },
-  },
-})
+    },
+    bootstrap: async () => {
+      await ensureMasterUser(getBootstrapAdapter())
+    },
+    adapter: {
+      getCurrentUser:
+        ({ getAdapter }) =>
+        async () => {
+          const adapter = getAdapter()
+          const headers = await adapter.getRequestHeaders()
+
+          try {
+            const session = await getAuth(adapter).api.getSession({
+              headers,
+            })
+
+            if (!session?.user?.id || !session.user.email || !session.user.role) {
+              return null
+            }
+
+            return {
+              id: session.user.id,
+              email: session.user.email,
+              role: session.user.role,
+            }
+          } catch {
+            return null
+          }
+        },
+      signOut:
+        ({ getAdapter }) =>
+        async () => {
+          const adapter = getAdapter()
+          const headers = await adapter.getRequestHeaders()
+          await getAuth(adapter).api.signOut({
+            headers,
+          })
+        },
+      signIn:
+        ({ getAdapter }) =>
+        async ({ email }) => {
+          const adapter = getAdapter()
+          const headers = await adapter.getRequestHeaders()
+          await getAuth(adapter).api.sendVerificationOTP({
+            body: { email, type: "sign-in" },
+            headers,
+          })
+        },
+    },
+  }
+}

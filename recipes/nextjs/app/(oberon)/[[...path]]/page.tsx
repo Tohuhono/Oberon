@@ -1,6 +1,5 @@
-import { getMetaData } from "@oberoncms/core"
+import { getMetaData, resolvePath } from "@oberoncms/core"
 
-import { actions } from "@/oberon/actions"
 import { adapter, Render } from "@/oberon/adapter"
 
 export async function generateStaticParams() {
@@ -14,6 +13,6 @@ export async function generateMetadata({ params }: { params: Promise<{ path?: st
 
 export default async function OberonRender({ params }: { params: Promise<{ path?: string[] }> }) {
   const { path = [] } = await params
-  const page = await actions.resolvePath({ path: `/${path.join("/")}` })
+  const page = await resolvePath(adapter, path)
   return <Render data={page.data} />
 }

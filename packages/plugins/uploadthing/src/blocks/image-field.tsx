@@ -1,32 +1,8 @@
 import type { OberonImage } from "@oberoncms/core"
 import { useOberonImages } from "@oberoncms/core/editor"
 import { FieldLabel } from "@puckeditor/core"
-import { useEffect, useState } from "react"
 
 import { UploadDropzone } from "../uploadthing/components"
-
-const useImages = (value: OberonImage | null, onChange: (value: OberonImage | null) => void) => {
-  const { images, loading, addImage } = useOberonImages()
-
-  const [imageKey, setImageKey] = useState<OberonImage["key"] | "">(value?.key || "")
-
-  useEffect(() => {
-    if (!imageKey) {
-      onChange(null)
-      return
-    }
-
-    onChange(images?.find((image) => image.key === imageKey) || null)
-  }, [images, imageKey, onChange])
-
-  return {
-    images,
-    loading,
-    imageKey,
-    setImageKey,
-    addImage,
-  }
-}
 
 export const ImageField = ({
   value,
@@ -35,12 +11,23 @@ export const ImageField = ({
   value: OberonImage | null
   onChange: (value: OberonImage | null) => void
 }) => {
-  const { images, loading, imageKey, setImageKey, addImage } = useImages(value, onChange)
+  const { images, loading, addImage, error: loadError, retry } = useOberonImages()
 
   return (
     <>
+      {loadError && (
+        <div role="alert">
+          Could not load Images.{" "}
+          <button type="button" onClick={() => retry()}>
+            Retry loading Images
+          </button>
+        </div>
+      )}
       <FieldLabel label="Image">
-        <select value={imageKey} onChange={(e) => setImageKey(e.target.value)}>
+        <select
+          value={value?.key ?? ""}
+          onChange={(e) => onChange(images?.find((image) => image.key === e.target.value) ?? null)}
+        >
           <option value="">{loading ? "Loading Images" : "Select an image"}</option>
           {images?.map(({ key, alt }) => (
             <option key={key} value={key}>
@@ -63,17 +50,19 @@ export const ImageField = ({
             serverData: { width, height },
           } = res[0]
 
-          addImage({
-            key,
-            url,
-            alt: name,
-            size,
-            width,
-            height,
-            updatedAt: new Date(),
-            updatedBy: "unknown",
-          })
-          setImageKey?.(key || "")
+          try {
+            const saved = await addImage({
+              key,
+              url,
+              alt: name,
+              size,
+              width,
+              height,
+            })
+            onChange(saved)
+          } catch (error) {
+            alert(error instanceof Error ? error.message : "Upload failed")
+          }
         }}
         onUploadError={(error: Error) => {
           alert(`ERROR! ${error.message}`)

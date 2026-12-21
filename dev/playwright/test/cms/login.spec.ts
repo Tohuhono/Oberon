@@ -69,6 +69,8 @@ test.describe("CMS Login Behavior", { tag: "@login" }, () => {
     await expect(signOut).toBeVisible()
     await expect(page).toHaveURL("/cms/pages")
     await signOut.click()
+    await expect(page).toHaveURL("/cms/login")
+    await expect(signOut).toBeHidden()
 
     await expect
       .poll(async () => {

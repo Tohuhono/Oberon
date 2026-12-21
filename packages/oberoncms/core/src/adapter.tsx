@@ -5,5 +5,5 @@ export { notImplemented } from "./lib/utils"
 export { mockPlugin } from "./adapter/mock-plugin"
 
 export { bootstrapOberon } from "./adapter/bootstrap-oberon"
-export { createActionHandler } from "./adapter/init-action-handler"
+export { createActionHandler } from "./adapter/rpc"
 export { initAdapter, initOberon } from "./adapter/runtime"

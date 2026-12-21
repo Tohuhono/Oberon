@@ -1,5 +1,4 @@
 import {
-  migrate,
   walkTree,
   type Config,
   type FieldTransforms,
@@ -69,8 +68,7 @@ function resolveSharedInstanceTree({
     getSharedComponentExposures(sharedComponent),
     ({ nodeId }) => nodeId,
   )
-  const tree = migrate(sharedComponent, config)
-  const data = walkTree(tree, config, (content) =>
+  const data = walkTree(sharedComponent, config, (content) =>
     content.map((node) => {
       const props: typeof node.props = {
         ...config.components[node.type]?.defaultProps,

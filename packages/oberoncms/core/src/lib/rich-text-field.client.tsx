@@ -2,6 +2,7 @@
 
 import { registerOverlayPortal, RichTextMenu, type RichtextField } from "@puckeditor/core"
 import { Link2Icon, LinkBreak2Icon } from "@radix-ui/react-icons"
+import { useQuery, type UseQueryResult } from "@tanstack/react-query"
 import { Button } from "@tohuhono/ui/button"
 import {
   Command,
@@ -14,8 +15,7 @@ import {
 import { Label } from "@tohuhono/ui/label"
 import { Popover, PopoverContent } from "@tohuhono/ui/popover"
 import { Switch } from "@tohuhono/ui/switch"
-import { useContext, useEffect, useId, useRef, useState } from "react"
-import useSWR from "swr"
+import { type ComponentProps, useContext, useEffect, useId, useRef, useState } from "react"
 
 import { OberonClient } from "../components/provider"
 import {
@@ -25,6 +25,7 @@ import {
   removeEditorLink,
   type RichTextEditor,
 } from "./rich-text-link"
+import { rpc } from "./rpc-client"
 
 function registerOverlayPortalRef(element: HTMLDivElement | null) {
   return element ? registerOverlayPortal(element, { disableDrag: true }) : undefined
@@ -52,36 +53,24 @@ function useSidebarTextboxLabel() {
   return menuRef
 }
 
-function useOberonPagePaths() {
-  const getAllPaths = useContext(OberonClient)?.actions.getAllPaths
-  const {
-    data: pages = [],
-    isLoading: loading,
-    error,
-  } = useSWR(
-    getAllPaths ? "/oberon/paths" : null,
-    getAllPaths ? async () => normalizePagePaths(await getAllPaths()) : null,
-  )
-
-  return {
-    pages,
-    loading,
-    error: Boolean(error),
-    hasPageLookup: Boolean(getAllPaths),
-  }
+function OberonLinkForm(props: ComponentProps<typeof RichTextLinkForm>) {
+  const pageLookup = useQuery(rpc.pages.paths.queryOptions({ select: normalizePagePaths }))
+  return <RichTextLinkForm {...props} pageLookup={pageLookup} />
 }
 
 function RichTextLinkForm({
   editor,
   isLinkActive,
   onClose,
+  pageLookup,
 }: {
+  pageLookup?: UseQueryResult<string[]>
   editor: NonNullable<RichTextEditor>
   isLinkActive: boolean
   onClose: () => void
 }) {
   const newTabId = useId()
-  const { pages, loading, error, hasPageLookup } = useOberonPagePaths()
+  const { data: pages = [], isLoading: loading, error } = pageLookup ?? {}
   const [href, setHref] = useState(() => {
     const attrs = editor.getAttributes("link")
     return typeof attrs.href === "string" ? attrs.href : ""
@@ -110,7 +99,7 @@ function RichTextLinkForm({
         <CommandInput
           value={href}
           onValueChange={setHref}
-          placeholder={hasPageLookup ? "Search pages or enter URL..." : "Enter URL..."}
+          placeholder={pageLookup ? "Search pages or enter URL..." : "Enter URL..."}
           aria-label="Link URL"
         />
         <CommandList>
@@ -143,7 +132,7 @@ function RichTextLinkForm({
           )}
           {!loading && !error && !showCustomOption && filteredPages.length === 0 && (
             <CommandEmpty>
-              {hasPageLookup ? "No matching pages. Type any path or URL." : "Type any path or URL."}
+              {pageLookup ? "No matching pages. Type any path or URL." : "Type any path or URL."}
             </CommandEmpty>
           )}
         </CommandList>
@@ -174,6 +163,7 @@ function RichTextLinkForm({
 }
 
 function RichTextLinkControl({ editor, readOnly }: { editor: RichTextEditor; readOnly: boolean }) {
+  const LinkForm = useContext(OberonClient) ? OberonLinkForm : RichTextLinkForm
   const anchorRef = useRef<HTMLSpanElement>(null)
   const [open, setOpen] = useState(false)
   const isLinkActive = Boolean(editor?.isActive("link"))
@@ -200,11 +190,7 @@ function RichTextLinkControl({ editor, readOnly }: { editor: RichTextEditor; rea
         className="w-80 p-0"
       >
         {open && editor && (
-          <RichTextLinkForm
-            editor={editor}
-            isLinkActive={isLinkActive}
-            onClose={() => setOpen(false)}
-          />
+          <LinkForm editor={editor} isLinkActive={isLinkActive} onClose={() => setOpen(false)} />
         )}
       </PopoverContent>
     </Popover>
@@ -214,6 +200,7 @@ function RichTextLinkControl({ editor, readOnly }: { editor: RichTextEditor; rea
 export function OberonRichTextMenu({
   children,
   editor,
+  editorState,
   readOnly,
   showLinkControl = true,
 }: Parameters<NonNullable<RichtextField["renderMenu"]>>[0] & {
@@ -227,7 +214,7 @@ export function OberonRichTextMenu({
       {children}
       {showLinkControl && (
         <RichTextMenu.Group>
-          <RichTextLinkControl editor={editor} readOnly={readOnly} />
+          <RichTextLinkControl editor={editor} readOnly={readOnly || !editorState} />
         </RichTextMenu.Group>
       )}
     </RichTextMenu>

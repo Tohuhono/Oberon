@@ -13,8 +13,7 @@ import {
 } from "@tohuhono/ui/dialog"
 import { useState } from "react"
 
-import { useAsyncAction } from "../../hooks/use-async-action"
-import { useOberonNavigation } from "../../hooks/use-oberon"
+import { reportError, useOberonNavigation, useCan } from "../../hooks/use-oberon"
 import type { ComponentType, OberonRelease } from "../../lib/dtd"
 import { previewUrl } from "../../lib/utils"
 import { Menu } from "../menu"
@@ -28,7 +27,9 @@ function StagePickerDialog({
   releases,
   isPending,
   onSelect,
+  error,
 }: {
+  error: Error | null
   open: boolean
   onOpenChange: (open: boolean) => void
   componentKey: string
@@ -43,6 +44,7 @@ function StagePickerDialog({
           <DialogTitle>Stage in Release</DialogTitle>
           <DialogDescription>Choose an open Release to stage this revision.</DialogDescription>
         </DialogHeader>
+        {error && <p role="alert">{error.message}</p>}
         <div className="space-y-2">
           {releases.map((release) => {
             const isStaged = Object.hasOwn(release.entries, componentKey)
@@ -72,18 +74,22 @@ function useEditorHeader({
   componentKey,
   path,
   releases,
+  resetStage,
   onSave,
   onStage,
   onPublish,
-  onUnpublish,
 }: {
   componentKey: string
   path: string
   releases: OberonRelease[]
-  onSave: (data: Data) => Promise<void>
-  onStage: (data: Data, release: OberonRelease) => Promise<void>
-  onPublish: (data: Data) => Promise<void>
-  onUnpublish: () => Promise<void>
+  resetStage: () => void
+  onSave: (data: Data) => void
+  onStage: (
+    data: Data,
+    release: OberonRelease,
+    options?: { onSuccess?: () => void; onError?: (error: Error) => void },
+  ) => void
+  onPublish: (data: Data) => void
 }) {
   const { navigate } = useOberonNavigation()
   const title = usePuck((s) => {
@@ -92,7 +98,6 @@ function useEditorHeader({
     return s.appState.data.root.title || path
   })
   const getPuck = useGetPuck()
-  const { isPending, run } = useAsyncAction()
   const [stageDialogOpen, setStageDialogOpen] = useState(false)
 
   const stagedReleases = releases.filter((release) => Object.hasOwn(release.entries, componentKey))
@@ -103,36 +108,25 @@ function useEditorHeader({
         ? releases[0]
         : null
 
-  const handleSave = () => run(() => onSave(getPuck().appState.data))
-  const handlePublish = () => run(() => onPublish(getPuck().appState.data))
-  const handleUnpublish = () => run(onUnpublish)
-
   const handleStageClick = () => {
     if (directStageTarget) {
-      run(() => onStage(getPuck().appState.data, directStageTarget))
+      onStage(getPuck().appState.data, directStageTarget, { onError: reportError })
       return
     }
+    resetStage()
     setStageDialogOpen(true)
-  }
-
-  const handleSelectRelease = (release: OberonRelease) => {
-    run(async () => {
-      await onStage(getPuck().appState.data, release)
-      setStageDialogOpen(false)
-    })
   }
 
   return {
     navigate,
     title,
-    isPending,
     stageDialogOpen,
     setStageDialogOpen,
-    handleSave,
+    handleSave: () => onSave(getPuck().appState.data),
     handleStageClick,
-    handleSelectRelease,
-    handlePublish,
-    handleUnpublish,
+    handleSelectRelease: (release: OberonRelease) =>
+      onStage(getPuck().appState.data, release, { onSuccess: () => setStageDialogOpen(false) }),
+    handlePublish: () => onPublish(getPuck().appState.data),
   }
 }
 
@@ -141,6 +135,9 @@ export const Header = ({
   path,
   type,
   isPublished,
+  isPending,
+  stageError,
+  resetStage,
   releases,
   returnTo,
   onSave,
@@ -152,32 +149,38 @@ export const Header = ({
   path: string
   type: ComponentType
   isPublished: boolean
+  isPending: boolean
+  stageError: Error | null
+  resetStage: () => void
   releases: OberonRelease[]
   returnTo: string | null
-  onSave: (data: Data) => Promise<void>
-  onStage: (data: Data, release: OberonRelease) => Promise<void>
-  onPublish: (data: Data) => Promise<void>
-  onUnpublish: () => Promise<void>
+  onSave: (data: Data) => void
+  onStage: (
+    data: Data,
+    release: OberonRelease,
+    options?: { onSuccess?: () => void; onError?: (error: Error) => void },
+  ) => void
+  onPublish: (data: Data) => void
+  onUnpublish: () => void
 }) => {
+  const canStage = useCan({ action: "releases", permission: "write" })
   const {
     navigate,
     title,
-    isPending,
     stageDialogOpen,
     setStageDialogOpen,
     handleSave,
     handleStageClick,
     handleSelectRelease,
     handlePublish,
-    handleUnpublish,
   } = useEditorHeader({
     componentKey,
     path,
     releases,
+    resetStage,
     onSave,
     onStage,
     onPublish,
-    onUnpublish,
   })
 
   return (
@@ -204,7 +207,7 @@ export const Header = ({
           Save
         </Button>
         <Button
-          disabled={isPending || releases.length === 0}
+          disabled={!canStage || isPending || releases.length === 0}
           variant="outline"
           onClick={handleStageClick}
           size="sm"
@@ -212,7 +215,7 @@ export const Header = ({
           Stage
         </Button>
         {isPublished && (
-          <Button disabled={isPending} variant="outline" onClick={handleUnpublish} size="sm">
+          <Button disabled={isPending} variant="outline" onClick={onUnpublish} size="sm">
             Unpublish
           </Button>
         )}
@@ -222,6 +225,7 @@ export const Header = ({
       </Menu>
       <StagePickerDialog
         open={stageDialogOpen}
+        error={stageError}
         onOpenChange={setStageDialogOpen}
         componentKey={componentKey}
         releases={releases}

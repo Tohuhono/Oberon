@@ -61,57 +61,54 @@ const test = base.extend<{ sharedName: string; navigationName: string }>({
 })
 
 test.describe("CMS Shared components", { tag: "@cms" }, () => {
-  test(
-    "keeps a Page usable after deleting the Shared component it uses",
-    { tag: "@playground" },
-    async ({ cms, page, sharedName, cmsSeededPageKey: pageKey }, testInfo) => {
-      testInfo.setTimeout(60_000)
-      const text = `Text from ${sharedName}`
-      const canvas = cms.frameLocator("iframe#preview-frame")
-      const instance = canvas.getByText(text, { exact: true })
+  test("keeps a Page usable after deleting the Shared component it uses", async ({
+    cms,
+    page,
+    sharedName,
+    cmsSeededPageKey: pageKey,
+  }, testInfo) => {
+    testInfo.setTimeout(60_000)
+    const text = `Text from ${sharedName}`
+    const canvas = cms.frameLocator("iframe#preview-frame")
+    const instance = canvas.getByText(text, { exact: true })
 
-      await createSharedComponent(cms, sharedName)
-      await insertTextComponent(cms)
-      await cms.getByRole("textbox", { name: "text", exact: true }).fill(text)
-      await publishSharedComponent(cms)
+    await createSharedComponent(cms, sharedName)
+    await insertTextComponent(cms)
+    await cms.getByRole("textbox", { name: "text", exact: true }).fill(text)
+    await publishSharedComponent(cms)
 
-      await cms.goto(`/cms/edit${pageKey}`)
-      await insertComponent(cms, sharedName)
-      await expect(instance).toBeVisible()
-      await cms.getByRole("link", { name: "Edit component", exact: true }).click()
-      const backToPage = cms.getByRole("button", { name: "Back to Page", exact: true })
-      await expect(backToPage).toBeVisible()
-      await backToPage.click()
-      await expect(cms).toHaveURL(`/cms/edit${pageKey}`)
-      await expect(instance).toBeVisible()
+    await cms.goto(`/cms/edit${pageKey}`)
+    await insertComponent(cms, sharedName)
+    await expect(instance).toBeVisible()
+    await cms.getByRole("link", { name: "Edit component", exact: true }).click()
+    const backToPage = cms.getByRole("button", { name: "Back to Page", exact: true })
+    await expect(backToPage).toBeVisible()
+    await backToPage.click()
+    await expect(cms).toHaveURL(`/cms/edit${pageKey}`)
+    await expect(instance).toBeVisible()
 
-      await cms.getByRole("button", { name: "Publish", exact: true }).click()
-      await expect(
-        cms.getByText(`Successfully published ${pageKey}`, { exact: true }),
-      ).toBeVisible()
+    await cms.getByRole("button", { name: "Publish", exact: true }).click()
+    await expect(cms.getByText(`Successfully published ${pageKey}`, { exact: true })).toBeVisible()
 
-      const response = await page.goto(pageKey, { waitUntil: "domcontentloaded" })
-      expect(response?.status()).toBe(200)
-      await expect(page.getByText(text, { exact: true })).toBeVisible()
+    const response = await page.goto(pageKey, { waitUntil: "domcontentloaded" })
+    expect(response?.status()).toBe(200)
+    await expect(page.getByText(text, { exact: true })).toBeVisible()
 
-      await cms.goto("/cms/library")
-      await deleteSharedComponent(cms, sharedName)
-      await expect(async () => {
-        const reloaded = await page.reload({ waitUntil: "domcontentloaded" })
-        expect(reloaded?.status()).toBe(200)
-        expect(await page.getByText(text, { exact: true }).count()).toBe(0)
-        expect(await page.getByText("Shared component unavailable").count()).toBe(0)
-        expect(await page.getByText(/^No configuration for \/_shared\//u).count()).toBe(0)
-      }).toPass({ timeout: 10_000 })
+    await cms.goto("/cms/library")
+    await deleteSharedComponent(cms, sharedName)
+    await expect(async () => {
+      const reloaded = await page.reload({ waitUntil: "domcontentloaded" })
+      expect(reloaded?.status()).toBe(200)
+      expect(await page.getByText(text, { exact: true }).count()).toBe(0)
+      expect(await page.getByText("Shared component unavailable").count()).toBe(0)
+      expect(await page.getByText(/^No configuration for \/_shared\//u).count()).toBe(0)
+    }).toPass({ timeout: 10_000 })
 
-      await cms.goto(`/cms/edit${pageKey}`)
-      await expect(canvas.getByText(/^No configuration for \/_shared\//u)).toBeVisible()
-      await cms.getByRole("button", { name: "Publish", exact: true }).click()
-      await expect(
-        cms.getByText(`Successfully published ${pageKey}`, { exact: true }),
-      ).toBeVisible()
-    },
-  )
+    await cms.goto(`/cms/edit${pageKey}`)
+    await expect(canvas.getByText(/^No configuration for \/_shared\//u)).toBeVisible()
+    await cms.getByRole("button", { name: "Publish", exact: true }).click()
+    await expect(cms.getByText(`Successfully published ${pageKey}`, { exact: true })).toBeVisible()
+  })
 
   test(
     "undoes and redoes a change to an Exposed prop label",
