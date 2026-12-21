@@ -1,6 +1,6 @@
 import { createORPCClient } from "@orpc/client"
 import { RPCLink } from "@orpc/client/fetch"
-import { SimpleCsrfProtectionLinkPlugin } from "@orpc/client/plugins"
+import { BatchLinkPlugin, SimpleCsrfProtectionLinkPlugin } from "@orpc/client/plugins"
 import type { RouterClient } from "@orpc/server"
 import { createTanstackQueryUtils } from "@orpc/tanstack-query"
 
@@ -15,7 +15,14 @@ export function createCmsClient(
     new RPCLink({
       url,
       fetch,
-      plugins: [new SimpleCsrfProtectionLinkPlugin()],
+      plugins: [
+        new SimpleCsrfProtectionLinkPlugin(),
+        new BatchLinkPlugin({
+          exclude: ({ path }) =>
+            path[0] === "public" || (path[0] === "site" && path[1] === "migrate"),
+          groups: [{ condition: () => true, context: {} }],
+        }),
+      ],
     }),
   )
 }

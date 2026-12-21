@@ -10,6 +10,7 @@ import { revalidatePath, revalidateTag, unstable_cache as cache } from "next/cac
 import { draftMode, headers } from "next/headers"
 import { notFound, redirect } from "next/navigation"
 import { connection } from "next/server"
+import { cache as reactCache } from "react"
 
 import { name, version } from "../package.json" with { type: "json" }
 import { NextRenderProvider } from "./render-provider.client"
@@ -58,6 +59,7 @@ export const plugin: OberonPlugin = ({ phase }) => {
               await connection()
               return headers()
             },
+            getCurrentUser: ({ next }) => reactCache(next),
             getPreview:
               ({ next }) =>
               async () => {

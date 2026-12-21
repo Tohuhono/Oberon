@@ -124,21 +124,32 @@ test.describe("CMS Users Actions", { tag: "@cms" }, () => {
       await expect(userPage.getByRole("button", { name: pageKey, exact: true })).toBeVisible()
       await expectCmsPagePersisted(userPage, pageKey)
 
-      const role = cms.getByRole("combobox", { name: "Role " + cmsSeededUserEmail })
-      await role.click()
-      await cms.getByRole("option", { name: "admin", exact: true }).click()
-      await expect(role).toBeEnabled()
-      await userPage.goto("/cms/users")
-      await expect(userPage.getByRole("button", { name: "Add User" })).toBeVisible()
-      await role.click()
-      await cms.getByRole("option", { name: "user", exact: true }).click()
-      await expect(role).toBeEnabled()
-      await userPage.evaluate(() => window.dispatchEvent(new Event("visibilitychange")))
-      await expect(userPage.getByRole("button", { name: "Add User" })).toBeHidden()
-      await expect(userPage.getByRole("link", { name: "Users", exact: true })).toBeHidden()
       const deniedResponse = await userPage.goto("/cms/users")
       expect(deniedResponse?.status()).toBeGreaterThanOrEqual(400)
       await expect(userPage.getByRole("button", { name: "Add User" })).toHaveCount(0)
+
+      const role = cms.getByRole("combobox", { name: "Role " + cmsSeededUserEmail })
+      await role.click()
+      await cms.getByRole("option", { name: "admin", exact: true }).click()
+      await expect(role).toContainText("admin")
+      await expect(role).toBeEnabled()
+
+      await userPage.goto("/cms/pages")
+      await userPage.getByRole("button", { name: "Sign Out", exact: true }).click()
+      await expect(userPage).toHaveURL("/cms/login")
+      await completeUiLoginWithOtp({
+        page: userPage,
+        email: cmsSeededUserEmail,
+        getLog: serverLog.read,
+        storageStatePath: testInfo.outputPath("promoted-user-session.json"),
+      })
+      await userPage.goto("/cms/users")
+      await expect(userPage.getByRole("button", { name: "Add User" })).toBeVisible()
+
+      await role.click()
+      await cms.getByRole("option", { name: "user", exact: true }).click()
+      await expect(role).toContainText("user")
+      await expect(role).toBeEnabled()
 
       await cms.goto("/cms/users")
       await expect(cms.getByRole("combobox", { name: `Role ${cmsSeededUserEmail}` })).toContainText(

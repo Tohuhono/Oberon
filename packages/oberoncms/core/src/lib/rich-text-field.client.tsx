@@ -200,6 +200,7 @@ function RichTextLinkControl({ editor, readOnly }: { editor: RichTextEditor; rea
 export function OberonRichTextMenu({
   children,
   editor,
+  editorState,
   readOnly,
   showLinkControl = true,
 }: Parameters<NonNullable<RichtextField["renderMenu"]>>[0] & {
@@ -213,7 +214,7 @@ export function OberonRichTextMenu({
       {children}
       {showLinkControl && (
         <RichTextMenu.Group>
-          <RichTextLinkControl editor={editor} readOnly={readOnly} />
+          <RichTextLinkControl editor={editor} readOnly={readOnly || !editorState} />
         </RichTextMenu.Group>
       )}
     </RichTextMenu>

@@ -1,6 +1,6 @@
 import { createRouterClient, ORPCError, os } from "@orpc/server"
 import { RPCHandler } from "@orpc/server/fetch"
-import { SimpleCsrfProtectionHandlerPlugin } from "@orpc/server/plugins"
+import { BatchHandlerPlugin, SimpleCsrfProtectionHandlerPlugin } from "@orpc/server/plugins"
 import { iterateStreamResponse } from "@tohuhono/utils"
 import { z } from "zod"
 
@@ -437,19 +437,38 @@ const router = {
 
 export type CmsRouter = typeof router
 
+function withRequestAuth(adapter: OberonAdapter): OberonAdapter {
+  let currentUser: ReturnType<OberonAdapter["getCurrentUser"]> | undefined
+  const getCurrentUser: OberonAdapter["getCurrentUser"] = () =>
+    (currentUser ??= adapter.getCurrentUser())
+  const can: OberonAdapter["can"] = async ({ action, permission = "read" }) => {
+    if (adapter.hasPermission({ action, permission })) return true
+    const user = await getCurrentUser()
+    return adapter.hasPermission({ user, action, permission })
+  }
+  const will: OberonAdapter["will"] = async (data) => {
+    if (!(await can(data))) {
+      throw new PermissionError("You do not have permission to perform this action")
+    }
+  }
+  const whoWill: OberonAdapter["whoWill"] = async ({ action, permission }) => {
+    const user = await getCurrentUser()
+    if (user && adapter.hasPermission({ user, action, permission })) return user
+    throw new PermissionError("You do not have permission to perform this action")
+  }
+  return { ...adapter, getCurrentUser, can, will, whoWill }
+}
+
 export function createActionHandler(adapter: OberonAdapter) {
   return createRouterClient(router, { context: { adapter } })
 }
 
 export function createRpcHandler(adapter: OberonAdapter): OberonHandler {
   const handler = new RPCHandler(router, {
-    plugins: [new SimpleCsrfProtectionHandlerPlugin()],
+    plugins: [new SimpleCsrfProtectionHandlerPlugin(), new BatchHandlerPlugin()],
     interceptors: [
-      async ({ request, next }) => {
+      async ({ next }) => {
         try {
-          if (!request.url.pathname.startsWith(`${CMS_RPC_PATH}/public/`)) {
-            await adapter.will({ action: "site", permission: "read" })
-          }
           return await next()
         } catch (error) {
           throw rpcError(error)
@@ -459,9 +478,24 @@ export function createRpcHandler(adapter: OberonAdapter): OberonHandler {
   })
   return {
     async POST(request) {
+      const requestAdapter = withRequestAuth(adapter)
+      const pathname = new URL(request.url).pathname
+      if (!pathname.startsWith(`${CMS_RPC_PATH}/public/`)) {
+        try {
+          await requestAdapter.will({ action: "site", permission: "read" })
+        } catch (error) {
+          if (error instanceof PermissionError) {
+            return Response.json(
+              { json: { defined: false, code: "FORBIDDEN", status: 403, message: error.message } },
+              { status: 403, headers: { "Cache-Control": "private, no-store" } },
+            )
+          }
+          throw error
+        }
+      }
       const { response } = await handler.handle(request, {
         prefix: CMS_RPC_PATH,
-        context: { adapter },
+        context: { adapter: requestAdapter },
       })
       if (!response) return new Response(null, { status: 404 })
       response.headers.set("Cache-Control", "private, no-store")

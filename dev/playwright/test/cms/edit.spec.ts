@@ -30,15 +30,23 @@ test.describe("CMS Edit Actions", { tag: "@cms" }, () => {
     await field.fill("Saved content")
     const resume = Promise.withResolvers<undefined>()
     const started = Promise.withResolvers<undefined>()
-    await cms.route(
-      "**/rpc/components/document",
-      async (route) => {
-        started.resolve(undefined)
-        await resume.promise
-        await route.continue()
-      },
-      { times: 1 },
-    )
+    let intercepted = false
+    await cms.route("**/rpc/**", async (route) => {
+      const request = route.request()
+      const isDocumentRefresh =
+        !intercepted &&
+        (request.url().endsWith("/rpc/components/document") ||
+          (request.url().endsWith("/__batch__") &&
+            Boolean(request.postData()?.includes("/components/document"))))
+      if (!isDocumentRefresh) {
+        await route.fallback()
+        return
+      }
+      intercepted = true
+      started.resolve(undefined)
+      await resume.promise
+      await route.fallback()
+    })
     const save = cms.getByRole("button", { name: "Save", exact: true })
     try {
       await save.click()
