@@ -1,8 +1,13 @@
 "use client"
-import { QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import {
+  QueryCache,
+  QueryClient,
+  QueryClientContext,
+  QueryClientProvider,
+} from "@tanstack/react-query"
 import { type LinkComponent } from "@tohuhono/ui/link"
 import { Toaster } from "@tohuhono/ui/toast"
-import { createContext, useMemo, useState, type PropsWithChildren } from "react"
+import { createContext, useContext, useMemo, useState, type PropsWithChildren } from "react"
 
 import type {
   OberonClientContext,
@@ -13,6 +18,37 @@ import type {
 import { OberonRenderProvider } from "../render.client"
 
 export const OberonClient = createContext<OberonContext | undefined>(undefined)
+
+function createOberonQueryClient() {
+  const client = new QueryClient({
+    queryCache: new QueryCache({
+      onError: (error, failedQuery) => {
+        if ("status" in error && error.status === 403) {
+          client.removeQueries({
+            predicate: (query) => query !== failedQuery && !query.isActive(),
+          })
+          void client.resetQueries({
+            predicate: (query) =>
+              query !== failedQuery && query.isActive() && query.state.status !== "error",
+          })
+        }
+      },
+    }),
+    defaultOptions: { queries: { retry: false } },
+  })
+  return client
+}
+
+export const OberonQueryProvider = ({ children }: PropsWithChildren) => {
+  const [queryClient] = useState(createOberonQueryClient)
+
+  return (
+    <QueryClientProvider client={queryClient}>
+      {children}
+      <Toaster />
+    </QueryClientProvider>
+  )
+}
 
 export const OberonClientProvider = ({
   children,
@@ -30,37 +66,17 @@ export const OberonClientProvider = ({
   context: OberonClientContext
 }> &
   Partial<OberonNavigation>) => {
-  const [queryClient] = useState(() => {
-    const client = new QueryClient({
-      queryCache: new QueryCache({
-        onError: (error, failedQuery) => {
-          if ("status" in error && error.status === 403) {
-            client.removeQueries({
-              predicate: (query) => query !== failedQuery && !query.isActive(),
-            })
-            void client.resetQueries({
-              predicate: (query) =>
-                query !== failedQuery && query.isActive() && query.state.status !== "error",
-            })
-          }
-        },
-      }),
-      defaultOptions: { queries: { retry: false } },
-    })
-    return client
-  })
+  const existingQueryClient = useContext(QueryClientContext)
   const navigation = useMemo(() => ({ navigate, notFound }), [navigate, notFound])
-
   const oberonContext = useMemo(() => ({ context, navigation }), [context, navigation])
 
-  return (
+  const content = (
     <OberonClient.Provider value={oberonContext}>
-      <QueryClientProvider client={queryClient}>
-        <OberonRenderProvider imageTransform={imageTransform} linkComponent={linkComponent}>
-          {children}
-          <Toaster />
-        </OberonRenderProvider>
-      </QueryClientProvider>
+      <OberonRenderProvider imageTransform={imageTransform} linkComponent={linkComponent}>
+        {children}
+      </OberonRenderProvider>
     </OberonClient.Provider>
   )
+
+  return existingQueryClient ? content : <OberonQueryProvider>{content}</OberonQueryProvider>
 }

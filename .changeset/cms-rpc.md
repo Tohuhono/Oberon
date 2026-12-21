@@ -5,6 +5,7 @@
 "@oberoncms/plugin-flydrive": minor
 "@oberoncms/plugin-uploadthing": minor
 "create-oberon-app": minor
+"@tohuhono/ui": patch
 "@tohuhono/utils": patch
 ---
 

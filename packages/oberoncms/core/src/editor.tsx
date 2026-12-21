@@ -89,9 +89,7 @@ function DocumentView({
   config: OberonClientConfig
 }) {
   const { notFound } = useOberonNavigation()
-  const document = useQuery(
-    rpc.components.document.queryOptions({ input: { slug, revisionId }, gcTime: 0 }),
-  )
+  const document = useQuery(rpc.components.document.queryOptions({ input: { slug, revisionId } }))
   const shared = useQuery(rpc.components.shared.queryOptions())
   const releases = useQuery(rpc.releases.list.queryOptions({ enabled: action === "edit" }))
   const history = useQuery(

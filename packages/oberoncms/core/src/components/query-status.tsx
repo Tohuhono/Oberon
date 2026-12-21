@@ -1,5 +1,7 @@
 import type { UseQueryResult } from "@tanstack/react-query"
 import { Button } from "@tohuhono/ui/button"
+import { Spinner } from "@tohuhono/ui/spinner"
+
 export function QueryStatus({ query }: { query: UseQueryResult }) {
   if (query.isError)
     return (
@@ -10,5 +12,5 @@ export function QueryStatus({ query }: { query: UseQueryResult }) {
         </Button>
       </div>
     )
-  return <p role="status">Loading…</p>
+  return <Spinner />
 }
