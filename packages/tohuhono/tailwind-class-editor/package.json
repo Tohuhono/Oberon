@@ -1,6 +1,6 @@
 {
   "name": "@tohuhono/tailwind-class-editor",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "description": "Headless Tailwind v4 class editor engine, parser, canonical sorter, and autocomplete",
   "license": "MIT",
   "author": "Tohuhono ltd",
