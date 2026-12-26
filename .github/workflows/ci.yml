@@ -16,6 +16,7 @@ concurrency:
 permissions:
   actions: read
   contents: read
+  statuses: write
 
 jobs:
   changed-packages:
@@ -84,10 +85,6 @@ jobs:
     needs: [changed-packages]
     if: ${{ always() && contains(needs.changed-packages.outputs.changed-packages, '@oberon/docs') }}
     runs-on: ubuntu-latest
-    permissions:
-      actions: read
-      contents: read
-      statuses: write
     environment:
       name:
         ${{ format('{0}-oberon-docs', github.event_name == 'pull_request' && 'preview' ||
@@ -114,6 +111,7 @@ jobs:
         uses: ./.github/actions/deploy
         with:
           project: oberon-docs
+          sha: ${{ github.event.pull_request.head.sha }}
 
   deploy-playground:
     name: Deploy Playground
@@ -122,10 +120,6 @@ jobs:
       ${{ always() && contains(needs.changed-packages.outputs.changed-packages,
       '@oberon/playground') }}
     runs-on: ubuntu-latest
-    permissions:
-      actions: read
-      contents: read
-      statuses: write
     environment:
       name:
         ${{ format('{0}-playground', github.event_name == 'pull_request' && 'preview' ||
@@ -158,6 +152,7 @@ jobs:
         uses: ./.github/actions/deploy
         with:
           project: playground
+          sha: ${{ github.event.pull_request.head.sha }}
 
   smoke-docs:
     name: Smoke Docs
