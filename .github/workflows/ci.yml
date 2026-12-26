@@ -16,6 +16,7 @@ concurrency:
 permissions:
   actions: read
   contents: read
+  statuses: write
 
 jobs:
   changed-packages:
@@ -110,6 +111,7 @@ jobs:
         uses: ./.github/actions/deploy
         with:
           project: oberon-docs
+          sha: ${{ github.event.pull_request.head.sha }}
 
   deploy-playground:
     name: Deploy Playground
@@ -150,6 +152,7 @@ jobs:
         uses: ./.github/actions/deploy
         with:
           project: playground
+          sha: ${{ github.event.pull_request.head.sha }}
 
   smoke-docs:
     name: Smoke Docs
@@ -159,6 +162,7 @@ jobs:
       name:
         ${{ format('{0}-oberon-docs', github.event_name == 'pull_request' && 'preview' ||
         'production') }}
+      url: ${{ needs.deploy-docs.outputs.url }}
     env:
       VERCEL_API_TOKEN: ${{ secrets.VERCEL_API_TOKEN }}
       VERCEL_PROTECTION_BYPASS: ${{ secrets.VERCEL_PROTECTION_BYPASS }}
@@ -179,6 +183,7 @@ jobs:
       name:
         ${{ format('{0}-playground', github.event_name == 'pull_request' && 'preview' ||
         'production') }}
+      url: ${{ needs.deploy-playground.outputs.url }}
     env:
       VERCEL_API_TOKEN: ${{ secrets.VERCEL_API_TOKEN }}
       VERCEL_PROTECTION_BYPASS: ${{ secrets.VERCEL_PROTECTION_BYPASS }}
@@ -220,7 +225,9 @@ jobs:
     needs: [test-status, deploy-docs]
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    environment: production-oberon-docs
+    environment:
+      name: production-oberon-docs
+      url: https://www.oberoncms.com
     env:
       VERCEL_API_TOKEN: ${{ secrets.VERCEL_API_TOKEN }}
       VERCEL_SCOPE: ${{ vars.VERCEL_SCOPE }}
@@ -238,7 +245,9 @@ jobs:
     needs: [test-status, deploy-playground]
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    environment: production-playground
+    environment:
+      name: production-playground
+      url: https://playground.tohuhono.com
     env:
       VERCEL_API_TOKEN: ${{ secrets.VERCEL_API_TOKEN }}
       VERCEL_SCOPE: ${{ vars.VERCEL_SCOPE }}
@@ -255,7 +264,9 @@ jobs:
     name: Smoke Docs
     needs: [promote-docs]
     runs-on: ubuntu-latest
-    environment: production-oberon-docs
+    environment:
+      name: production-oberon-docs
+      url: https://www.oberoncms.com
     env:
       VERCEL_API_TOKEN: ${{ secrets.VERCEL_API_TOKEN }}
       VERCEL_PROTECTION_BYPASS: ${{ secrets.VERCEL_PROTECTION_BYPASS }}
@@ -272,7 +283,9 @@ jobs:
     name: Smoke Playground
     needs: [promote-playground]
     runs-on: ubuntu-latest
-    environment: production-playground
+    environment:
+      name: production-playground
+      url: https://playground.tohuhono.com
     env:
       VERCEL_API_TOKEN: ${{ secrets.VERCEL_API_TOKEN }}
       VERCEL_PROTECTION_BYPASS: ${{ secrets.VERCEL_PROTECTION_BYPASS }}
