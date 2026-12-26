@@ -5,18 +5,14 @@ import { Button } from "@tohuhono/ui/button"
 import { Form, FormControl, FormField, FormItem, FormMessage } from "@tohuhono/ui/form"
 import { Grid, GridHeading } from "@tohuhono/ui/grid"
 import { Input } from "@tohuhono/ui/input"
+import { Spinner } from "@tohuhono/ui/spinner"
 import { useForm } from "react-hook-form"
 import { z } from "zod"
 
 import { useRefresh, useCan } from "../hooks/use-oberon"
 import { CreateReleaseSchema } from "../lib/dtd"
 import { rpc } from "../lib/rpc-client"
-import { QueryStatus } from "./query-status"
-import {
-  OpenReleaseRow,
-  PublishedReleaseRow,
-  type ReleaseComponentCatalog,
-} from "./releases/release-row"
+import { OpenReleaseRow, PublishedReleaseRow } from "./releases/release-row"
 
 function useCreateRelease() {
   const refresh = useRefresh(rpc.releases.key())
@@ -39,23 +35,45 @@ function useCreateRelease() {
   return { form, isPending, onSubmit }
 }
 
-export function Releases() {
-  const { form, isPending, onSubmit } = useCreateRelease()
-
-  const canWrite = useCan({ action: "releases", permission: "write" })
+function OpenReleaseRows({ canWrite }: { canWrite: boolean }) {
   const releases = useQuery(rpc.releases.list.queryOptions())
-  const pages = useQuery(rpc.pages.list.queryOptions())
-  const shared = useQuery(rpc.components.library.queryOptions())
-  if (!releases.isSuccess) return <QueryStatus query={releases} />
-  if (!pages.isSuccess) return <QueryStatus query={pages} />
-  if (!shared.isSuccess) return <QueryStatus query={shared} />
-  const catalog: ReleaseComponentCatalog = {
-    pathsByKey: new Map(pages.data.map((page) => [page.componentKey, page.path])),
-    sharedByKey: new Map(shared.data.map((component) => [component.key, component])),
-  }
+  if (releases.isPending) return <Spinner className="col-span-full" />
+  if (!releases.data) return null
 
   const openReleases = releases.data.filter((release) => release.status === "open")
-  const publishedReleases = releases.data.filter((release) => release.status === "published")
+  if (!openReleases.length) {
+    return (
+      <p className="col-span-4 text-sm text-muted-foreground">
+        No open Releases. Create one to stage batched changes.
+      </p>
+    )
+  }
+
+  return openReleases.map((release) => (
+    <OpenReleaseRow canWrite={canWrite} key={release.id} release={release} />
+  ))
+}
+
+function PublishedReleasesSection() {
+  const releases = useQuery(rpc.releases.list.queryOptions())
+  const publishedReleases = releases.data?.filter((release) => release.status === "published") ?? []
+  if (!publishedReleases.length) return null
+
+  return (
+    <section className="space-y-4 border-t pt-6 text-muted-foreground">
+      <h2 className="m-0 text-sm font-medium text-muted-foreground">Published Releases</h2>
+      <div className="space-y-4">
+        {publishedReleases.map((release) => (
+          <PublishedReleaseRow key={release.id} release={release} />
+        ))}
+      </div>
+    </section>
+  )
+}
+
+export function Releases() {
+  const { form, isPending, onSubmit } = useCreateRelease()
+  const canWrite = useCan({ action: "releases", permission: "write" })
 
   return (
     <div className="space-y-8">
@@ -88,32 +106,10 @@ export function Releases() {
             </form>
           </Form>
         )}
-        {openReleases.length ? (
-          openReleases.map((release) => (
-            <OpenReleaseRow
-              canWrite={canWrite}
-              key={release.id}
-              release={release}
-              catalog={catalog}
-            />
-          ))
-        ) : (
-          <p className="col-span-4 text-sm text-muted-foreground">
-            No open Releases. Create one to stage batched changes.
-          </p>
-        )}
+        <OpenReleaseRows canWrite={canWrite} />
       </Grid>
 
-      {publishedReleases.length > 0 && (
-        <section className="space-y-4 border-t pt-6 text-muted-foreground">
-          <h2 className="m-0 text-sm font-medium text-muted-foreground">Published Releases</h2>
-          <div className="space-y-4">
-            {publishedReleases.map((release) => (
-              <PublishedReleaseRow key={release.id} release={release} catalog={catalog} />
-            ))}
-          </div>
-        </section>
-      )}
+      <PublishedReleasesSection />
     </div>
   )
 }

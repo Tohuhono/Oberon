@@ -6,13 +6,13 @@ import { Form, FormControl, FormField, FormItem, FormMessage } from "@tohuhono/u
 import { Grid, GridHeading } from "@tohuhono/ui/grid"
 import { Input } from "@tohuhono/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@tohuhono/ui/select"
+import { Spinner } from "@tohuhono/ui/spinner"
 import { useForm } from "react-hook-form"
 import { z } from "zod"
 
 import { reportError, useRefresh } from "../hooks/use-oberon"
 import { AddUserSchema, OberonUser, roles } from "../lib/dtd"
 import { rpc } from "../lib/rpc-client"
-import { QueryStatus } from "./query-status"
 
 function UserRow({
   user,
@@ -66,8 +66,30 @@ function UserRow({
   )
 }
 
-export function Users() {
+function UserRows({
+  pending,
+  invalidate,
+}: {
+  pending?: z.infer<typeof AddUserSchema>
+  invalidate: () => Promise<void>
+}) {
   const list = useQuery(rpc.users.list.queryOptions())
+  if (list.isPending) return <Spinner className="col-span-full" />
+  const users = list.data ?? []
+
+  return (
+    <>
+      {users.map((user) => (
+        <UserRow key={user.id} user={user} invalidate={invalidate} />
+      ))}
+      {pending && !users.some((user) => user.email === pending.email) && (
+        <UserRow user={pending} invalidate={invalidate} />
+      )}
+    </>
+  )
+}
+
+export function Users() {
   const invalidate = useRefresh(rpc.users.key(), rpc.site.can.key())
   const create = useMutation(
     rpc.users.add.mutationOptions({
@@ -88,8 +110,6 @@ export function Users() {
     },
   })
 
-  if (!list.isSuccess) return <QueryStatus query={list} />
-  const users = list.data
   return (
     <Grid className="grid-cols-[1fr_auto_auto]">
       <GridHeading>Email</GridHeading>
@@ -151,12 +171,7 @@ export function Users() {
           </Button>
         </form>
       </Form>
-      {users.map((user) => (
-        <UserRow key={user.id} user={user} invalidate={invalidate} />
-      ))}
-      {pending && !users.some((user) => user.email === pending.email) && (
-        <UserRow user={pending} invalidate={invalidate} />
-      )}
+      <UserRows pending={pending} invalidate={invalidate} />
     </Grid>
   )
 }

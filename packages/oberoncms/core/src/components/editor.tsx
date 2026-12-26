@@ -1,26 +1,25 @@
 "use client"
 
-import type { Config, Data } from "@puckeditor/core"
-import { useMutation } from "@tanstack/react-query"
+import { Render as PuckRender, type Config, type Data } from "@puckeditor/core"
+import { useMutation, useQuery } from "@tanstack/react-query"
+import { Spinner } from "@tohuhono/ui/spinner"
 import { toast } from "@tohuhono/ui/toast"
-import { useState } from "react"
+import { useMemo, useState } from "react"
 
 import { useBrowserDraftsReady, useLocalData } from "../hooks/use-local-data"
-import { reportError, useRefresh } from "../hooks/use-oberon"
-import type {
-  OberonEditorComponent,
-  OberonRelease,
-  OberonRevisionMeta,
-  SharedComponentLibrary,
-} from "../lib/dtd"
+import { reportError, useOberonNavigation, useRefresh } from "../hooks/use-oberon"
+import type { OberonClientConfig, OberonEditorComponent, OberonRelease } from "../lib/dtd"
 import { rpc } from "../lib/rpc-client"
-import { pruneSharedExposures } from "../lib/shared-components"
+import { isSharedComponentKey, pruneSharedExposures } from "../lib/shared-components"
+import { getTitle } from "../lib/utils"
 import { Header } from "./editor/header"
 import { HistoryPanel } from "./editor/history-panel"
 import { SharedExposurePanel } from "./editor/shared-exposure-panel"
 import { SharedInstancePanel } from "./editor/shared-instance-panel"
 import { useSidebarTab, type SidebarTab } from "./editor/sidebar"
 import { EditorWorkspace } from "./editor/workspace"
+import { Menu } from "./menu"
+import { withSharedComponents } from "./shared-components/render"
 
 function useEditorLifecycle(component: OberonEditorComponent, config: Config) {
   const refresh = useRefresh(rpc.components.key(), rpc.revisions.key())
@@ -113,35 +112,66 @@ function useEditorLifecycle(component: OberonEditorComponent, config: Config) {
   }
 }
 
-export function Editor(props: {
-  component: OberonEditorComponent
-  revisions: OberonRevisionMeta[]
-  releases: OberonRelease[]
-  config: Config
-  sharedComponents: SharedComponentLibrary
+export function Editor({
+  config,
+  slug,
+  returnTo,
+}: {
+  config: OberonClientConfig
+  slug: string
   returnTo: string | null
 }) {
+  const { notFound } = useOberonNavigation()
   const { activeTab, setActiveTab } = useSidebarTab()
-  return useBrowserDraftsReady() ? (
+  const draftsReady = useBrowserDraftsReady()
+  const document = useQuery(rpc.components.document.queryOptions({ input: { slug } }))
+  const shared = useQuery(rpc.components.shared.queryOptions())
+  const componentType = document.data?.type
+  const library = shared.data
+  const editorConfig = useMemo(
+    () =>
+      library &&
+      withSharedComponents(config, library, PuckRender, {
+        mode: "edit",
+        componentType,
+      }),
+    [config, library, componentType],
+  )
+
+  if (document.isSuccess && !document.data) return notFound()
+
+  const isLoading = !draftsReady || document.isPending || shared.isPending
+  if (isLoading || !document.data || !editorConfig) {
+    return (
+      <div className="grid h-dvh grid-rows-[auto_1fr] bg-card">
+        <Menu title={getTitle("edit", slug)} path={isSharedComponentKey(slug) ? undefined : slug} />
+        {isLoading && <Spinner />}
+      </div>
+    )
+  }
+
+  return (
     <ComponentEditor
-      key={props.component.key}
+      key={document.data.key}
+      component={document.data}
+      config={editorConfig}
+      returnTo={returnTo}
       activeTab={activeTab}
       setActiveTab={setActiveTab}
-      {...props}
     />
-  ) : null
+  )
 }
 
 function ComponentEditor({
   component,
-  revisions,
-  releases,
   config,
-  sharedComponents,
   returnTo,
   activeTab,
   setActiveTab,
-}: Parameters<typeof Editor>[0] & {
+}: {
+  component: OberonEditorComponent
+  config: Config
+  returnTo: string | null
   activeTab: SidebarTab
   setActiveTab: (tab: SidebarTab) => void
 }) {
@@ -179,7 +209,6 @@ function ComponentEditor({
           isPending={isPending}
           stageError={stageError}
           resetStage={resetStage}
-          releases={releases}
           returnTo={returnTo}
           onSave={onSave}
           onStage={onStage}
@@ -191,15 +220,15 @@ function ComponentEditor({
         component.type === "shared" ? (
           <SharedExposurePanel />
         ) : (
-          <SharedInstancePanel path={componentPath} library={sharedComponents} />
+          <SharedInstancePanel path={componentPath} />
         )
       }
       historyContent={
         <HistoryPanel
+          componentKey={component.key}
           path={componentPath}
           latestRevisionId={component.latestRevisionId}
           publishedRevisionId={component.publishedRevisionId}
-          revisions={revisions}
           isPending={isPending}
           onRestore={onRestore}
         />
