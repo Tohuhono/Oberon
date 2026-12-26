@@ -46,7 +46,8 @@ runtime = "crun"
 EOF
 fi
 
-BASE_IMAGE=$(sed -n 's/^FROM[[:space:]]\+//p' packages/create-oberon-app/test/app.Containerfile | head -n1)
-if [ -n "$BASE_IMAGE" ] && ! podman image exists "$BASE_IMAGE"; then
-  podman pull --quiet "$BASE_IMAGE"
-fi
+COA_TEST_DIR="packages/create-oberon-app/test"
+PODMAN_ARGS=(--storage-opt ignore_chown_errors=true)
+
+podman "${PODMAN_ARGS[@]}" build --quiet --tag oberon-coa-app:local --file "$COA_TEST_DIR/app.Containerfile" "$COA_TEST_DIR"
+podman "${PODMAN_ARGS[@]}" build --quiet --tag oberon-coa-verdaccio:local --file "$COA_TEST_DIR/verdaccio.Containerfile" "$COA_TEST_DIR"
