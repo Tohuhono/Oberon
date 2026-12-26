@@ -3,9 +3,9 @@
 import type { Config, Data } from "@puckeditor/core"
 import { useMutation } from "@tanstack/react-query"
 import { toast } from "@tohuhono/ui/toast"
-import { useState } from "react"
+import { useMemo, useState } from "react"
 
-import { useBrowserDraftsReady, useLocalData } from "../hooks/use-local-data"
+import { useBrowserDraftsReady, useEditorDraft } from "../hooks/use-local-data"
 import { reportError, useRefresh } from "../hooks/use-oberon"
 import type {
   OberonEditorComponent,
@@ -26,9 +26,12 @@ function useEditorLifecycle(component: OberonEditorComponent, config: Config) {
   const refresh = useRefresh(rpc.components.key(), rpc.revisions.key())
   const refreshPublished = useRefresh(rpc.components.key(), rpc.revisions.key(), rpc.pages.key())
   const refreshStaged = useRefresh(rpc.components.key(), rpc.revisions.key(), rpc.releases.key())
-  const [localData, setLocalData] = useLocalData(component.key, config)
-  const [editorData] = useState(() => localData ?? component.data)
+  const [editorData, setLocalData] = useEditorDraft(component.key, config, component.data)
   const [restored, setRestored] = useState<{ data: Data; revisionId: string }>()
+  const metadata = useMemo(
+    () => (component.type === "shared" ? { sharedComponentStack: [component.key] } : undefined),
+    [component.key, component.type],
+  )
 
   const prepareData = (nextData: Data) =>
     component.type === "shared" ? pruneSharedExposures(nextData, config) : nextData
@@ -85,6 +88,7 @@ function useEditorLifecycle(component: OberonEditorComponent, config: Config) {
 
   return {
     editorData: restored?.data ?? editorData,
+    metadata,
     workspaceKey: restored?.revisionId,
     isPending:
       save.isPending ||
@@ -147,6 +151,7 @@ function ComponentEditor({
 }) {
   const {
     editorData,
+    metadata,
     workspaceKey,
     isPending,
     stageError,
@@ -165,7 +170,7 @@ function ComponentEditor({
       key={workspaceKey}
       config={config}
       data={editorData}
-      metadata={component.type === "shared" ? { sharedComponentStack: [component.key] } : undefined}
+      metadata={metadata}
       onChange={setLocalData}
       onPublish={onPublish}
       activeTab={activeTab}
