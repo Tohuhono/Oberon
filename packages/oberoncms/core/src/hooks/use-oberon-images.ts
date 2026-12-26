@@ -9,7 +9,7 @@ export function useOberonImages() {
   return {
     error: list.error,
     retry: list.refetch,
-    images: list.isSuccess ? list.data : undefined,
+    images: list.data,
     loading: list.isLoading || upload.isPending,
     addImage: upload.mutateAsync,
   }

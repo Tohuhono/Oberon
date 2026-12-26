@@ -12,6 +12,7 @@ async function addUser(page: Page, email: string) {
 async function deleteUserByEmail(page: Page, email: string) {
   await page.goto("/cms/users")
   await expect(page.getByLabel("User email")).toBeEditable()
+  await expect(page.getByRole("status").filter({ hasText: "Loading..." })).toHaveCount(0)
   const deleteButton = page.getByRole("button", { name: `Delete ${email}` })
   const count = await deleteButton.count()
 
@@ -27,6 +28,7 @@ async function deleteUserByEmail(page: Page, email: string) {
 async function deletePageIfPresent(page: Page, key: string) {
   await page.goto("/cms/pages")
   await expect(page.getByLabel("Page path", { exact: true })).toBeEditable()
+  await expect(page.getByRole("status").filter({ hasText: "Loading..." })).toHaveCount(0)
   const deleteButton = page.getByRole("button", { name: `Delete ${key}`, exact: true })
   if ((await deleteButton.count()) === 0) {
     return

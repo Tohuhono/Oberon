@@ -60,6 +60,7 @@ async function createCmsPage(page: Page, key: string) {
 async function deleteCmsPages(page: Page, key: string) {
   await page.goto("/cms/pages")
   await expect(page.getByLabel("Page path", { exact: true })).toBeEditable()
+  await expect(page.getByRole("status").filter({ hasText: "Loading..." })).toHaveCount(0)
 
   const pathButtons = page.getByRole("button", { name: new RegExp(`^${key}`, "u") })
 

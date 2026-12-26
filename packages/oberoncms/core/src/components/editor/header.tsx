@@ -1,6 +1,7 @@
 "use client"
 
 import { useGetPuck, createUsePuck, type Data } from "@puckeditor/core"
+import { useQuery } from "@tanstack/react-query"
 import { Button } from "@tohuhono/ui/button"
 import {
   Dialog,
@@ -15,6 +16,7 @@ import { useState } from "react"
 
 import { reportError, useOberonNavigation, useCan } from "../../hooks/use-oberon"
 import type { ComponentType, OberonRelease } from "../../lib/dtd"
+import { rpc } from "../../lib/rpc-client"
 import { previewUrl } from "../../lib/utils"
 import { Menu } from "../menu"
 
@@ -73,7 +75,6 @@ function StagePickerDialog({
 function useEditorHeader({
   componentKey,
   path,
-  releases,
   resetStage,
   onSave,
   onStage,
@@ -81,7 +82,6 @@ function useEditorHeader({
 }: {
   componentKey: string
   path: string
-  releases: OberonRelease[]
   resetStage: () => void
   onSave: (data: Data) => void
   onStage: (
@@ -92,6 +92,8 @@ function useEditorHeader({
   onPublish: (data: Data) => void
 }) {
   const { navigate } = useOberonNavigation()
+  const releasesQuery = useQuery(rpc.releases.list.queryOptions())
+  const releases = releasesQuery.data?.filter((release) => release.status === "open") ?? []
   const title = usePuck((s) => {
     const propsTitle = s.appState.data.root.props?.title
     if (typeof propsTitle === "string" && propsTitle) return propsTitle
@@ -120,6 +122,7 @@ function useEditorHeader({
   return {
     navigate,
     title,
+    releases,
     stageDialogOpen,
     setStageDialogOpen,
     handleSave: () => onSave(getPuck().appState.data),
@@ -138,7 +141,6 @@ export const Header = ({
   isPending,
   stageError,
   resetStage,
-  releases,
   returnTo,
   onSave,
   onStage,
@@ -152,7 +154,6 @@ export const Header = ({
   isPending: boolean
   stageError: Error | null
   resetStage: () => void
-  releases: OberonRelease[]
   returnTo: string | null
   onSave: (data: Data) => void
   onStage: (
@@ -167,6 +168,7 @@ export const Header = ({
   const {
     navigate,
     title,
+    releases,
     stageDialogOpen,
     setStageDialogOpen,
     handleSave,
@@ -176,7 +178,6 @@ export const Header = ({
   } = useEditorHeader({
     componentKey,
     path,
-    releases,
     resetStage,
     onSave,
     onStage,

@@ -6,7 +6,7 @@ import {
   QueryClientProvider,
 } from "@tanstack/react-query"
 import { type LinkComponent } from "@tohuhono/ui/link"
-import { Toaster } from "@tohuhono/ui/toast"
+import { toast, Toaster } from "@tohuhono/ui/toast"
 import { createContext, useContext, useMemo, useState, type PropsWithChildren } from "react"
 
 import type {
@@ -32,6 +32,7 @@ function createOberonQueryClient() {
               query !== failedQuery && query.isActive() && query.state.status !== "error",
           })
         }
+        toast({ variant: "destructive", title: error.message || "Could not load data." })
       },
     }),
     defaultOptions: { queries: { retry: false } },

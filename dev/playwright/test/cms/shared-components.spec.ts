@@ -42,6 +42,7 @@ async function deleteSharedComponent(cms: Page, name: string) {
 async function cleanUpSharedComponent(cms: Page, name: string) {
   await cms.goto("/cms/library")
   await expect(cms.getByLabel("Custom component name", { exact: true })).toBeEditable()
+  await expect(cms.getByRole("status").filter({ hasText: "Loading..." })).toHaveCount(0)
   if (await cms.getByRole("button", { name: `Delete ${name}`, exact: true }).count()) {
     await deleteSharedComponent(cms, name)
   }

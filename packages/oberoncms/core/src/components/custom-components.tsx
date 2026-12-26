@@ -6,6 +6,7 @@ import { Form, FormControl, FormField, FormItem, FormMessage } from "@tohuhono/u
 import { Grid, GridHeading } from "@tohuhono/ui/grid"
 import { Input } from "@tohuhono/ui/input"
 import { Link } from "@tohuhono/ui/link"
+import { Spinner } from "@tohuhono/ui/spinner"
 import { Fragment } from "react"
 import { useForm } from "react-hook-form"
 import { z } from "zod"
@@ -20,15 +21,12 @@ import {
   sharedComponentEditorUrl,
 } from "../lib/shared-components"
 import { ConfirmDialog } from "./confirm-dialog"
-import { QueryStatus } from "./query-status"
 
 const AddCustomComponentSchema = z.object({
   name: z.string().trim().min(1, "Name cannot be empty"),
 })
 
-function useCustomComponents() {
-  const refresh = useRefresh(rpc.components.key())
-  const list = useQuery(rpc.components.library.queryOptions())
+function useCreateCustomComponent(refresh: () => Promise<void>) {
   const form = useForm<z.infer<typeof AddCustomComponentSchema>>({
     resolver: zodResolver(AddCustomComponentSchema),
     defaultValues: { name: "" },
@@ -43,6 +41,22 @@ function useCustomComponents() {
       },
     }),
   )
+  return {
+    form,
+    isCreating: create.isPending,
+    onSubmit: form.handleSubmit(({ name }) => create.mutate(createSharedComponent(name))),
+  }
+}
+
+function CustomComponentRow({
+  component,
+  canWrite,
+  refresh,
+}: {
+  component: OberonSharedComponentRecord
+  canWrite: boolean
+  refresh: () => Promise<void>
+}) {
   const remove = useMutation(
     rpc.components.delete.mutationOptions({
       onSuccess: (_, input) => {
@@ -51,27 +65,6 @@ function useCustomComponents() {
       },
     }),
   )
-  const deleteCustomComponent = (key: string) => remove.mutateAsync({ key })
-  return {
-    form,
-    list,
-    isPending: create.isPending || remove.isPending,
-    onSubmit: form.handleSubmit(({ name }) => create.mutate(createSharedComponent(name))),
-    deleteCustomComponent,
-  }
-}
-
-function CustomComponentRow({
-  component,
-  canWrite,
-  isPending,
-  onDelete,
-}: {
-  component: OberonSharedComponentRecord
-  canWrite: boolean
-  isPending: boolean
-  onDelete: () => Promise<void>
-}) {
   const { key, data } = component
   const title = getSharedComponentTitle(data, key)
   const componentUrl = sharedComponentEditorUrl(key)
@@ -111,15 +104,15 @@ function CustomComponentRow({
                 aria-label={`Delete ${title}`}
                 variant="destructive"
                 size="sm"
-                disabled={isPending}
+                disabled={remove.isPending}
               />
             }
             triggerLabel="Delete"
             title="Delete Custom component?"
             description="Published Pages and other Custom components will omit this content. Deleting a Custom component does not check browser drafts."
             confirmLabel="Delete"
-            disabled={isPending}
-            onConfirm={onDelete}
+            disabled={remove.isPending}
+            onConfirm={() => remove.mutateAsync({ key })}
           />
         </>
       )}
@@ -127,12 +120,40 @@ function CustomComponentRow({
   )
 }
 
+function CustomComponentRows({
+  canWrite,
+  refresh,
+}: {
+  canWrite: boolean
+  refresh: () => Promise<void>
+}) {
+  const list = useQuery(rpc.components.library.queryOptions())
+  if (list.isPending) return <Spinner className="col-span-full" />
+  if (!list.data) return null
+
+  if (!list.data.length) {
+    return (
+      <p className="col-span-full text-sm text-muted-foreground">
+        No Custom components yet. Enter a name above to create one.
+      </p>
+    )
+  }
+
+  return list.data.map((component) => (
+    <CustomComponentRow
+      key={component.key}
+      component={component}
+      canWrite={canWrite}
+      refresh={refresh}
+    />
+  ))
+}
+
 export function CustomComponents() {
   const canWrite = useCan({ action: "components", permission: "write" })
-  const { list, form, isPending, onSubmit, deleteCustomComponent } = useCustomComponents()
+  const refresh = useRefresh(rpc.components.key())
+  const { form, isCreating, onSubmit } = useCreateCustomComponent(refresh)
 
-  if (!list.isSuccess) return <QueryStatus query={list} />
-  const components = list.data
   return (
     <Grid className={canWrite ? "grid-cols-[1fr_auto_auto]" : "grid-cols-[1fr]"}>
       <GridHeading>Name</GridHeading>
@@ -149,7 +170,7 @@ export function CustomComponents() {
                     <Input
                       aria-label="Custom component name"
                       placeholder=""
-                      disabled={isPending}
+                      disabled={isCreating}
                       {...field}
                     />
                   </FormControl>
@@ -157,27 +178,13 @@ export function CustomComponents() {
                 </FormItem>
               )}
             />
-            <Button type="submit" className="col-span-2 row-span-2" disabled={isPending}>
+            <Button type="submit" className="col-span-2 row-span-2" disabled={isCreating}>
               Create component
             </Button>
           </form>
         </Form>
       )}
-      {components.length ? (
-        components.map((component) => (
-          <CustomComponentRow
-            key={component.key}
-            component={component}
-            canWrite={canWrite}
-            isPending={isPending}
-            onDelete={() => deleteCustomComponent(component.key)}
-          />
-        ))
-      ) : (
-        <p className="col-span-full text-sm text-muted-foreground">
-          No Custom components yet. Enter a name above to create one.
-        </p>
-      )}
+      <CustomComponentRows canWrite={canWrite} refresh={refresh} />
     </Grid>
   )
 }
