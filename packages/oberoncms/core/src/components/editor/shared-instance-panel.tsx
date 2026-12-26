@@ -1,41 +1,29 @@
 "use client"
 
 import { createUsePuck } from "@puckeditor/core"
+import { useQuery } from "@tanstack/react-query"
 import { buttonVariants } from "@tohuhono/ui/button"
 import { Link } from "@tohuhono/ui/link"
+import { Spinner } from "@tohuhono/ui/spinner"
 import { cn } from "@tohuhono/utils"
 
-import type { SharedComponentLibrary } from "../../lib/dtd"
+import { rpc } from "../../lib/rpc-client"
 import { isSharedComponentKey, sharedComponentEditorUrl } from "../../lib/shared-components"
 
 const usePuck = createUsePuck()
 
-function useSelectedSharedInstance(library: SharedComponentLibrary) {
+export function SharedInstancePanel({ path }: { path: string }) {
   const selectedItem = usePuck((state) => state.selectedItem)
+  const shared = useQuery(rpc.components.shared.queryOptions())
   if (!selectedItem || !isSharedComponentKey(selectedItem.type)) return null
+  if (shared.isPending) return <Spinner />
+  if (!shared.data) return null
 
   const key = selectedItem.type
-  const sharedComponent = Object.hasOwn(library, key) ? library[key] : undefined
-  return {
-    key,
-    sharedComponent,
-  }
-}
-
-export function SharedInstancePanel({
-  path,
-  library,
-}: {
-  path: string
-  library: SharedComponentLibrary
-}) {
-  const instance = useSelectedSharedInstance(library)
-  if (!instance) return null
-
-  return instance.sharedComponent ? (
+  return Object.hasOwn(shared.data, key) ? (
     <Link
       className={cn(buttonVariants({ variant: "outline", size: "sm" }), "w-full")}
-      href={sharedComponentEditorUrl(instance.key, `/cms/edit${path}`)}
+      href={sharedComponentEditorUrl(key, `/cms/edit${path}`)}
     >
       Edit component
     </Link>
