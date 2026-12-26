@@ -129,15 +129,11 @@ describe(
       expect(publicHtml).not.toContain("Shared component unavailable")
     })
 
-    it("hides the edited Shared component and transitive referrers from the Custom components drawer", () => {
+    it("hides the edited Shared component from the Custom components drawer", () => {
       const library: SharedComponentLibrary = {
         "/_shared/box": {
           root: { props: { title: "Box", exposures: [] } },
           content: [{ type: "Text", props: { id: "box-text", text: "Box" } }],
-        },
-        "/_shared/card": {
-          root: { props: { title: "Card", exposures: [] } },
-          content: [{ type: "/_shared/box", props: { id: "card-box" } }],
         },
         "/_shared/badge": {
           root: { props: { title: "Badge", exposures: [] } },
@@ -160,10 +156,10 @@ describe(
       ])
       expect(sharedEditConfig.categories?._excludedSharedComponents).toEqual({
         visible: false,
-        components: ["/_shared/box", "/_shared/card"],
+        components: ["/_shared/box"],
       })
       expect(Object.keys(sharedEditConfig.components)).toEqual(
-        expect.arrayContaining(["/_shared/box", "/_shared/card", "/_shared/badge"]),
+        expect.arrayContaining(["/_shared/box", "/_shared/badge"]),
       )
 
       const pageEditConfig = withSharedComponents(appConfig, library, PuckRender, {
@@ -173,7 +169,6 @@ describe(
       })
       expect(pageEditConfig.categories?.["Custom components"]?.components).toEqual([
         "/_shared/box",
-        "/_shared/card",
         "/_shared/badge",
       ])
       expect(pageEditConfig.categories?._excludedSharedComponents).toBeUndefined()

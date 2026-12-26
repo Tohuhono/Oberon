@@ -108,30 +108,6 @@ function resolveSharedInstanceTree({
   return { data, components, hasSlots: slots.size > 0 }
 }
 
-function wouldCreateSharedCycle(
-  library: SharedComponentLibrary,
-  candidateKey: string,
-  targetKey: string,
-  config: Config,
-  visited = new Set<string>(),
-): boolean {
-  if (candidateKey === targetKey) return true
-  if (visited.has(candidateKey)) return false
-  visited.add(candidateKey)
-  const data = Object.hasOwn(library, candidateKey) ? library[candidateKey] : undefined
-  if (!data) return false
-  const nestedKeys = new Set<string>()
-  walkTree(data, config, (content) => {
-    for (const node of content) {
-      if (Object.hasOwn(library, node.type)) nestedKeys.add(node.type)
-    }
-    return content
-  })
-  return Array.from(nestedKeys).some((key) =>
-    wouldCreateSharedCycle(library, key, targetKey, config, visited),
-  )
-}
-
 function SharedComponentInstance({
   componentKey,
   rootComponentKey,
@@ -199,10 +175,24 @@ export function withSharedComponents<
 ): TConfig {
   const components: Config["components"] = { ...config.components }
   const rootComponentKey = options?.componentType === "shared" ? options.componentKey : undefined
+  const libraryKeys = Object.keys(library)
+  const excludedKeys =
+    rootComponentKey && Object.hasOwn(library, rootComponentKey) ? [rootComponentKey] : []
+  const categories: NonNullable<Config["categories"]> = {
+    ...config.categories,
+    "Custom components": {
+      title: "Custom components",
+      components: libraryKeys.filter((key) => key !== rootComponentKey),
+    },
+    ...(excludedKeys.length > 0
+      ? { _excludedSharedComponents: { visible: false, components: excludedKeys } }
+      : undefined),
+  }
   const sharedConfig: TConfig = {
     ...config,
     root: resolveSharedRoot(config.root, options),
     components,
+    categories,
   }
 
   for (const [key, sharedData] of Object.entries(library)) {
@@ -230,23 +220,6 @@ export function withSharedComponents<
         />
       ),
     }
-  }
-
-  const libraryKeys = Object.keys(library)
-  const excludedKeys = rootComponentKey
-    ? libraryKeys.filter((key) =>
-        wouldCreateSharedCycle(library, key, rootComponentKey, sharedConfig),
-      )
-    : []
-  const excludedSet = new Set(excludedKeys)
-  const visibleSharedKeys = libraryKeys.filter((key) => !excludedSet.has(key))
-
-  sharedConfig.categories = {
-    ...config.categories,
-    "Custom components": { title: "Custom components", components: visibleSharedKeys },
-    ...(excludedKeys.length > 0
-      ? { _excludedSharedComponents: { visible: false, components: excludedKeys } }
-      : undefined),
   }
 
   return sharedConfig
