@@ -1,9 +1,11 @@
 import { Config, Data } from "@puckeditor/core"
 import { encode } from "@tohuhono/utils"
 import { useLocalStorage } from "@tohuhono/utils/use-local-storage"
-import { useCallback, useRef, useSyncExternalStore } from "react"
+import { useCallback, useRef, useState, useSyncExternalStore } from "react"
 
 import { isSharedComponentKey } from "../lib/shared-components"
+
+const STORAGE_PREFIX = "oberon:"
 
 function isData(value: unknown): value is Data {
   return (
@@ -15,14 +17,27 @@ function isData(value: unknown): value is Data {
   )
 }
 
+function getLocalDataKey(path: string, config: Config) {
+  const componentKeys = Object.keys(config.components).filter((name) => !isSharedComponentKey(name))
+  return `${encode(componentKeys.join("-"))}:${path}`
+}
+
+function parseLocalData(maybeData: string | null) {
+  try {
+    const rawParsed = maybeData ? JSON.parse(maybeData) : null
+    return isData(rawParsed) ? rawParsed : null
+  } catch {
+    return null
+  }
+}
+
 export const useLocalData = (path: string, config: Config) => {
   const cachedSnapshot = useRef<{
     raw: string | null
     data: Data | null
   } | null>(null)
 
-  const componentKeys = Object.keys(config.components).filter((name) => !isSharedComponentKey(name))
-  const key = `${encode(componentKeys.join("-"))}:${path}`
+  const key = getLocalDataKey(path, config)
 
   const parser = useCallback((maybeData: string | null) => {
     const cached = cachedSnapshot.current
@@ -31,21 +46,35 @@ export const useLocalData = (path: string, config: Config) => {
       return cached.data
     }
 
-    try {
-      const rawParsed = maybeData ? JSON.parse(maybeData) : null
-      const parsed = isData(rawParsed) ? rawParsed : null
-      cachedSnapshot.current = { raw: maybeData, data: parsed }
+    const parsed = parseLocalData(maybeData)
+    cachedSnapshot.current = { raw: maybeData, data: parsed }
 
-      return parsed
-    } catch {
-      return null
-    }
+    return parsed
   }, [])
 
   return useLocalStorage(key, { parser })
 }
 
-const STORAGE_PREFIX = "oberon:"
+export function useEditorDraft(path: string, config: Config, initialData: Data) {
+  const storageKey = `${STORAGE_PREFIX}${getLocalDataKey(path, config)}`
+  const [editorData] = useState(
+    () => parseLocalData(localStorage.getItem(storageKey)) ?? initialData,
+  )
+
+  const setLocalData = useCallback(
+    (nextData: Data | null) => {
+      if (nextData === null) {
+        localStorage.removeItem(storageKey)
+      } else {
+        localStorage.setItem(storageKey, JSON.stringify(nextData))
+      }
+      window.dispatchEvent(new Event("local-storage-update"))
+    },
+    [storageKey],
+  )
+
+  return [editorData, setLocalData] as const
+}
 
 export function clearLocalData(path: string) {
   const suffix = `:${path}`

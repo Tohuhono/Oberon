@@ -1,7 +1,7 @@
 import { expect, test } from "@dev/playwright/helpers/fixtures"
 import type { Locator, Page } from "@playwright/test"
 
-import { insertTextComponent, replaceRichText } from "../helpers/editor"
+import { insertComponent, insertTextComponent, replaceRichText } from "../helpers/editor"
 
 async function waitForEditorPreview(cms: Page) {
   await expect(cms.getByRole("group", { name: "Viewport size", exact: true })).toBeVisible()
@@ -83,6 +83,46 @@ test.describe("CMS Edit Actions", { tag: "@cms" }, () => {
     await cms.goto(cmsSeededPageKey)
     await expect(cms).toHaveURL(cmsSeededPageKey)
   })
+
+  test(
+    "keeps inline text focus across keystrokes and Backspace inside a slot",
+    { tag: "@playground" },
+    async ({ cms, cmsSeededPageKey }) => {
+      await cms.goto(`/cms/edit${cmsSeededPageKey}`)
+      await waitForEditorPreview(cms)
+
+      const preview = cms.frameLocator("iframe#preview-frame")
+      const sidebarField = cms.getByRole("textbox", { name: "text", exact: true })
+
+      await insertComponent(cms, "Container")
+      const containerSlot = preview.getByTestId(/^dropzone:Container-.*:content$/u)
+      await insertComponent(cms, "Text", containerSlot)
+
+      const inlineEditor = containerSlot.getByRole("textbox")
+      await inlineEditor.click()
+
+      await cms.keyboard.press("a")
+      await expect(sidebarField).toHaveText("a")
+      await cms.keyboard.press("b")
+      await expect(sidebarField).toHaveText("ab")
+      await cms.keyboard.press("c")
+      await expect(sidebarField).toHaveText("abc")
+
+      await cms.keyboard.press("Backspace")
+      await expect(sidebarField).toHaveText("ab")
+      await cms.keyboard.press("Backspace")
+      await expect(sidebarField).toHaveText("a")
+      await expect(inlineEditor).toHaveText("a")
+
+      await cms.keyboard.press("d")
+      await expect(inlineEditor).toHaveText("ad")
+      await expect(sidebarField).toHaveText("ad")
+
+      await cms.reload()
+      await waitForEditorPreview(cms)
+      await expect(preview.getByText("ad", { exact: true })).toBeVisible()
+    },
+  )
 
   test(
     "undoes and redoes a Page text edit",
