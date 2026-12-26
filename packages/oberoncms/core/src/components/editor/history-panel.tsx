@@ -42,7 +42,7 @@ function RevisionStatusDot({
   return <span className="inline-block size-2 shrink-0" aria-hidden="true" />
 }
 
-function RevisionList({
+export function HistoryPanel({
   componentKey,
   path,
   latestRevisionId,
@@ -58,65 +58,8 @@ function RevisionList({
   onRestore: (revisionId: string) => void
 }) {
   const history = useQuery(rpc.revisions.list.queryOptions({ input: { componentKey } }))
-  if (history.isPending) return <Spinner />
   const revisions = history.data ?? []
 
-  return (
-    <div className="space-y-2">
-      {revisions.map((revision) => {
-        const isLatest = revision.revisionId === latestRevisionId
-        const isPublished = revision.revisionId === publishedRevisionId
-        const status = isPublished ? "live" : isLatest ? "unpublished" : "none"
-
-        return (
-          <div key={revision.revisionId} className="flex items-center justify-between gap-2 py-1">
-            <div className="flex min-w-0 items-center gap-2">
-              <RevisionStatusDot status={status} />
-              <div className="min-w-0">
-                <div className="truncate text-sm font-medium">{revision.createdBy}</div>
-                <div className="text-xs text-muted-foreground">
-                  <LocalDate date={revision.createdAt} />
-                </div>
-              </div>
-            </div>
-            <div className="flex shrink-0 items-center gap-1">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() =>
-                  window
-                    .open(previewUrl({ path, revisionId: revision.revisionId }), "_blank")
-                    ?.focus()
-                }
-              >
-                Preview
-              </Button>
-              {!isLatest && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={isPending}
-                  onClick={() => onRestore(revision.revisionId)}
-                >
-                  Restore
-                </Button>
-              )}
-            </div>
-          </div>
-        )
-      })}
-    </div>
-  )
-}
-
-export function HistoryPanel(props: {
-  componentKey: string
-  path: string
-  latestRevisionId: string
-  publishedRevisionId: string | null
-  isPending: boolean
-  onRestore: (revisionId: string) => void
-}) {
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
@@ -146,7 +89,57 @@ export function HistoryPanel(props: {
           </PopoverContent>
         </Popover>
       </div>
-      <RevisionList {...props} />
+      {history.isPending ? (
+        <Spinner />
+      ) : (
+        <div className="space-y-2">
+          {revisions.map((revision) => {
+            const isLatest = revision.revisionId === latestRevisionId
+            const isPublished = revision.revisionId === publishedRevisionId
+            const status = isPublished ? "live" : isLatest ? "unpublished" : "none"
+
+            return (
+              <div
+                key={revision.revisionId}
+                className="flex items-center justify-between gap-2 py-1"
+              >
+                <div className="flex min-w-0 items-center gap-2">
+                  <RevisionStatusDot status={status} />
+                  <div className="min-w-0">
+                    <div className="truncate text-sm font-medium">{revision.createdBy}</div>
+                    <div className="text-xs text-muted-foreground">
+                      <LocalDate date={revision.createdAt} />
+                    </div>
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-1">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() =>
+                      window
+                        .open(previewUrl({ path, revisionId: revision.revisionId }), "_blank")
+                        ?.focus()
+                    }
+                  >
+                    Preview
+                  </Button>
+                  {!isLatest && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={isPending}
+                      onClick={() => onRestore(revision.revisionId)}
+                    >
+                      Restore
+                    </Button>
+                  )}
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      )}
     </div>
   )
 }

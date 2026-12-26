@@ -120,38 +120,10 @@ function CustomComponentRow({
   )
 }
 
-function CustomComponentRows({
-  canWrite,
-  refresh,
-}: {
-  canWrite: boolean
-  refresh: () => Promise<void>
-}) {
-  const list = useQuery(rpc.components.library.queryOptions())
-  if (list.isPending) return <Spinner className="col-span-full" />
-  if (!list.data) return null
-
-  if (!list.data.length) {
-    return (
-      <p className="col-span-full text-sm text-muted-foreground">
-        No Custom components yet. Enter a name above to create one.
-      </p>
-    )
-  }
-
-  return list.data.map((component) => (
-    <CustomComponentRow
-      key={component.key}
-      component={component}
-      canWrite={canWrite}
-      refresh={refresh}
-    />
-  ))
-}
-
 export function CustomComponents() {
   const canWrite = useCan({ action: "components", permission: "write" })
   const refresh = useRefresh(rpc.components.key())
+  const list = useQuery(rpc.components.library.queryOptions())
   const { form, isCreating, onSubmit } = useCreateCustomComponent(refresh)
 
   return (
@@ -184,7 +156,24 @@ export function CustomComponents() {
           </form>
         </Form>
       )}
-      <CustomComponentRows canWrite={canWrite} refresh={refresh} />
+      {list.isPending ? (
+        <Spinner className="col-span-full" />
+      ) : list.data?.length ? (
+        list.data.map((component) => (
+          <CustomComponentRow
+            key={component.key}
+            component={component}
+            canWrite={canWrite}
+            refresh={refresh}
+          />
+        ))
+      ) : (
+        list.data && (
+          <p className="col-span-full text-sm text-muted-foreground">
+            No Custom components yet. Enter a name above to create one.
+          </p>
+        )
+      )}
     </Grid>
   )
 }

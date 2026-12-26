@@ -40,7 +40,7 @@ function useMigration() {
   return { summary, scrollRef, results, migration }
 }
 
-function PendingMigrations() {
+export function Site() {
   const { summary, scrollRef, results, migration } = useMigration()
   const config = useQuery(rpc.site.config.queryOptions())
   const canWrite = useCan({ action: "site", permission: "write" })
@@ -49,6 +49,9 @@ function PendingMigrations() {
 
   return (
     <>
+      <h2>Scheduled events</h2>
+      <p className="text-muted-foreground">Scheduling not enabled</p>
+      <h2>Pending Migrations</h2>
       {config.isPending ? (
         <Spinner />
       ) : (
@@ -90,50 +93,32 @@ function PendingMigrations() {
           </ScrollArea>
         </div>
       )}
-    </>
-  )
-}
 
-function InstalledPackages() {
-  const config = useQuery(rpc.site.config.queryOptions())
-
-  return (
-    <Grid className="grid-cols-[1fr_auto]">
-      <GridHeading>Core</GridHeading>
-      <GridHeading>Version</GridHeading>
-      {config.isPending ? (
-        <Spinner className="col-span-full" />
-      ) : (
-        config.data && (
-          <>
-            <div>@oberoncms/core</div>
-            <div>{config.data.version}</div>
-            <GridHeading className="col-span-2">Plugins</GridHeading>
-
-            {config.data.plugins.map(({ name, disabled, version }) => (
-              <Fragment key={name}>
-                <div className={disabled ? "font-light" : ""}>
-                  {name} {disabled && " (disabled)"}
-                </div>
-                <div>{version}</div>
-              </Fragment>
-            ))}
-          </>
-        )
-      )}
-    </Grid>
-  )
-}
-
-export function Site() {
-  return (
-    <>
-      <h2>Scheduled events</h2>
-      <p className="text-muted-foreground">Scheduling not enabled</p>
-      <h2>Pending Migrations</h2>
-      <PendingMigrations />
       <h2>Installed Packages</h2>
-      <InstalledPackages />
+      <Grid className="grid-cols-[1fr_auto]">
+        <GridHeading>Core</GridHeading>
+        <GridHeading>Version</GridHeading>
+        {config.isPending ? (
+          <Spinner className="col-span-full" />
+        ) : (
+          config.data && (
+            <>
+              <div>@oberoncms/core</div>
+              <div>{config.data.version}</div>
+              <GridHeading className="col-span-2">Plugins</GridHeading>
+
+              {config.data.plugins.map(({ name, disabled, version }) => (
+                <Fragment key={name}>
+                  <div className={disabled ? "font-light" : ""}>
+                    {name} {disabled && " (disabled)"}
+                  </div>
+                  <div>{version}</div>
+                </Fragment>
+              ))}
+            </>
+          )
+        )}
+      </Grid>
     </>
   )
 }

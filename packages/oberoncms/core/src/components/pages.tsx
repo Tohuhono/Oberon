@@ -30,7 +30,8 @@ function copyPath(pages: OberonPageMapping[], path: string) {
   return newPath
 }
 
-function useAddPage() {
+function useOberonPages() {
+  const list = useQuery(rpc.pages.list.queryOptions())
   const refresh = useRefresh(rpc.pages.key(), rpc.components.key(), rpc.releases.key())
   const form = useForm<z.infer<typeof AddPageSchema>>({
     resolver: zodResolver(AddPageSchema),
@@ -45,12 +46,25 @@ function useAddPage() {
       onError: (error) => form.setError("path", { message: error.message }),
     }),
   )
+  const copy = useMutation(
+    rpc.pages.copy.mutationOptions({ onSuccess: refresh, onError: reportError }),
+  )
+  const pendingPath = add.isPending
+    ? add.variables.path
+    : copy.isPending
+      ? copy.variables.path
+      : undefined
+  const pages = list.data ?? []
   return {
     form,
+    list,
+    pages,
     refresh,
     isAdding: add.isPending,
-    pendingAddPath: add.isPending ? add.variables.path : undefined,
+    pendingPath,
     addPage: form.handleSubmit((data) => add.mutate(data)),
+    copyPage: (source: OberonPageMapping) =>
+      copy.mutate({ componentKey: source.componentKey, path: copyPath(pages, source.path) }),
   }
 }
 
@@ -245,58 +259,10 @@ function PageRow({
   )
 }
 
-function PageRows({
-  canWrite,
-  pendingAddPath,
-  refresh,
-}: {
-  canWrite: boolean
-  pendingAddPath?: string
-  refresh: () => Promise<void>
-}) {
-  const canRename = useCan({ action: "pages", permission: "write" })
-  const list = useQuery(rpc.pages.list.queryOptions())
-  const copy = useMutation(
-    rpc.pages.copy.mutationOptions({ onSuccess: refresh, onError: reportError }),
-  )
-  if (list.isPending) return <Spinner className="col-span-full" />
-
-  const pages = list.data ?? []
-  const pendingPath = pendingAddPath ?? (copy.isPending ? copy.variables.path : undefined)
-
-  return (
-    <>
-      {pages
-        .filter((page) => page.path !== pendingPath)
-        .map((page) =>
-          canWrite ? (
-            <PageRow
-              key={page.componentKey}
-              path={page.path}
-              componentKey={page.componentKey}
-              canRename={canRename}
-              onCopy={() =>
-                copy.mutate({
-                  componentKey: page.componentKey,
-                  path: copyPath(pages, page.path),
-                })
-              }
-              refresh={refresh}
-            />
-          ) : (
-            <span className="col-span-4" key={page.componentKey}>
-              {page.path}
-            </span>
-          ),
-        )}
-      {pendingPath && <PageRow pending path={pendingPath} />}
-    </>
-  )
-}
-
 export function Pages() {
   const canWrite = useCan({ action: "components", permission: "write" })
-  const { form, pendingAddPath, refresh, addPage, isAdding } = useAddPage()
+  const canRename = useCan({ action: "pages", permission: "write" })
+  const { form, pages, pendingPath, list, refresh, addPage, isAdding, copyPage } = useOberonPages()
 
   return (
     <Grid className="grid-cols-[1fr_auto_auto_auto]">
@@ -331,7 +297,31 @@ export function Pages() {
           </form>
         </Form>
       )}
-      <PageRows canWrite={canWrite} pendingAddPath={pendingAddPath} refresh={refresh} />
+      {list.isPending ? (
+        <Spinner className="col-span-full" />
+      ) : (
+        <>
+          {pages
+            .filter((page) => page.path !== pendingPath)
+            .map((page) =>
+              canWrite ? (
+                <PageRow
+                  key={page.componentKey}
+                  path={page.path}
+                  componentKey={page.componentKey}
+                  canRename={canRename}
+                  onCopy={() => copyPage(page)}
+                  refresh={refresh}
+                />
+              ) : (
+                <span className="col-span-4" key={page.componentKey}>
+                  {page.path}
+                </span>
+              ),
+            )}
+          {pendingPath && <PageRow pending path={pendingPath} />}
+        </>
+      )}
     </Grid>
   )
 }

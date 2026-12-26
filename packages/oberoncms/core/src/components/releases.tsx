@@ -35,45 +35,12 @@ function useCreateRelease() {
   return { form, isPending, onSubmit }
 }
 
-function OpenReleaseRows({ canWrite }: { canWrite: boolean }) {
-  const releases = useQuery(rpc.releases.list.queryOptions())
-  if (releases.isPending) return <Spinner className="col-span-full" />
-  if (!releases.data) return null
-
-  const openReleases = releases.data.filter((release) => release.status === "open")
-  if (!openReleases.length) {
-    return (
-      <p className="col-span-4 text-sm text-muted-foreground">
-        No open Releases. Create one to stage batched changes.
-      </p>
-    )
-  }
-
-  return openReleases.map((release) => (
-    <OpenReleaseRow canWrite={canWrite} key={release.id} release={release} />
-  ))
-}
-
-function PublishedReleasesSection() {
-  const releases = useQuery(rpc.releases.list.queryOptions())
-  const publishedReleases = releases.data?.filter((release) => release.status === "published") ?? []
-  if (!publishedReleases.length) return null
-
-  return (
-    <section className="space-y-4 border-t pt-6 text-muted-foreground">
-      <h2 className="m-0 text-sm font-medium text-muted-foreground">Published Releases</h2>
-      <div className="space-y-4">
-        {publishedReleases.map((release) => (
-          <PublishedReleaseRow key={release.id} release={release} />
-        ))}
-      </div>
-    </section>
-  )
-}
-
 export function Releases() {
   const { form, isPending, onSubmit } = useCreateRelease()
   const canWrite = useCan({ action: "releases", permission: "write" })
+  const releases = useQuery(rpc.releases.list.queryOptions())
+  const openReleases = releases.data?.filter((release) => release.status === "open") ?? []
+  const publishedReleases = releases.data?.filter((release) => release.status === "published") ?? []
 
   return (
     <div className="space-y-8">
@@ -106,10 +73,31 @@ export function Releases() {
             </form>
           </Form>
         )}
-        <OpenReleaseRows canWrite={canWrite} />
+        {releases.isPending ? (
+          <Spinner className="col-span-full" />
+        ) : openReleases.length ? (
+          openReleases.map((release) => (
+            <OpenReleaseRow canWrite={canWrite} key={release.id} release={release} />
+          ))
+        ) : (
+          releases.data && (
+            <p className="col-span-4 text-sm text-muted-foreground">
+              No open Releases. Create one to stage batched changes.
+            </p>
+          )
+        )}
       </Grid>
 
-      <PublishedReleasesSection />
+      {publishedReleases.length > 0 && (
+        <section className="space-y-4 border-t pt-6 text-muted-foreground">
+          <h2 className="m-0 text-sm font-medium text-muted-foreground">Published Releases</h2>
+          <div className="space-y-4">
+            {publishedReleases.map((release) => (
+              <PublishedReleaseRow key={release.id} release={release} />
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   )
 }

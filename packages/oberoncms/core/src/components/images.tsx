@@ -37,40 +37,12 @@ function DeleteImageButton({
   )
 }
 
-function ImageRows() {
+export function Images() {
   const canWrite = useCan({ action: "images", permission: "write" })
   const invalidate = useRefresh(rpc.images.key())
   const list = useQuery(rpc.images.list.queryOptions())
-  if (list.isPending) return <Spinner className="col-span-full" />
   const images = list.data ?? []
 
-  return images.map(({ key, alt, size, updatedAt, updatedBy, url }) => (
-    <Fragment key={key}>
-      <a href={url} target="_blank" rel="noreferrer">
-        <Image
-          src={url}
-          width={28}
-          height={28}
-          alt={alt}
-          className="
-            m-0
-            lg:m-0
-          "
-        />
-      </a>
-
-      <div>{alt}</div>
-      <div>{filesize(size)}</div>
-      <div>
-        <LocalDate date={updatedAt} />
-      </div>
-      <div>{updatedBy}</div>
-      {canWrite ? <DeleteImageButton alt={alt} imageKey={key} invalidate={invalidate} /> : <span />}
-    </Fragment>
-  ))
-}
-
-export function Images() {
   return (
     <Grid className="grid-cols-[auto_1fr_auto_auto_auto_auto]">
       <GridHeading></GridHeading>
@@ -79,7 +51,38 @@ export function Images() {
       <GridHeading>Uploaded</GridHeading>
       <GridHeading>By</GridHeading>
       <GridHeading />
-      <ImageRows />
+      {list.isPending ? (
+        <Spinner className="col-span-full" />
+      ) : (
+        images.map(({ key, alt, size, updatedAt, updatedBy, url }) => (
+          <Fragment key={key}>
+            <a href={url} target="_blank" rel="noreferrer">
+              <Image
+                src={url}
+                width={28}
+                height={28}
+                alt={alt}
+                className="
+                  m-0
+                  lg:m-0
+                "
+              />
+            </a>
+
+            <div>{alt}</div>
+            <div>{filesize(size)}</div>
+            <div>
+              <LocalDate date={updatedAt} />
+            </div>
+            <div>{updatedBy}</div>
+            {canWrite ? (
+              <DeleteImageButton alt={alt} imageKey={key} invalidate={invalidate} />
+            ) : (
+              <span />
+            )}
+          </Fragment>
+        ))
+      )}
     </Grid>
   )
 }

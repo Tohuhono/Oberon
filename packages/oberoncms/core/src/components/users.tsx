@@ -66,30 +66,8 @@ function UserRow({
   )
 }
 
-function UserRows({
-  pending,
-  invalidate,
-}: {
-  pending?: z.infer<typeof AddUserSchema>
-  invalidate: () => Promise<void>
-}) {
-  const list = useQuery(rpc.users.list.queryOptions())
-  if (list.isPending) return <Spinner className="col-span-full" />
-  const users = list.data ?? []
-
-  return (
-    <>
-      {users.map((user) => (
-        <UserRow key={user.id} user={user} invalidate={invalidate} />
-      ))}
-      {pending && !users.some((user) => user.email === pending.email) && (
-        <UserRow user={pending} invalidate={invalidate} />
-      )}
-    </>
-  )
-}
-
 export function Users() {
+  const list = useQuery(rpc.users.list.queryOptions())
   const invalidate = useRefresh(rpc.users.key(), rpc.site.can.key())
   const create = useMutation(
     rpc.users.add.mutationOptions({
@@ -101,6 +79,7 @@ export function Users() {
     }),
   )
   const pending = create.isPending ? create.variables : undefined
+  const users = list.data ?? []
 
   const form = useForm<z.infer<typeof AddUserSchema>>({
     resolver: zodResolver(AddUserSchema),
@@ -171,7 +150,18 @@ export function Users() {
           </Button>
         </form>
       </Form>
-      <UserRows pending={pending} invalidate={invalidate} />
+      {list.isPending ? (
+        <Spinner className="col-span-full" />
+      ) : (
+        <>
+          {users.map((user) => (
+            <UserRow key={user.id} user={user} invalidate={invalidate} />
+          ))}
+          {pending && !users.some((user) => user.email === pending.email) && (
+            <UserRow user={pending} invalidate={invalidate} />
+          )}
+        </>
+      )}
     </Grid>
   )
 }
