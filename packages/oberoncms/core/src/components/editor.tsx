@@ -5,7 +5,7 @@ import { useMutation } from "@tanstack/react-query"
 import { toast } from "@tohuhono/ui/toast"
 import { useState } from "react"
 
-import { useBrowserDraftsReady, useLocalData } from "../hooks/use-local-data"
+import { useBrowserDraftsReady, useEditorDraft } from "../hooks/use-local-data"
 import { reportError, useRefresh } from "../hooks/use-oberon"
 import type {
   OberonEditorComponent,
@@ -26,8 +26,7 @@ function useEditorLifecycle(component: OberonEditorComponent, config: Config) {
   const refresh = useRefresh(rpc.components.key(), rpc.revisions.key())
   const refreshPublished = useRefresh(rpc.components.key(), rpc.revisions.key(), rpc.pages.key())
   const refreshStaged = useRefresh(rpc.components.key(), rpc.revisions.key(), rpc.releases.key())
-  const [localData, setLocalData] = useLocalData(component.key, config)
-  const [editorData] = useState(() => localData ?? component.data)
+  const [editorData, setLocalData] = useEditorDraft(component.key, config, component.data)
   const [restored, setRestored] = useState<{ data: Data; revisionId: string }>()
 
   const prepareData = (nextData: Data) =>
@@ -165,7 +164,6 @@ function ComponentEditor({
       key={workspaceKey}
       config={config}
       data={editorData}
-      metadata={component.type === "shared" ? { sharedComponentStack: [component.key] } : undefined}
       onChange={setLocalData}
       onPublish={onPublish}
       activeTab={activeTab}

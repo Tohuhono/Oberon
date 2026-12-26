@@ -1,8 +1,15 @@
 "use client"
 
 import "@puckeditor/core/puck.css"
-import { Puck, type Config, type Data, type Metadata } from "@puckeditor/core"
-import { createContext, useContext, useState, type PropsWithChildren, type ReactNode } from "react"
+import { Puck, type Config, type Data, type OnAction, type Plugin } from "@puckeditor/core"
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useState,
+  type PropsWithChildren,
+  type ReactNode,
+} from "react"
 
 import { Preview, PreviewHeading, useViewPort } from "./preview"
 import { PreviewIframe, type PreviewMode } from "./preview-iframe"
@@ -36,10 +43,33 @@ const editorOverrides = {
   iframe: EditorIframe,
 }
 
+// PuckProvider falls back to `plugins || []`, creating a new array on prop updates and remounting slot subtrees.
+const editorPlugins: Plugin[] = []
+
+function useEditorWorkspace(setActiveTab: (tab: SidebarTab) => void) {
+  const { currentViewport, setCurrentViewport } = useViewPort()
+  const [previewMode, setPreviewMode] = useState<PreviewMode>("follow")
+  const handleAction = useCallback<OnAction>(
+    (action) => {
+      if (action.type === "insert") {
+        setActiveTab("fields")
+      }
+    },
+    [setActiveTab],
+  )
+
+  return {
+    currentViewport,
+    setCurrentViewport,
+    previewMode,
+    setPreviewMode,
+    handleAction,
+  }
+}
+
 export function EditorWorkspace({
   config,
   data,
-  metadata,
   onChange,
   onPublish,
   header,
@@ -50,7 +80,6 @@ export function EditorWorkspace({
 }: {
   config: Config
   data: Data
-  metadata?: Metadata
   onChange: (data: Data) => void
   onPublish: (data: Data) => void | Promise<void>
   header: ReactNode
@@ -59,20 +88,16 @@ export function EditorWorkspace({
   activeTab: SidebarTab
   setActiveTab: (tab: SidebarTab) => void
 }) {
-  const { currentViewport, setCurrentViewport } = useViewPort()
-  const [previewMode, setPreviewMode] = useState<PreviewMode>("follow")
+  const { currentViewport, setCurrentViewport, previewMode, setPreviewMode, handleAction } =
+    useEditorWorkspace(setActiveTab)
   return (
     <PreviewModeContext value={previewMode}>
       <Puck
         config={config}
         data={data}
-        metadata={metadata}
+        plugins={editorPlugins}
         onChange={onChange}
-        onAction={(action) => {
-          if (action.type === "insert") {
-            setActiveTab("fields")
-          }
-        }}
+        onAction={handleAction}
         onPublish={onPublish}
         overrides={editorOverrides}
       >

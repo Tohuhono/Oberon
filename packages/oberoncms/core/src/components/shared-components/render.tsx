@@ -110,6 +110,7 @@ function resolveSharedInstanceTree({
 
 function SharedComponentInstance({
   componentKey,
+  rootComponentKey,
   instanceProps: {
     id,
     puck: { metadata, isEditing },
@@ -120,6 +121,7 @@ function SharedComponentInstance({
   RenderTree,
 }: {
   componentKey: string
+  rootComponentKey?: string
   instanceProps: Parameters<Config["components"][string]["render"]>[0]
   config: Config & { fieldTransforms?: FieldTransforms<Config> }
   library: SharedComponentLibrary
@@ -130,7 +132,7 @@ function SharedComponentInstance({
     : []
   const sharedComponent = Object.hasOwn(library, componentKey) ? library[componentKey] : undefined
   if (!sharedComponent) return createElement(Fragment)
-  if (stack.includes(componentKey)) {
+  if (componentKey === rootComponentKey || stack.includes(componentKey)) {
     if (!isEditing) return createElement(Fragment)
     return (
       <p className="rounded border border-dashed p-2 text-sm">
@@ -166,14 +168,25 @@ export function withSharedComponents<
   renderTree: ComponentType<ComponentProps<typeof Render>>,
   options?: {
     mode?: "edit" | "preview" | "render"
+    componentKey?: string
     componentType?: OberonComponentType
     previewRoot?: Config["root"]
   },
 ): TConfig {
   const components: Config["components"] = { ...config.components }
+  const rootComponentKey = options?.componentType === "shared" ? options.componentKey : undefined
+  const libraryKeys = Object.keys(library)
+  const excludedKeys =
+    rootComponentKey && Object.hasOwn(library, rootComponentKey) ? [rootComponentKey] : []
   const categories: NonNullable<Config["categories"]> = {
     ...config.categories,
-    "Custom components": { title: "Custom components", components: Object.keys(library) },
+    "Custom components": {
+      title: "Custom components",
+      components: libraryKeys.filter((key) => key !== rootComponentKey),
+    },
+    ...(excludedKeys.length > 0
+      ? { _excludedSharedComponents: { visible: false, components: excludedKeys } }
+      : undefined),
   }
   const sharedConfig: TConfig = {
     ...config,
@@ -199,6 +212,7 @@ export function withSharedComponents<
       render: (props): ReactElement => (
         <SharedComponentInstance
           componentKey={key}
+          rootComponentKey={rootComponentKey}
           instanceProps={props}
           config={sharedConfig}
           library={library}
