@@ -3,7 +3,7 @@
 import type { Config, Data } from "@puckeditor/core"
 import { useMutation } from "@tanstack/react-query"
 import { toast } from "@tohuhono/ui/toast"
-import { useMemo, useState } from "react"
+import { useState } from "react"
 
 import { useBrowserDraftsReady, useEditorDraft } from "../hooks/use-local-data"
 import { reportError, useRefresh } from "../hooks/use-oberon"
@@ -28,10 +28,6 @@ function useEditorLifecycle(component: OberonEditorComponent, config: Config) {
   const refreshStaged = useRefresh(rpc.components.key(), rpc.revisions.key(), rpc.releases.key())
   const [editorData, setLocalData] = useEditorDraft(component.key, config, component.data)
   const [restored, setRestored] = useState<{ data: Data; revisionId: string }>()
-  const metadata = useMemo(
-    () => (component.type === "shared" ? { sharedComponentStack: [component.key] } : undefined),
-    [component.key, component.type],
-  )
 
   const prepareData = (nextData: Data) =>
     component.type === "shared" ? pruneSharedExposures(nextData, config) : nextData
@@ -88,7 +84,6 @@ function useEditorLifecycle(component: OberonEditorComponent, config: Config) {
 
   return {
     editorData: restored?.data ?? editorData,
-    metadata,
     workspaceKey: restored?.revisionId,
     isPending:
       save.isPending ||
@@ -151,7 +146,6 @@ function ComponentEditor({
 }) {
   const {
     editorData,
-    metadata,
     workspaceKey,
     isPending,
     stageError,
@@ -170,7 +164,6 @@ function ComponentEditor({
       key={workspaceKey}
       config={config}
       data={editorData}
-      metadata={metadata}
       onChange={setLocalData}
       onPublish={onPublish}
       activeTab={activeTab}

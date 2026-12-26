@@ -1,14 +1,7 @@
 "use client"
 
 import "@puckeditor/core/puck.css"
-import {
-  Puck,
-  type Config,
-  type Data,
-  type Metadata,
-  type OnAction,
-  type Plugin,
-} from "@puckeditor/core"
+import { Puck, type Config, type Data, type OnAction, type Plugin } from "@puckeditor/core"
 import {
   createContext,
   useCallback,
@@ -77,7 +70,6 @@ function useEditorWorkspace(setActiveTab: (tab: SidebarTab) => void) {
 export function EditorWorkspace({
   config,
   data,
-  metadata,
   onChange,
   onPublish,
   header,
@@ -88,7 +80,6 @@ export function EditorWorkspace({
 }: {
   config: Config
   data: Data
-  metadata?: Metadata
   onChange: (data: Data) => void
   onPublish: (data: Data) => void | Promise<void>
   header: ReactNode
@@ -104,7 +95,6 @@ export function EditorWorkspace({
       <Puck
         config={config}
         data={data}
-        metadata={metadata}
         plugins={editorPlugins}
         onChange={onChange}
         onAction={handleAction}

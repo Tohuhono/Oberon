@@ -98,6 +98,7 @@ function DocumentView({
       enabled: action === "edit" && !!document.data,
     }),
   )
+  const componentKey = document.data?.key
   const componentType = document.data?.type
   const library = shared.data
   const editorConfig = useMemo(
@@ -105,10 +106,11 @@ function DocumentView({
       library &&
       withSharedComponents(config, library, PuckRender, {
         mode: action,
+        componentKey,
         componentType,
         previewRoot: action === "preview" ? previewConfig.root : undefined,
       }),
-    [config, library, action, componentType],
+    [config, library, action, componentKey, componentType],
   )
   if (!document.data) return document.isSuccess ? notFound() : <QueryStatus query={document} />
   if (!library || !editorConfig) return <QueryStatus query={shared} />

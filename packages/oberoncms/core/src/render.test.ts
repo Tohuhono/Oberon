@@ -1,11 +1,12 @@
 import { describe, expect, fromPartial, it } from "@dev/vitest"
-import type { Data, SlotComponent } from "@puckeditor/core"
+import { Render as PuckRender, type Data, type SlotComponent } from "@puckeditor/core"
 import { Image } from "@tohuhono/ui/image"
 import { Link, type LinkComponent } from "@tohuhono/ui/link"
 import { createElement, type PropsWithChildren, type ReactNode } from "react"
 import { renderToReadableStream } from "react-dom/server"
 
 import { initOberon } from "./adapter/runtime"
+import { withSharedComponents } from "./components/shared-components/render"
 import type { OberonClientConfig, OberonPlugin, SharedComponentLibrary } from "./lib/dtd"
 import { Render } from "./render"
 import { OberonRenderProvider } from "./render.client"
@@ -126,6 +127,56 @@ describe(
       expect(publicHtml.match(/Header content/gu)).toHaveLength(1)
       expect(publicHtml).not.toContain("Circular Custom component reference")
       expect(publicHtml).not.toContain("Shared component unavailable")
+    })
+
+    it("hides the edited Shared component and transitive referrers from the Custom components drawer", () => {
+      const library: SharedComponentLibrary = {
+        "/_shared/box": {
+          root: { props: { title: "Box", exposures: [] } },
+          content: [{ type: "Text", props: { id: "box-text", text: "Box" } }],
+        },
+        "/_shared/card": {
+          root: { props: { title: "Card", exposures: [] } },
+          content: [{ type: "/_shared/box", props: { id: "card-box" } }],
+        },
+        "/_shared/badge": {
+          root: { props: { title: "Badge", exposures: [] } },
+          content: [{ type: "Text", props: { id: "badge-text", text: "Badge" } }],
+        },
+      }
+      const appConfig = fromPartial<OberonClientConfig>({
+        components: {
+          Text: { render: ({ text }: { text: string }) => createElement("p", null, text) },
+        },
+      })
+
+      const sharedEditConfig = withSharedComponents(appConfig, library, PuckRender, {
+        mode: "edit",
+        componentKey: "/_shared/box",
+        componentType: "shared",
+      })
+      expect(sharedEditConfig.categories?.["Custom components"]?.components).toEqual([
+        "/_shared/badge",
+      ])
+      expect(sharedEditConfig.categories?._excludedSharedComponents).toEqual({
+        visible: false,
+        components: ["/_shared/box", "/_shared/card"],
+      })
+      expect(Object.keys(sharedEditConfig.components)).toEqual(
+        expect.arrayContaining(["/_shared/box", "/_shared/card", "/_shared/badge"]),
+      )
+
+      const pageEditConfig = withSharedComponents(appConfig, library, PuckRender, {
+        mode: "edit",
+        componentKey: "page-home",
+        componentType: "page",
+      })
+      expect(pageEditConfig.categories?.["Custom components"]?.components).toEqual([
+        "/_shared/box",
+        "/_shared/card",
+        "/_shared/badge",
+      ])
+      expect(pageEditConfig.categories?._excludedSharedComponents).toBeUndefined()
     })
 
     it("renders exposed text defaults when an instance has no saved values", async () => {

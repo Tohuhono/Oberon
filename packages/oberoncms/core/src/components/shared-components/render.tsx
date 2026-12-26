@@ -108,8 +108,33 @@ function resolveSharedInstanceTree({
   return { data, components, hasSlots: slots.size > 0 }
 }
 
+function wouldCreateSharedCycle(
+  library: SharedComponentLibrary,
+  candidateKey: string,
+  targetKey: string,
+  config: Config,
+  visited = new Set<string>(),
+): boolean {
+  if (candidateKey === targetKey) return true
+  if (visited.has(candidateKey)) return false
+  visited.add(candidateKey)
+  const data = Object.hasOwn(library, candidateKey) ? library[candidateKey] : undefined
+  if (!data) return false
+  const nestedKeys = new Set<string>()
+  walkTree(data, config, (content) => {
+    for (const node of content) {
+      if (Object.hasOwn(library, node.type)) nestedKeys.add(node.type)
+    }
+    return content
+  })
+  return Array.from(nestedKeys).some((key) =>
+    wouldCreateSharedCycle(library, key, targetKey, config, visited),
+  )
+}
+
 function SharedComponentInstance({
   componentKey,
+  rootComponentKey,
   instanceProps: {
     id,
     puck: { metadata, isEditing },
@@ -120,6 +145,7 @@ function SharedComponentInstance({
   RenderTree,
 }: {
   componentKey: string
+  rootComponentKey?: string
   instanceProps: Parameters<Config["components"][string]["render"]>[0]
   config: Config & { fieldTransforms?: FieldTransforms<Config> }
   library: SharedComponentLibrary
@@ -130,7 +156,7 @@ function SharedComponentInstance({
     : []
   const sharedComponent = Object.hasOwn(library, componentKey) ? library[componentKey] : undefined
   if (!sharedComponent) return createElement(Fragment)
-  if (stack.includes(componentKey)) {
+  if (componentKey === rootComponentKey || stack.includes(componentKey)) {
     if (!isEditing) return createElement(Fragment)
     return (
       <p className="rounded border border-dashed p-2 text-sm">
@@ -166,20 +192,17 @@ export function withSharedComponents<
   renderTree: ComponentType<ComponentProps<typeof Render>>,
   options?: {
     mode?: "edit" | "preview" | "render"
+    componentKey?: string
     componentType?: OberonComponentType
     previewRoot?: Config["root"]
   },
 ): TConfig {
   const components: Config["components"] = { ...config.components }
-  const categories: NonNullable<Config["categories"]> = {
-    ...config.categories,
-    "Custom components": { title: "Custom components", components: Object.keys(library) },
-  }
+  const rootComponentKey = options?.componentType === "shared" ? options.componentKey : undefined
   const sharedConfig: TConfig = {
     ...config,
     root: resolveSharedRoot(config.root, options),
     components,
-    categories,
   }
 
   for (const [key, sharedData] of Object.entries(library)) {
@@ -199,6 +222,7 @@ export function withSharedComponents<
       render: (props): ReactElement => (
         <SharedComponentInstance
           componentKey={key}
+          rootComponentKey={rootComponentKey}
           instanceProps={props}
           config={sharedConfig}
           library={library}
@@ -206,6 +230,23 @@ export function withSharedComponents<
         />
       ),
     }
+  }
+
+  const libraryKeys = Object.keys(library)
+  const excludedKeys = rootComponentKey
+    ? libraryKeys.filter((key) =>
+        wouldCreateSharedCycle(library, key, rootComponentKey, sharedConfig),
+      )
+    : []
+  const excludedSet = new Set(excludedKeys)
+  const visibleSharedKeys = libraryKeys.filter((key) => !excludedSet.has(key))
+
+  sharedConfig.categories = {
+    ...config.categories,
+    "Custom components": { title: "Custom components", components: visibleSharedKeys },
+    ...(excludedKeys.length > 0
+      ? { _excludedSharedComponents: { visible: false, components: excludedKeys } }
+      : undefined),
   }
 
   return sharedConfig
