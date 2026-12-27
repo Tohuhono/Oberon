@@ -1,6 +1,5 @@
 "use client"
 import { zodResolver } from "@hookform/resolvers/zod"
-import { useMutation, useQuery } from "@tanstack/react-query"
 import { Button, buttonVariants } from "@tohuhono/ui/button"
 import { Form, FormControl, FormField, FormItem, FormMessage } from "@tohuhono/ui/form"
 import { Grid, GridHeading } from "@tohuhono/ui/grid"
@@ -11,10 +10,13 @@ import { Fragment } from "react"
 import { useForm } from "react-hook-form"
 import { z } from "zod"
 
-import { clearLocalData } from "../hooks/use-local-data"
-import { useCan, useRefresh } from "../hooks/use-oberon"
+import {
+  useCreateSharedComponent,
+  useDeleteComponent,
+  useSharedComponentLibrary,
+} from "../hooks/use-components"
+import { useCan } from "../hooks/use-oberon"
 import type { OberonSharedComponentRecord } from "../lib/dtd"
-import { rpc } from "../lib/rpc-client"
 import {
   createSharedComponent,
   getSharedComponentTitle,
@@ -26,21 +28,16 @@ const AddCustomComponentSchema = z.object({
   name: z.string().trim().min(1, "Name cannot be empty"),
 })
 
-function useCreateCustomComponent(refresh: () => Promise<void>) {
+function useCreateCustomComponent() {
   const form = useForm<z.infer<typeof AddCustomComponentSchema>>({
     resolver: zodResolver(AddCustomComponentSchema),
     defaultValues: { name: "" },
   })
 
-  const create = useMutation(
-    rpc.components.add.mutationOptions({
-      onError: (error) => form.setError("name", { message: error.message }),
-      onSuccess: () => {
-        form.reset()
-        return refresh()
-      },
-    }),
-  )
+  const create = useCreateSharedComponent({
+    onError: (error) => form.setError("name", { message: error.message }),
+    onSuccess: () => form.reset(),
+  })
   return {
     form,
     isCreating: create.isPending,
@@ -51,20 +48,11 @@ function useCreateCustomComponent(refresh: () => Promise<void>) {
 function CustomComponentRow({
   component,
   canWrite,
-  refresh,
 }: {
   component: OberonSharedComponentRecord
   canWrite: boolean
-  refresh: () => Promise<void>
 }) {
-  const remove = useMutation(
-    rpc.components.delete.mutationOptions({
-      onSuccess: (_, input) => {
-        clearLocalData(input.key)
-        return refresh()
-      },
-    }),
-  )
+  const remove = useDeleteComponent()
   const { key, data } = component
   const title = getSharedComponentTitle(data, key)
   const componentUrl = sharedComponentEditorUrl(key)
@@ -122,9 +110,8 @@ function CustomComponentRow({
 
 export function CustomComponents() {
   const canWrite = useCan({ action: "components", permission: "write" })
-  const refresh = useRefresh(rpc.components.key())
-  const list = useQuery(rpc.components.library.queryOptions())
-  const { form, isCreating, onSubmit } = useCreateCustomComponent(refresh)
+  const list = useSharedComponentLibrary()
+  const { form, isCreating, onSubmit } = useCreateCustomComponent()
 
   return (
     <Grid className={canWrite ? "grid-cols-[1fr_auto_auto]" : "grid-cols-[1fr]"}>
@@ -160,12 +147,7 @@ export function CustomComponents() {
         <Spinner className="col-span-full" />
       ) : list.data?.length ? (
         list.data.map((component) => (
-          <CustomComponentRow
-            key={component.key}
-            component={component}
-            canWrite={canWrite}
-            refresh={refresh}
-          />
+          <CustomComponentRow key={component.key} component={component} canWrite={canWrite} />
         ))
       ) : (
         list.data && (

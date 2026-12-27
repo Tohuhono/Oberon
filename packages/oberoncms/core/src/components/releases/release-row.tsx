@@ -1,17 +1,16 @@
 "use client"
 
-import { useMutation, useQuery } from "@tanstack/react-query"
 import { Button, buttonVariants } from "@tohuhono/ui/button"
 import { LocalDate } from "@tohuhono/ui/date"
 import { Link } from "@tohuhono/ui/link"
 import { Spinner } from "@tohuhono/ui/spinner"
-import { toast } from "@tohuhono/ui/toast"
 import { Fragment } from "react"
 
-import { useRefresh, reportError } from "../../hooks/use-oberon"
+import { useSharedComponentMap } from "../../hooks/use-components"
+import { usePagePathMap } from "../../hooks/use-pages"
+import { useReleaseMutations } from "../../hooks/use-releases"
 import type { OberonRelease, OberonSharedComponentRecord } from "../../lib/dtd"
 import { getReleasePreviewHref } from "../../lib/releases"
-import { rpc } from "../../lib/rpc-client"
 import { getSharedComponentTitle, sharedComponentEditorUrl } from "../../lib/shared-components"
 import { ConfirmDialog } from "../confirm-dialog"
 
@@ -20,14 +19,17 @@ type ReleaseComponentCatalog = {
   sharedByKey: Map<string, OberonSharedComponentRecord>
 }
 
+const emptyPathMap = new Map<string, string>()
+const emptySharedMap = new Map<string, OberonSharedComponentRecord>()
+
 function useReleaseComponentCatalog() {
-  const pages = useQuery(rpc.pages.list.queryOptions())
-  const shared = useQuery(rpc.components.library.queryOptions())
+  const pages = usePagePathMap()
+  const shared = useSharedComponentMap()
   return {
     isPending: pages.isPending || shared.isPending,
     catalog: {
-      pathsByKey: new Map((pages.data ?? []).map((page) => [page.componentKey, page.path])),
-      sharedByKey: new Map((shared.data ?? []).map((component) => [component.key, component])),
+      pathsByKey: pages.data ?? emptyPathMap,
+      sharedByKey: shared.data ?? emptySharedMap,
     },
   }
 }
@@ -48,26 +50,7 @@ function resolveReleaseEntryTarget(componentKey: string, catalog: ReleaseCompone
 }
 
 function useReleaseActions(release: OberonRelease) {
-  const refresh = useRefresh(rpc.releases.key())
-  const refreshPublished = useRefresh(
-    rpc.releases.key(),
-    rpc.pages.key(),
-    rpc.components.key(),
-    rpc.revisions.key(),
-  )
-  const unstage = useMutation(
-    rpc.releases.unstage.mutationOptions({ onSuccess: refresh, onError: reportError }),
-  )
-  const publish = useMutation(
-    rpc.releases.publish.mutationOptions({
-      onSuccess: () => {
-        toast({ title: "Successfully published release " + release.title })
-        return refreshPublished()
-      },
-      onError: reportError,
-    }),
-  )
-  const remove = useMutation(rpc.releases.delete.mutationOptions({ onSuccess: refresh }))
+  const { unstage, publish, remove } = useReleaseMutations(release.title)
   return {
     isPending: unstage.isPending || publish.isPending || remove.isPending,
     handleRemoveEntry: (componentKey: string) => unstage.mutate({ id: release.id, componentKey }),

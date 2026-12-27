@@ -1,6 +1,5 @@
 "use client"
 
-import { useMutation, useQuery } from "@tanstack/react-query"
 import { Button } from "@tohuhono/ui/button"
 import { LocalDate } from "@tohuhono/ui/date"
 import { Grid, GridHeading } from "@tohuhono/ui/grid"
@@ -9,21 +8,11 @@ import { Spinner } from "@tohuhono/ui/spinner"
 import { filesize } from "filesize"
 import { Fragment } from "react"
 
-import { reportError, useRefresh, useCan } from "../hooks/use-oberon"
-import { rpc } from "../lib/rpc-client"
+import { useCan } from "../hooks/use-oberon"
+import { useDeleteImage, useImages } from "../hooks/use-oberon-images"
 
-function DeleteImageButton({
-  imageKey,
-  alt,
-  invalidate,
-}: {
-  imageKey: string
-  alt: string
-  invalidate: () => Promise<void>
-}) {
-  const { mutate, isPending } = useMutation(
-    rpc.images.delete.mutationOptions({ onSuccess: invalidate, onError: reportError }),
-  )
+function DeleteImageButton({ imageKey, alt }: { imageKey: string; alt: string }) {
+  const { mutate, isPending } = useDeleteImage()
   return (
     <Button
       aria-label={"Delete " + alt}
@@ -39,9 +28,7 @@ function DeleteImageButton({
 
 export function Images() {
   const canWrite = useCan({ action: "images", permission: "write" })
-  const invalidate = useRefresh(rpc.images.key())
-  const list = useQuery(rpc.images.list.queryOptions())
-  const images = list.data ?? []
+  const { images, isPending } = useImages()
 
   return (
     <Grid className="grid-cols-[auto_1fr_auto_auto_auto_auto]">
@@ -51,7 +38,7 @@ export function Images() {
       <GridHeading>Uploaded</GridHeading>
       <GridHeading>By</GridHeading>
       <GridHeading />
-      {list.isPending ? (
+      {isPending ? (
         <Spinner className="col-span-full" />
       ) : (
         images.map(({ key, alt, size, updatedAt, updatedBy, url }) => (
@@ -75,11 +62,7 @@ export function Images() {
               <LocalDate date={updatedAt} />
             </div>
             <div>{updatedBy}</div>
-            {canWrite ? (
-              <DeleteImageButton alt={alt} imageKey={key} invalidate={invalidate} />
-            ) : (
-              <span />
-            )}
+            {canWrite ? <DeleteImageButton alt={alt} imageKey={key} /> : <span />}
           </Fragment>
         ))
       )}

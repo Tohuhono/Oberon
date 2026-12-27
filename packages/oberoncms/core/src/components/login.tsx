@@ -19,7 +19,7 @@ const LoginSchema = z.object({
   token: z.string().max(6).optional(),
 })
 
-export function Login({
+function useLogin({
   callbackUrl,
   email: initialEmail,
   token: initialToken,
@@ -61,9 +61,17 @@ export function Login({
     onError: () =>
       form.setError("token", { message: "Authentication failed. Check your token and try again." }),
   })
-  const sending = send.isPending || authenticate.isPending
-  const sendOnClick = form.handleSubmit(({ email }) => send.mutate({ email }))
-  const tokenOnClick = form.handleSubmit((data) => authenticate.mutate(data))
+  return {
+    form,
+    sent,
+    sending: send.isPending || authenticate.isPending,
+    sendOnClick: form.handleSubmit(({ email }) => send.mutate({ email })),
+    tokenOnClick: form.handleSubmit((data) => authenticate.mutate(data)),
+  }
+}
+
+export function Login(props: { callbackUrl: string; email: string; token: string }) {
+  const { form, sent, sending, sendOnClick, tokenOnClick } = useLogin(props)
   return (
     <div className="grid h-screen place-content-center gap-3">
       <Form {...form}>

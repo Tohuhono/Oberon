@@ -1,15 +1,13 @@
 import { Render, type Config, type FieldTransforms } from "@puckeditor/core"
-import { useQuery } from "@tanstack/react-query"
 import { Spinner } from "@tohuhono/ui/spinner"
 import { DynamicTailwind } from "@tohuhono/ui/theme"
-import { createElement, Fragment, useMemo, type PropsWithChildren } from "react"
+import { createElement, Fragment, type PropsWithChildren } from "react"
 
+import { useComponentDocument } from "../hooks/use-components"
 import { useLocalData } from "../hooks/use-local-data"
 import { useOberonNavigation } from "../hooks/use-oberon"
 import type { OberonClientConfig, OberonEditorComponent } from "../lib/dtd"
 import { mergeFieldTransforms } from "../lib/rich-text-render"
-import { rpc } from "../lib/rpc-client"
-import { withSharedComponents } from "./shared-components/render"
 
 const previewRoot = {
   render: ({ children }: PropsWithChildren) => createElement(Fragment, null, children),
@@ -48,26 +46,16 @@ export function PreviewView({
   config: OberonClientConfig
 }) {
   const { notFound } = useOberonNavigation()
-  const document = useQuery(rpc.components.document.queryOptions({ input: { slug, revisionId } }))
-  const shared = useQuery(rpc.components.shared.queryOptions())
-  const componentKey = document.data?.key
-  const componentType = document.data?.type
-  const library = shared.data
-  const previewConfig = useMemo(
-    () =>
-      library &&
-      withSharedComponents(config, library, Render, {
-        mode: "preview",
-        componentKey,
-        componentType,
-        previewRoot,
-      }),
-    [config, library, componentKey, componentType],
-  )
+  const {
+    component,
+    config: previewConfig,
+    isPending,
+    isNotFound,
+  } = useComponentDocument({ slug, revisionId, config, mode: "preview", previewRoot })
 
-  if (document.isSuccess && !document.data) return notFound()
-  if (document.isPending || shared.isPending) return <Spinner />
-  if (!document.data || !previewConfig) return null
+  if (isNotFound) return notFound()
+  if (isPending) return <Spinner />
+  if (!component || !previewConfig) return null
 
-  return <Preview component={document.data} config={previewConfig} />
+  return <Preview component={component} config={previewConfig} />
 }

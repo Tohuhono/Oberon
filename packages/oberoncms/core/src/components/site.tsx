@@ -40,9 +40,13 @@ function useMigration() {
   return { summary, scrollRef, results, migration }
 }
 
+function useSiteConfig() {
+  return useQuery(rpc.site.config.queryOptions())
+}
+
 export function Site() {
   const { summary, scrollRef, results, migration } = useMigration()
-  const config = useQuery(rpc.site.config.queryOptions())
+  const config = useSiteConfig()
   const canWrite = useCan({ action: "site", permission: "write" })
   const pendingMigrations = config.data?.pendingMigrations
   const migrateDisabled = !canWrite || !pendingMigrations || migration.isPending
@@ -69,7 +73,6 @@ export function Site() {
           </Grid>
         )
       )}
-      {migration.error && <p role="alert">{migration.error.message}</p>}
       {results && (
         <div className="pt-2">
           <ScrollArea className="h-64 rounded-md border px-5">

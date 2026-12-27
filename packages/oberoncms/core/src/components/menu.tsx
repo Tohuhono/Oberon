@@ -4,8 +4,21 @@ import { Link } from "@tohuhono/ui/link"
 import { ModeToggle } from "@tohuhono/ui/mode-toggle"
 import { PropsWithChildren } from "react"
 
-import { useCan, reportError, useOberonNavigation } from "../hooks/use-oberon"
+import { useCan, useOberonNavigation } from "../hooks/use-oberon"
 import { rpc } from "../lib/rpc-client"
+
+function useSignOut() {
+  const client = useQueryClient()
+  const { navigate } = useOberonNavigation()
+  return useMutation(
+    rpc.session.signOut.mutationOptions({
+      onSuccess: () => {
+        client.clear()
+        navigate("/cms/login")
+      },
+    }),
+  )
+}
 
 export const Menu = ({
   title,
@@ -15,17 +28,7 @@ export const Menu = ({
   title?: string
   path?: string
 }>) => {
-  const client = useQueryClient()
-  const { navigate } = useOberonNavigation()
-  const signOut = useMutation(
-    rpc.session.signOut.mutationOptions({
-      onSuccess: () => {
-        client.clear()
-        navigate("/cms/login")
-      },
-      onError: reportError,
-    }),
-  )
+  const signOut = useSignOut()
   const showComponents = useCan({ action: "components" })
   const showReleases = useCan({ action: "releases" })
   const showImages = useCan({ action: "images" })

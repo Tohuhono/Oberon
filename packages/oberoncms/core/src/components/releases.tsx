@@ -1,6 +1,5 @@
 "use client"
 import { zodResolver } from "@hookform/resolvers/zod"
-import { useMutation, useQuery } from "@tanstack/react-query"
 import { Button } from "@tohuhono/ui/button"
 import { Form, FormControl, FormField, FormItem, FormMessage } from "@tohuhono/ui/form"
 import { Grid, GridHeading } from "@tohuhono/ui/grid"
@@ -9,38 +8,30 @@ import { Spinner } from "@tohuhono/ui/spinner"
 import { useForm } from "react-hook-form"
 import { z } from "zod"
 
-import { useRefresh, useCan } from "../hooks/use-oberon"
+import { useCan } from "../hooks/use-oberon"
+import { useCreateRelease, useReleases } from "../hooks/use-releases"
 import { CreateReleaseSchema } from "../lib/dtd"
-import { rpc } from "../lib/rpc-client"
 import { OpenReleaseRow, PublishedReleaseRow } from "./releases/release-row"
 
-function useCreateRelease() {
-  const refresh = useRefresh(rpc.releases.key())
+function useCreateReleaseForm() {
   const form = useForm<z.infer<typeof CreateReleaseSchema>>({
     resolver: zodResolver(CreateReleaseSchema),
     defaultValues: { title: "" },
   })
 
-  const { mutate, isPending } = useMutation(
-    rpc.releases.create.mutationOptions({
-      onError: (error) => form.setError("title", { message: error.message }),
-      onSuccess: () => {
-        form.reset()
-        return refresh()
-      },
-    }),
-  )
+  const { mutate, isPending } = useCreateRelease({
+    onError: (error) => form.setError("title", { message: error.message }),
+    onSuccess: () => form.reset(),
+  })
   const onSubmit = form.handleSubmit((data) => mutate(data))
 
   return { form, isPending, onSubmit }
 }
 
 export function Releases() {
-  const { form, isPending, onSubmit } = useCreateRelease()
+  const { form, isPending, onSubmit } = useCreateReleaseForm()
   const canWrite = useCan({ action: "releases", permission: "write" })
-  const releases = useQuery(rpc.releases.list.queryOptions())
-  const openReleases = releases.data?.filter((release) => release.status === "open") ?? []
-  const publishedReleases = releases.data?.filter((release) => release.status === "published") ?? []
+  const { openReleases, publishedReleases, isPending: isLoading, data } = useReleases()
 
   return (
     <div className="space-y-8">
@@ -73,14 +64,14 @@ export function Releases() {
             </form>
           </Form>
         )}
-        {releases.isPending ? (
+        {isLoading ? (
           <Spinner className="col-span-full" />
         ) : openReleases.length ? (
           openReleases.map((release) => (
             <OpenReleaseRow canWrite={canWrite} key={release.id} release={release} />
           ))
         ) : (
-          releases.data && (
+          data && (
             <p className="col-span-4 text-sm text-muted-foreground">
               No open Releases. Create one to stage batched changes.
             </p>

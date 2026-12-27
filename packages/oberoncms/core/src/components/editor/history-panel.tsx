@@ -1,13 +1,12 @@
 "use client"
 
 import { InfoCircledIcon } from "@radix-ui/react-icons"
-import { useQuery } from "@tanstack/react-query"
 import { Button } from "@tohuhono/ui/button"
 import { LocalDate } from "@tohuhono/ui/date"
 import { Popover, PopoverContent, PopoverTrigger } from "@tohuhono/ui/popover"
 import { Spinner } from "@tohuhono/ui/spinner"
 
-import { rpc } from "../../lib/rpc-client"
+import { useRevisionHistory } from "../../hooks/use-components"
 import { previewUrl } from "../../lib/utils"
 
 function RevisionStatusDot({
@@ -57,8 +56,7 @@ export function HistoryPanel({
   isPending: boolean
   onRestore: (revisionId: string) => void
 }) {
-  const history = useQuery(rpc.revisions.list.queryOptions({ input: { componentKey } }))
-  const revisions = history.data ?? []
+  const { revisions, isPending: isLoading } = useRevisionHistory(componentKey)
 
   return (
     <div className="space-y-3">
@@ -89,7 +87,7 @@ export function HistoryPanel({
           </PopoverContent>
         </Popover>
       </div>
-      {history.isPending ? (
+      {isLoading ? (
         <Spinner />
       ) : (
         <div className="space-y-2">

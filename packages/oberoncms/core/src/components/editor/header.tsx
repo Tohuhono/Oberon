@@ -1,7 +1,6 @@
 "use client"
 
 import { useGetPuck, createUsePuck, type Data } from "@puckeditor/core"
-import { useQuery } from "@tanstack/react-query"
 import { Button } from "@tohuhono/ui/button"
 import {
   Dialog,
@@ -14,9 +13,9 @@ import {
 } from "@tohuhono/ui/dialog"
 import { useState } from "react"
 
-import { reportError, useOberonNavigation, useCan } from "../../hooks/use-oberon"
+import { useOberonNavigation, useCan } from "../../hooks/use-oberon"
+import { useOpenReleases } from "../../hooks/use-releases"
 import type { ComponentType, OberonRelease } from "../../lib/dtd"
-import { rpc } from "../../lib/rpc-client"
 import { previewUrl } from "../../lib/utils"
 import { Menu } from "../menu"
 
@@ -29,9 +28,7 @@ function StagePickerDialog({
   releases,
   isPending,
   onSelect,
-  error,
 }: {
-  error: Error | null
   open: boolean
   onOpenChange: (open: boolean) => void
   componentKey: string
@@ -46,7 +43,6 @@ function StagePickerDialog({
           <DialogTitle>Stage in Release</DialogTitle>
           <DialogDescription>Choose an open Release to stage this revision.</DialogDescription>
         </DialogHeader>
-        {error && <p role="alert">{error.message}</p>}
         <div className="space-y-2">
           {releases.map((release) => {
             const isStaged = Object.hasOwn(release.entries, componentKey)
@@ -75,25 +71,20 @@ function StagePickerDialog({
 function useEditorHeader({
   componentKey,
   path,
-  resetStage,
+  canStage,
   onSave,
   onStage,
   onPublish,
 }: {
   componentKey: string
   path: string
-  resetStage: () => void
+  canStage: boolean
   onSave: (data: Data) => void
-  onStage: (
-    data: Data,
-    release: OberonRelease,
-    options?: { onSuccess?: () => void; onError?: (error: Error) => void },
-  ) => void
+  onStage: (data: Data, release: OberonRelease, options?: { onSuccess?: () => void }) => void
   onPublish: (data: Data) => void
 }) {
   const { navigate } = useOberonNavigation()
-  const releasesQuery = useQuery(rpc.releases.list.queryOptions())
-  const releases = releasesQuery.data?.filter((release) => release.status === "open") ?? []
+  const { releases } = useOpenReleases({ enabled: canStage })
   const title = usePuck((s) => {
     const propsTitle = s.appState.data.root.props?.title
     if (typeof propsTitle === "string" && propsTitle) return propsTitle
@@ -112,10 +103,9 @@ function useEditorHeader({
 
   const handleStageClick = () => {
     if (directStageTarget) {
-      onStage(getPuck().appState.data, directStageTarget, { onError: reportError })
+      onStage(getPuck().appState.data, directStageTarget)
       return
     }
-    resetStage()
     setStageDialogOpen(true)
   }
 
@@ -139,8 +129,6 @@ export const Header = ({
   type,
   isPublished,
   isPending,
-  stageError,
-  resetStage,
   returnTo,
   onSave,
   onStage,
@@ -152,15 +140,9 @@ export const Header = ({
   type: ComponentType
   isPublished: boolean
   isPending: boolean
-  stageError: Error | null
-  resetStage: () => void
   returnTo: string | null
   onSave: (data: Data) => void
-  onStage: (
-    data: Data,
-    release: OberonRelease,
-    options?: { onSuccess?: () => void; onError?: (error: Error) => void },
-  ) => void
+  onStage: (data: Data, release: OberonRelease, options?: { onSuccess?: () => void }) => void
   onPublish: (data: Data) => void
   onUnpublish: () => void
 }) => {
@@ -178,7 +160,7 @@ export const Header = ({
   } = useEditorHeader({
     componentKey,
     path,
-    resetStage,
+    canStage,
     onSave,
     onStage,
     onPublish,
@@ -226,7 +208,6 @@ export const Header = ({
       </Menu>
       <StagePickerDialog
         open={stageDialogOpen}
-        error={stageError}
         onOpenChange={setStageDialogOpen}
         componentKey={componentKey}
         releases={releases}
