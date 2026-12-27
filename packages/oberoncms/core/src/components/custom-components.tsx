@@ -28,7 +28,7 @@ const AddCustomComponentSchema = z.object({
   name: z.string().trim().min(1, "Name cannot be empty"),
 })
 
-function useCreateCustomComponent() {
+function CreateCustomComponentForm() {
   const form = useForm<z.infer<typeof AddCustomComponentSchema>>({
     resolver: zodResolver(AddCustomComponentSchema),
     defaultValues: { name: "" },
@@ -38,20 +38,40 @@ function useCreateCustomComponent() {
     onError: (error) => form.setError("name", { message: error.message }),
     onSuccess: () => form.reset(),
   })
-  return {
-    form,
-    isCreating: create.isPending,
-    onSubmit: form.handleSubmit(({ name }) => create.mutate(createSharedComponent(name))),
-  }
+
+  return (
+    <Form {...form}>
+      <form
+        className="contents"
+        onSubmit={form.handleSubmit(({ name }) => create.mutate(createSharedComponent(name)))}
+      >
+        <FormField
+          control={form.control}
+          name="name"
+          render={({ field }) => (
+            <FormItem className="row-span-2">
+              <FormControl>
+                <Input
+                  aria-label="Custom component name"
+                  placeholder=""
+                  disabled={create.isPending}
+                  {...field}
+                />
+              </FormControl>
+              <FormMessage role="alert">{form.formState.errors.name?.message}</FormMessage>
+            </FormItem>
+          )}
+        />
+        <Button type="submit" className="col-span-2 row-span-2" disabled={create.isPending}>
+          Create component
+        </Button>
+      </form>
+    </Form>
+  )
 }
 
-function CustomComponentRow({
-  component,
-  canWrite,
-}: {
-  component: OberonSharedComponentRecord
-  canWrite: boolean
-}) {
+function CustomComponentRow({ component }: { component: OberonSharedComponentRecord }) {
+  const canWrite = useCan({ action: "components", permission: "write" })
   const remove = useDeleteComponent()
   const { key, data } = component
   const title = getSharedComponentTitle(data, key)
@@ -111,43 +131,17 @@ function CustomComponentRow({
 export function CustomComponents() {
   const canWrite = useCan({ action: "components", permission: "write" })
   const list = useSharedComponentLibrary()
-  const { form, isCreating, onSubmit } = useCreateCustomComponent()
 
   return (
     <Grid className={canWrite ? "grid-cols-[1fr_auto_auto]" : "grid-cols-[1fr]"}>
       <GridHeading>Name</GridHeading>
       {canWrite && <GridHeading className="col-span-2" />}
-      {canWrite && (
-        <Form {...form}>
-          <form className="contents" onSubmit={onSubmit}>
-            <FormField
-              control={form.control}
-              name="name"
-              render={({ field }) => (
-                <FormItem className="row-span-2">
-                  <FormControl>
-                    <Input
-                      aria-label="Custom component name"
-                      placeholder=""
-                      disabled={isCreating}
-                      {...field}
-                    />
-                  </FormControl>
-                  <FormMessage role="alert">{form.formState.errors.name?.message}</FormMessage>
-                </FormItem>
-              )}
-            />
-            <Button type="submit" className="col-span-2 row-span-2" disabled={isCreating}>
-              Create component
-            </Button>
-          </form>
-        </Form>
-      )}
+      {canWrite && <CreateCustomComponentForm />}
       {list.isPending ? (
         <Spinner className="col-span-full" />
       ) : list.data?.length ? (
         list.data.map((component) => (
-          <CustomComponentRow key={component.key} component={component} canWrite={canWrite} />
+          <CustomComponentRow key={component.key} component={component} />
         ))
       ) : (
         list.data && (

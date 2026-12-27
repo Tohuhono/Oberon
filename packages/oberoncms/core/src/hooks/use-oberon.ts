@@ -18,7 +18,7 @@ const useOberon = () => {
 export const useOberonActions = () => actions
 
 export function useCan(input: Parameters<typeof actions.site.can>[0]) {
-  const query = useQuery(rpc.site.can.queryOptions({ input }))
+  const query = useQuery(rpc.site.can.queryOptions({ input, staleTime: Infinity }))
   return query.isSuccess && query.data
 }
 

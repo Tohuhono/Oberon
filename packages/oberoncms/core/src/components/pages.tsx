@@ -168,15 +168,14 @@ function PageRow({
   path,
   componentKey,
   pending,
-  canRename,
   onCopy,
 }: {
   path: string
   componentKey?: string
   pending?: boolean
-  canRename?: boolean
   onCopy?: () => void
 }) {
+  const canRename = useCan({ action: "pages", permission: "write" })
   const rename = useRenamePage()
   const remove = useDeleteComponent({
     onSuccess: () => clearLocalData(path),
@@ -243,7 +242,6 @@ function PageRow({
 
 export function Pages() {
   const canWrite = useCan({ action: "components", permission: "write" })
-  const canRename = useCan({ action: "pages", permission: "write" })
   const { form, pages, pendingPath, isPending, addPage, isAdding, copyPage } = useOberonPages()
 
   return (
@@ -291,7 +289,6 @@ export function Pages() {
                   key={page.componentKey}
                   path={page.path}
                   componentKey={page.componentKey}
-                  canRename={canRename}
                   onCopy={() => copyPage(page)}
                 />
               ) : (

@@ -7,6 +7,7 @@ import { Spinner } from "@tohuhono/ui/spinner"
 import { Fragment } from "react"
 
 import { useSharedComponentMap } from "../../hooks/use-components"
+import { useCan } from "../../hooks/use-oberon"
 import { usePagePathMap } from "../../hooks/use-pages"
 import { useReleaseMutations } from "../../hooks/use-releases"
 import type { OberonRelease, OberonSharedComponentRecord } from "../../lib/dtd"
@@ -62,16 +63,15 @@ function useReleaseActions(release: OberonRelease) {
 function OpenReleaseEntries({
   entries,
   releaseTitle,
-  canWrite,
   isPending,
   onRemoveEntry,
 }: {
   entries: string[]
   releaseTitle: string
-  canWrite: boolean
   isPending: boolean
   onRemoveEntry: (componentKey: string) => void
 }) {
+  const canWrite = useCan({ action: "releases", permission: "write" })
   const { isPending: isLoadingCatalog, catalog } = useReleaseComponentCatalog()
   if (isLoadingCatalog) return <Spinner />
 
@@ -129,13 +129,8 @@ function OpenReleaseEntries({
   )
 }
 
-export function OpenReleaseRow({
-  canWrite,
-  release,
-}: {
-  release: OberonRelease
-  canWrite: boolean
-}) {
+export function OpenReleaseRow({ release }: { release: OberonRelease }) {
+  const canWrite = useCan({ action: "releases", permission: "write" })
   const { isPending, handleRemoveEntry, handlePublishRelease, handleDeleteRelease } =
     useReleaseActions(release)
 
@@ -190,7 +185,6 @@ export function OpenReleaseRow({
           <OpenReleaseEntries
             entries={entries}
             releaseTitle={release.title}
-            canWrite={canWrite}
             isPending={isPending}
             onRemoveEntry={handleRemoveEntry}
           />

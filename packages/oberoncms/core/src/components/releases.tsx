@@ -13,7 +13,7 @@ import { useCreateRelease, useReleases } from "../hooks/use-releases"
 import { CreateReleaseSchema } from "../lib/dtd"
 import { OpenReleaseRow, PublishedReleaseRow } from "./releases/release-row"
 
-function useCreateReleaseForm() {
+function CreateReleaseForm() {
   const form = useForm<z.infer<typeof CreateReleaseSchema>>({
     resolver: zodResolver(CreateReleaseSchema),
     defaultValues: { title: "" },
@@ -23,13 +23,31 @@ function useCreateReleaseForm() {
     onError: (error) => form.setError("title", { message: error.message }),
     onSuccess: () => form.reset(),
   })
-  const onSubmit = form.handleSubmit((data) => mutate(data))
 
-  return { form, isPending, onSubmit }
+  return (
+    <Form {...form}>
+      <form className="contents" onSubmit={form.handleSubmit((data) => mutate(data))}>
+        <FormField
+          control={form.control}
+          name="title"
+          render={({ field }) => (
+            <FormItem className="row-span-2">
+              <FormControl>
+                <Input aria-label="Release title" placeholder="" disabled={isPending} {...field} />
+              </FormControl>
+              <FormMessage role="alert">{form.formState.errors.title?.message}</FormMessage>
+            </FormItem>
+          )}
+        />
+        <Button type="submit" className="col-span-3 row-span-2" disabled={isPending}>
+          Create Release
+        </Button>
+      </form>
+    </Form>
+  )
 }
 
 export function Releases() {
-  const { form, isPending, onSubmit } = useCreateReleaseForm()
   const canWrite = useCan({ action: "releases", permission: "write" })
   const { openReleases, publishedReleases, isPending: isLoading, data } = useReleases()
 
@@ -38,38 +56,11 @@ export function Releases() {
       <Grid className="grid-cols-[1fr_auto_auto_auto]">
         <GridHeading>Release</GridHeading>
         <GridHeading className="col-span-3" />
-        {canWrite && (
-          <Form {...form}>
-            <form className="contents" onSubmit={onSubmit}>
-              <FormField
-                control={form.control}
-                name="title"
-                render={({ field }) => (
-                  <FormItem className="row-span-2">
-                    <FormControl>
-                      <Input
-                        aria-label="Release title"
-                        placeholder=""
-                        disabled={isPending}
-                        {...field}
-                      />
-                    </FormControl>
-                    <FormMessage role="alert">{form.formState.errors.title?.message}</FormMessage>
-                  </FormItem>
-                )}
-              />
-              <Button type="submit" className="col-span-3 row-span-2" disabled={isPending}>
-                Create Release
-              </Button>
-            </form>
-          </Form>
-        )}
+        {canWrite && <CreateReleaseForm />}
         {isLoading ? (
           <Spinner className="col-span-full" />
         ) : openReleases.length ? (
-          openReleases.map((release) => (
-            <OpenReleaseRow canWrite={canWrite} key={release.id} release={release} />
-          ))
+          openReleases.map((release) => <OpenReleaseRow key={release.id} release={release} />)
         ) : (
           data && (
             <p className="col-span-4 text-sm text-muted-foreground">
