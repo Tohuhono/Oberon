@@ -1,5 +1,24 @@
 # @oberon/utils
 
+## 0.16.3
+
+### Patch Changes
+
+- 176aea3: Use one CMS Handler and TanStack Query in Next.js and TanStack Start. Retry reads after a
+  saved change and keep the Editor document during refresh.
+
+  Breaking. Remove host action bindings and the provider action props. Follow the one-time migration
+  in the Configuration guide. Use resource methods such as `useOberonActions().pages.list()`. Server
+  actions return values directly and throw errors. Await Image creation before selection.
+
+- 57c8972: Emit TypeScript declaration maps across workspace packages and align `./exec-async` and
+  `./wait-for-server` exports with their built declaration files.
+- aa5944a: Update published packages to the latest dependency versions.
+- 48e3a22: Apply stricter lint rules, remove variable shadowing, and keep editor, calendar, and
+  chart component identities stable.
+- ad9784e: Update package dependencies, enable Vite library build sourcemaps, and filter out limited
+  toasts in `Toaster`.
+
 ## 0.16.2
 
 ### Patch Changes
