@@ -1,5 +1,39 @@
 # @oberon/ui
 
+## 0.19.0
+
+### Minor Changes
+
+- 733bb65: Fixed dynamic helper not not resolving on server
+- 94082c5: Add the headless `@tohuhono/tailwind-class-editor` engine, the
+  `@tohuhono/ui/tailwind-class-editor` component, and the lazy-loaded `tailwindClassField` Puck
+  custom field in `@oberoncms/core`, wired into `@tohuhono/puck-blocks` (`Container`, `Prose`, and
+  `Text`).
+
+### Patch Changes
+
+- 176aea3: Use one CMS Handler and TanStack Query in Next.js and TanStack Start. Retry reads after a
+  saved change and keep the Editor document during refresh.
+
+  Breaking. Remove host action bindings and the provider action props. Follow the one-time migration
+  in the Configuration guide. Use resource methods such as `useOberonActions().pages.list()`. Server
+  actions return values directly and throw errors. Await Image creation before selection.
+
+- aa5944a: Update published packages to the latest dependency versions.
+- 762b086: Sort Tailwind CSS classes with oxfmt using the official Tailwind CSS class order.
+- 48e3a22: Apply stricter lint rules, remove variable shadowing, and keep editor, calendar, and
+  chart component identities stable.
+- ad9784e: Update package dependencies, enable Vite library build sourcemaps, and filter out limited
+  toasts in `Toaster`.
+- Updated dependencies [176aea3]
+- Updated dependencies [57c8972]
+- Updated dependencies [aa5944a]
+- Updated dependencies [94082c5]
+- Updated dependencies [48e3a22]
+- Updated dependencies [ad9784e]
+  - @tohuhono/utils@0.16.3
+  - @tohuhono/tailwind-class-editor@0.1.0
+
 ## 0.18.0
 
 ### Minor Changes
