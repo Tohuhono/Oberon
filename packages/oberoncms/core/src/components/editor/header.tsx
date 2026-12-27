@@ -71,18 +71,17 @@ function StagePickerDialog({
 function useEditorHeader({
   componentKey,
   path,
-  canStage,
   onSave,
   onStage,
   onPublish,
 }: {
   componentKey: string
   path: string
-  canStage: boolean
   onSave: (data: Data) => void
   onStage: (data: Data, release: OberonRelease, options?: { onSuccess?: () => void }) => void
   onPublish: (data: Data) => void
 }) {
+  const canStage = useCan({ action: "releases", permission: "write" })
   const { navigate } = useOberonNavigation()
   const { releases } = useOpenReleases({ enabled: canStage })
   const title = usePuck((s) => {
@@ -110,6 +109,7 @@ function useEditorHeader({
   }
 
   return {
+    canStage,
     navigate,
     title,
     releases,
@@ -146,8 +146,8 @@ export const Header = ({
   onPublish: (data: Data) => void
   onUnpublish: () => void
 }) => {
-  const canStage = useCan({ action: "releases", permission: "write" })
   const {
+    canStage,
     navigate,
     title,
     releases,
@@ -160,7 +160,6 @@ export const Header = ({
   } = useEditorHeader({
     componentKey,
     path,
-    canStage,
     onSave,
     onStage,
     onPublish,
