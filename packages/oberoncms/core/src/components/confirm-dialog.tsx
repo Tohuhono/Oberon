@@ -16,25 +16,17 @@ import { useState, type ComponentProps, type ReactElement } from "react"
 function useConfirmDialog(onConfirm: () => void | Promise<void>) {
   const [open, setOpen] = useState(false)
   const [isPending, setIsPending] = useState(false)
-  const [error, setError] = useState<string>()
-  const onOpenChange = (next: boolean) => {
-    setOpen(next)
-    setError(undefined)
-  }
   const confirm = async () => {
     if (isPending) return
     setIsPending(true)
-    setError(undefined)
     try {
-      await onConfirm()
-      setOpen(false)
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Action failed.")
+      await Promise.resolve(onConfirm()).catch(() => undefined)
     } finally {
       setIsPending(false)
+      setOpen(false)
     }
   }
-  return { open, isPending, error, confirm, onOpenChange }
+  return { open, isPending, confirm, onOpenChange: setOpen }
 }
 
 export function ConfirmDialog({
@@ -56,7 +48,7 @@ export function ConfirmDialog({
   disabled?: boolean
   onConfirm: () => void | Promise<void>
 }) {
-  const { open, isPending, error, onOpenChange, confirm } = useConfirmDialog(onConfirm)
+  const { open, isPending, onOpenChange, confirm } = useConfirmDialog(onConfirm)
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -66,11 +58,6 @@ export function ConfirmDialog({
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
-        {error && (
-          <p role="alert" className="text-sm text-destructive">
-            {error}
-          </p>
-        )}
         <DialogFooter>
           <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
           <Button variant={confirmVariant} disabled={disabled || isPending} onClick={confirm}>

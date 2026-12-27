@@ -1,86 +1,68 @@
 "use client"
 
-import type { Config, Data } from "@puckeditor/core"
-import { useMutation } from "@tanstack/react-query"
+import { type Config, type Data } from "@puckeditor/core"
+import { Spinner } from "@tohuhono/ui/spinner"
 import { toast } from "@tohuhono/ui/toast"
 import { useState } from "react"
 
+import {
+  useComponentDocument,
+  usePublishComponent,
+  useRestoreRevision,
+  useSaveRevision,
+  useUnpublishComponent,
+} from "../hooks/use-components"
 import { useBrowserDraftsReady, useEditorDraft } from "../hooks/use-local-data"
-import { reportError, useRefresh } from "../hooks/use-oberon"
-import type {
-  OberonEditorComponent,
-  OberonRelease,
-  OberonRevisionMeta,
-  SharedComponentLibrary,
-} from "../lib/dtd"
-import { rpc } from "../lib/rpc-client"
-import { pruneSharedExposures } from "../lib/shared-components"
+import { useOberonNavigation } from "../hooks/use-oberon"
+import { useStageRelease } from "../hooks/use-releases"
+import type { OberonClientConfig, OberonEditorComponent, OberonRelease } from "../lib/dtd"
+import { isSharedComponentKey, pruneSharedExposures } from "../lib/shared-components"
+import { getTitle } from "../lib/utils"
 import { Header } from "./editor/header"
 import { HistoryPanel } from "./editor/history-panel"
 import { SharedExposurePanel } from "./editor/shared-exposure-panel"
 import { SharedInstancePanel } from "./editor/shared-instance-panel"
 import { useSidebarTab, type SidebarTab } from "./editor/sidebar"
 import { EditorWorkspace } from "./editor/workspace"
+import { Menu } from "./menu"
 
 function useEditorLifecycle(component: OberonEditorComponent, config: Config) {
-  const refresh = useRefresh(rpc.components.key(), rpc.revisions.key())
-  const refreshPublished = useRefresh(rpc.components.key(), rpc.revisions.key(), rpc.pages.key())
-  const refreshStaged = useRefresh(rpc.components.key(), rpc.revisions.key(), rpc.releases.key())
   const [editorData, setLocalData] = useEditorDraft(component.key, config, component.data)
   const [restored, setRestored] = useState<{ data: Data; revisionId: string }>()
 
   const prepareData = (nextData: Data) =>
     component.type === "shared" ? pruneSharedExposures(nextData, config) : nextData
 
-  const save = useMutation(
-    rpc.revisions.save.mutationOptions({
-      onSuccess: () => {
-        setLocalData(null)
-        toast({ title: "Saved revision" })
-        return refresh()
-      },
-      onError: reportError,
-    }),
-  )
-  const stage = useMutation(
-    rpc.releases.stage.mutationOptions({
-      onSuccess: () => {
-        setLocalData(null)
-        toast({ title: "Updated release" })
-        return refreshStaged()
-      },
-    }),
-  )
-  const publish = useMutation(
-    rpc.components.publish.mutationOptions({
-      onSuccess: () => {
-        setLocalData(null)
-        toast({ title: "Successfully published " + (component.path ?? component.key) })
-        return refreshPublished()
-      },
-      onError: reportError,
-    }),
-  )
-  const unpublish = useMutation(
-    rpc.components.unpublish.mutationOptions({
-      onSuccess: () => {
-        toast({ title: "Unpublished component" })
-        return refreshPublished()
-      },
-      onError: reportError,
-    }),
-  )
-  const restore = useMutation(
-    rpc.revisions.restore.mutationOptions({
-      onSuccess: (saved) => {
-        setLocalData(null)
-        setRestored(saved)
-        toast({ title: "Restored revision as new unpublished Revision" })
-        return refresh()
-      },
-      onError: reportError,
-    }),
-  )
+  const save = useSaveRevision({
+    onSuccess: () => {
+      setLocalData(null)
+      toast({ title: "Saved revision" })
+    },
+  })
+  const stage = useStageRelease({
+    onSuccess: () => {
+      setLocalData(null)
+      toast({ title: "Updated release" })
+    },
+  })
+  const publish = usePublishComponent({
+    onSuccess: () => {
+      setLocalData(null)
+      toast({ title: "Successfully published " + (component.path ?? component.key) })
+    },
+  })
+  const unpublish = useUnpublishComponent({
+    onSuccess: () => {
+      toast({ title: "Unpublished component" })
+    },
+  })
+  const restore = useRestoreRevision({
+    onSuccess: (saved) => {
+      setLocalData(null)
+      setRestored(saved)
+      toast({ title: "Restored revision as new unpublished Revision" })
+    },
+  })
 
   return {
     editorData: restored?.data ?? editorData,
@@ -91,16 +73,10 @@ function useEditorLifecycle(component: OberonEditorComponent, config: Config) {
       publish.isPending ||
       unpublish.isPending ||
       restore.isPending,
-    stageError: stage.error,
-    resetStage: stage.reset,
     setLocalData,
     onSave: (nextData: Data) =>
       save.mutate({ componentKey: component.key, data: prepareData(nextData) }),
-    onStage: (
-      nextData: Data,
-      release: OberonRelease,
-      options?: { onSuccess?: () => void; onError?: (error: Error) => void },
-    ) =>
+    onStage: (nextData: Data, release: OberonRelease, options?: { onSuccess?: () => void }) =>
       stage.mutate(
         { id: release.id, componentKey: component.key, data: prepareData(nextData) },
         options,
@@ -112,35 +88,59 @@ function useEditorLifecycle(component: OberonEditorComponent, config: Config) {
   }
 }
 
-export function Editor(props: {
-  component: OberonEditorComponent
-  revisions: OberonRevisionMeta[]
-  releases: OberonRelease[]
-  config: Config
-  sharedComponents: SharedComponentLibrary
+export function Editor({
+  config,
+  slug,
+  returnTo,
+}: {
+  config: OberonClientConfig
+  slug: string
   returnTo: string | null
 }) {
+  const { notFound } = useOberonNavigation()
   const { activeTab, setActiveTab } = useSidebarTab()
-  return useBrowserDraftsReady() ? (
+  const draftsReady = useBrowserDraftsReady()
+  const {
+    component,
+    config: editorConfig,
+    isPending,
+    isNotFound,
+  } = useComponentDocument({ slug, config, mode: "edit" })
+
+  if (isNotFound) return notFound()
+
+  const isLoading = !draftsReady || isPending
+  if (isLoading || !component || !editorConfig) {
+    return (
+      <div className="grid h-dvh grid-rows-[auto_1fr] bg-card">
+        <Menu title={getTitle("edit", slug)} path={isSharedComponentKey(slug) ? undefined : slug} />
+        {isLoading && <Spinner />}
+      </div>
+    )
+  }
+
+  return (
     <ComponentEditor
-      key={props.component.key}
+      key={component.key}
+      component={component}
+      config={editorConfig}
+      returnTo={returnTo}
       activeTab={activeTab}
       setActiveTab={setActiveTab}
-      {...props}
     />
-  ) : null
+  )
 }
 
 function ComponentEditor({
   component,
-  revisions,
-  releases,
   config,
-  sharedComponents,
   returnTo,
   activeTab,
   setActiveTab,
-}: Parameters<typeof Editor>[0] & {
+}: {
+  component: OberonEditorComponent
+  config: Config
+  returnTo: string | null
   activeTab: SidebarTab
   setActiveTab: (tab: SidebarTab) => void
 }) {
@@ -148,8 +148,6 @@ function ComponentEditor({
     editorData,
     workspaceKey,
     isPending,
-    stageError,
-    resetStage,
     setLocalData,
     onSave,
     onStage,
@@ -175,9 +173,6 @@ function ComponentEditor({
           type={component.type}
           isPublished={component.publishedRevisionId !== null}
           isPending={isPending}
-          stageError={stageError}
-          resetStage={resetStage}
-          releases={releases}
           returnTo={returnTo}
           onSave={onSave}
           onStage={onStage}
@@ -189,15 +184,15 @@ function ComponentEditor({
         component.type === "shared" ? (
           <SharedExposurePanel />
         ) : (
-          <SharedInstancePanel path={componentPath} library={sharedComponents} />
+          <SharedInstancePanel path={componentPath} />
         )
       }
       historyContent={
         <HistoryPanel
+          componentKey={component.key}
           path={componentPath}
           latestRevisionId={component.latestRevisionId}
           publishedRevisionId={component.publishedRevisionId}
-          revisions={revisions}
           isPending={isPending}
           onRestore={onRestore}
         />

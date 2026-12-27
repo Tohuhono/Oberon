@@ -11,6 +11,8 @@ commands from the repository root. Do not reconstruct package-level task graphs.
   filters.
 - If no root script covers the need, ask before adding or changing a script.
 - Do not run `pnpm build` or `pnpm start` as a substitute for validation.
+- Do not rerun a failing or flaky test to get a pass. Find the root cause in the code or test and
+  fix it.
 
 ## Test scope
 

@@ -1,12 +1,13 @@
 "use client"
 import {
+  MutationCache,
   QueryCache,
   QueryClient,
   QueryClientContext,
   QueryClientProvider,
 } from "@tanstack/react-query"
 import { type LinkComponent } from "@tohuhono/ui/link"
-import { Toaster } from "@tohuhono/ui/toast"
+import { toast, Toaster } from "@tohuhono/ui/toast"
 import { createContext, useContext, useMemo, useState, type PropsWithChildren } from "react"
 
 import type {
@@ -16,6 +17,14 @@ import type {
   OberonContext,
 } from "../lib/dtd"
 import { OberonRenderProvider } from "../render.client"
+
+declare module "@tanstack/react-query" {
+  interface Register {
+    mutationMeta: {
+      inlineError?: boolean
+    }
+  }
+}
 
 export const OberonClient = createContext<OberonContext | undefined>(undefined)
 
@@ -32,6 +41,13 @@ function createOberonQueryClient() {
               query !== failedQuery && query.isActive() && query.state.status !== "error",
           })
         }
+        toast({ variant: "destructive", title: error.message || "Could not load data." })
+      },
+    }),
+    mutationCache: new MutationCache({
+      onError: (error, _variables, _context, mutation) => {
+        if (mutation.options.onError || mutation.options.meta?.inlineError) return
+        toast({ variant: "destructive", title: error.message || "Action failed." })
       },
     }),
     defaultOptions: { queries: { retry: false } },

@@ -6,27 +6,52 @@ import { Form, FormControl, FormField, FormItem, FormMessage } from "@tohuhono/u
 import { Grid, GridHeading } from "@tohuhono/ui/grid"
 import { Input } from "@tohuhono/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@tohuhono/ui/select"
+import { Spinner } from "@tohuhono/ui/spinner"
 import { useForm } from "react-hook-form"
 import { z } from "zod"
 
-import { reportError, useRefresh } from "../hooks/use-oberon"
+import { useRefresh } from "../hooks/use-oberon"
 import { AddUserSchema, OberonUser, roles } from "../lib/dtd"
 import { rpc } from "../lib/rpc-client"
-import { QueryStatus } from "./query-status"
 
-function UserRow({
-  user,
-  invalidate,
-}: {
-  user: z.infer<typeof AddUserSchema> & { id?: string }
-  invalidate: () => Promise<void>
-}) {
-  const update = useMutation(
-    rpc.users.changeRole.mutationOptions({ onSuccess: invalidate, onError: reportError }),
+function useUserMutations() {
+  const refresh = useRefresh(rpc.users.key(), rpc.site.can.key())
+  const update = useMutation(rpc.users.changeRole.mutationOptions({ onSuccess: refresh }))
+  const remove = useMutation(rpc.users.delete.mutationOptions({ onSuccess: refresh }))
+  return { update, remove }
+}
+
+function useUsers() {
+  const list = useQuery(rpc.users.list.queryOptions())
+  const refresh = useRefresh(rpc.users.key(), rpc.site.can.key())
+  const form = useForm<z.infer<typeof AddUserSchema>>({
+    resolver: zodResolver(AddUserSchema),
+    defaultValues: {
+      email: "",
+      role: "user",
+    },
+  })
+  const create = useMutation(
+    rpc.users.add.mutationOptions({
+      onSuccess: () => {
+        form.reset()
+        return refresh()
+      },
+      onError: (error) => form.setError("email", { message: error.message }),
+    }),
   )
-  const remove = useMutation(
-    rpc.users.delete.mutationOptions({ onSuccess: invalidate, onError: reportError }),
-  )
+  return {
+    form,
+    users: list.data ?? [],
+    isPending: list.isPending,
+    isCreating: create.isPending,
+    pendingUser: create.isPending ? create.variables : undefined,
+    onSubmit: form.handleSubmit((data) => create.mutate(data)),
+  }
+}
+
+function UserRow({ user }: { user: z.infer<typeof AddUserSchema> & { id?: string } }) {
+  const { update, remove } = useUserMutations()
   const { id, email } = user
   const pending = !id || update.isPending || remove.isPending
 
@@ -67,53 +92,22 @@ function UserRow({
 }
 
 export function Users() {
-  const list = useQuery(rpc.users.list.queryOptions())
-  const invalidate = useRefresh(rpc.users.key(), rpc.site.can.key())
-  const create = useMutation(
-    rpc.users.add.mutationOptions({
-      onSuccess: () => {
-        form.reset()
-        return invalidate()
-      },
-      onError: (error) => form.setError("email", { message: error.message }),
-    }),
-  )
-  const pending = create.isPending ? create.variables : undefined
+  const { form, users, isPending, isCreating, pendingUser, onSubmit } = useUsers()
 
-  const form = useForm<z.infer<typeof AddUserSchema>>({
-    resolver: zodResolver(AddUserSchema),
-    defaultValues: {
-      email: "",
-      role: "user",
-    },
-  })
-
-  if (!list.isSuccess) return <QueryStatus query={list} />
-  const users = list.data
   return (
     <Grid className="grid-cols-[1fr_auto_auto]">
       <GridHeading>Email</GridHeading>
       <GridHeading>Role</GridHeading>
       <GridHeading></GridHeading>
       <Form {...form}>
-        <form
-          className="contents"
-          onSubmit={form.handleSubmit((data) => {
-            create.mutate(data)
-          })}
-        >
+        <form className="contents" onSubmit={onSubmit}>
           <FormField
             control={form.control}
             name="email"
             render={({ field }) => (
               <FormItem className="row-span-2">
                 <FormControl>
-                  <Input
-                    disabled={create.isPending}
-                    aria-label="User email"
-                    placeholder=""
-                    {...field}
-                  />
+                  <Input disabled={isCreating} aria-label="User email" placeholder="" {...field} />
                 </FormControl>
                 <FormMessage role="alert">{form.formState.errors.email?.message}</FormMessage>
               </FormItem>
@@ -125,7 +119,7 @@ export function Users() {
             render={({ field }) => (
               <FormItem className="row-span-2">
                 <Select
-                  disabled={create.isPending}
+                  disabled={isCreating}
                   onValueChange={field.onChange}
                   value={field.value.toString()}
                 >
@@ -146,16 +140,22 @@ export function Users() {
               </FormItem>
             )}
           />
-          <Button className="row-span-2" type="submit" disabled={create.isPending}>
+          <Button className="row-span-2" type="submit" disabled={isCreating}>
             Add User
           </Button>
         </form>
       </Form>
-      {users.map((user) => (
-        <UserRow key={user.id} user={user} invalidate={invalidate} />
-      ))}
-      {pending && !users.some((user) => user.email === pending.email) && (
-        <UserRow user={pending} invalidate={invalidate} />
+      {isPending ? (
+        <Spinner className="col-span-full" />
+      ) : (
+        <>
+          {users.map((user) => (
+            <UserRow key={user.id} user={user} />
+          ))}
+          {pendingUser && !users.some((user) => user.email === pendingUser.email) && (
+            <UserRow user={pendingUser} />
+          )}
+        </>
       )}
     </Grid>
   )

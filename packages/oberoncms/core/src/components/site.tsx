@@ -4,13 +4,13 @@ import { useQuery, useMutation } from "@tanstack/react-query"
 import { Button } from "@tohuhono/ui/button"
 import { Grid, GridHeading } from "@tohuhono/ui/grid"
 import { ScrollArea } from "@tohuhono/ui/scroll-area"
+import { Spinner } from "@tohuhono/ui/spinner"
 import { Table } from "@tohuhono/ui/table"
 import { Fragment, useEffect, useRef, useState } from "react"
 
 import { useRefresh, useCan } from "../hooks/use-oberon"
 import { type MigrationResult, type TransformResult } from "../lib/dtd"
 import { rpc } from "../lib/rpc-client"
-import { QueryStatus } from "./query-status"
 
 function useMigration() {
   const refresh = useRefresh(rpc.site.config.key(), rpc.components.key(), rpc.revisions.key())
@@ -40,30 +40,39 @@ function useMigration() {
   return { summary, scrollRef, results, migration }
 }
 
+function useSiteConfig() {
+  return useQuery(rpc.site.config.queryOptions())
+}
+
 export function Site() {
   const { summary, scrollRef, results, migration } = useMigration()
-  const config = useQuery(rpc.site.config.queryOptions())
+  const config = useSiteConfig()
   const canWrite = useCan({ action: "site", permission: "write" })
-  if (!config.isSuccess) return <QueryStatus query={config} />
-  const { plugins, version: coreVersion, pendingMigrations } = config.data
+  const pendingMigrations = config.data?.pendingMigrations
   const migrateDisabled = !canWrite || !pendingMigrations || migration.isPending
+
   return (
     <>
       <h2>Scheduled events</h2>
       <p className="text-muted-foreground">Scheduling not enabled</p>
       <h2>Pending Migrations</h2>
-      <Grid className="grid-cols-[1fr_auto]">
-        {pendingMigrations ? (
-          <div>{`Components: ${pendingMigrations.join(", ")}`}</div>
-        ) : (
-          <div className="text-green-800">No pending migrations</div>
-        )}
+      {config.isPending ? (
+        <Spinner />
+      ) : (
+        config.data && (
+          <Grid className="grid-cols-[1fr_auto]">
+            {pendingMigrations ? (
+              <div>{`Components: ${pendingMigrations.join(", ")}`}</div>
+            ) : (
+              <div className="text-green-800">No pending migrations</div>
+            )}
 
-        <Button onClick={() => migration.mutate()} disabled={migrateDisabled}>
-          Run migrations
-        </Button>
-      </Grid>
-      {migration.error && <p role="alert">{migration.error.message}</p>}
+            <Button onClick={() => migration.mutate()} disabled={migrateDisabled}>
+              Run migrations
+            </Button>
+          </Grid>
+        )
+      )}
       {results && (
         <div className="pt-2">
           <ScrollArea className="h-64 rounded-md border px-5">
@@ -92,19 +101,26 @@ export function Site() {
       <Grid className="grid-cols-[1fr_auto]">
         <GridHeading>Core</GridHeading>
         <GridHeading>Version</GridHeading>
+        {config.isPending ? (
+          <Spinner className="col-span-full" />
+        ) : (
+          config.data && (
+            <>
+              <div>@oberoncms/core</div>
+              <div>{config.data.version}</div>
+              <GridHeading className="col-span-2">Plugins</GridHeading>
 
-        <div>@oberoncms/core</div>
-        <div>{coreVersion}</div>
-        <GridHeading className="col-span-2">Plugins</GridHeading>
-
-        {plugins.map(({ name, disabled, version }) => (
-          <Fragment key={name}>
-            <div className={disabled ? "font-light" : ""}>
-              {name} {disabled && " (disabled)"}
-            </div>
-            <div>{version}</div>
-          </Fragment>
-        ))}
+              {config.data.plugins.map(({ name, disabled, version }) => (
+                <Fragment key={name}>
+                  <div className={disabled ? "font-light" : ""}>
+                    {name} {disabled && " (disabled)"}
+                  </div>
+                  <div>{version}</div>
+                </Fragment>
+              ))}
+            </>
+          )
+        )}
       </Grid>
     </>
   )

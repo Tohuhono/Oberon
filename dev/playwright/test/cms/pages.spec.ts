@@ -55,7 +55,7 @@ test.describe("CMS Pages Actions", { tag: "@cms" }, () => {
     await expectCmsPagePersisted(cms, key)
   })
 
-  test("keeps a rejected path and retries only the read after a successful add", async ({
+  test("keeps a rejected path and preserves the view when refresh fails after a successful add", async ({
     cms,
     cmsSeededPageKey,
   }) => {
@@ -73,10 +73,11 @@ test.describe("CMS Pages Actions", { tag: "@cms" }, () => {
     await expect(
       cms.getByText("Changes saved. Could not refresh data.", { exact: true }),
     ).toBeVisible()
-    await cms.getByRole("button", { name: "Retry loading data", exact: true }).click()
-    await expectCmsPagePersisted(cms, key)
     await expect(input).toHaveValue("")
     await expect(add).toBeEnabled()
+    await expect(cms.getByRole("button", { name: cmsSeededPageKey, exact: true })).toBeVisible()
+    await cms.reload()
+    await expectCmsPagePersisted(cms, key)
   })
 
   test("keeps rejected rename input and blocks editing after dismissing a pending deletion", async ({

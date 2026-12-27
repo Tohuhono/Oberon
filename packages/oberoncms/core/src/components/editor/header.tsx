@@ -13,7 +13,8 @@ import {
 } from "@tohuhono/ui/dialog"
 import { useState } from "react"
 
-import { reportError, useOberonNavigation, useCan } from "../../hooks/use-oberon"
+import { useOberonNavigation, useCan } from "../../hooks/use-oberon"
+import { useOpenReleases } from "../../hooks/use-releases"
 import type { ComponentType, OberonRelease } from "../../lib/dtd"
 import { previewUrl } from "../../lib/utils"
 import { Menu } from "../menu"
@@ -27,9 +28,7 @@ function StagePickerDialog({
   releases,
   isPending,
   onSelect,
-  error,
 }: {
-  error: Error | null
   open: boolean
   onOpenChange: (open: boolean) => void
   componentKey: string
@@ -44,7 +43,6 @@ function StagePickerDialog({
           <DialogTitle>Stage in Release</DialogTitle>
           <DialogDescription>Choose an open Release to stage this revision.</DialogDescription>
         </DialogHeader>
-        {error && <p role="alert">{error.message}</p>}
         <div className="space-y-2">
           {releases.map((release) => {
             const isStaged = Object.hasOwn(release.entries, componentKey)
@@ -70,35 +68,17 @@ function StagePickerDialog({
   )
 }
 
-function useEditorHeader({
+function useStageAction({
   componentKey,
-  path,
-  releases,
-  resetStage,
-  onSave,
   onStage,
-  onPublish,
 }: {
   componentKey: string
-  path: string
-  releases: OberonRelease[]
-  resetStage: () => void
-  onSave: (data: Data) => void
-  onStage: (
-    data: Data,
-    release: OberonRelease,
-    options?: { onSuccess?: () => void; onError?: (error: Error) => void },
-  ) => void
-  onPublish: (data: Data) => void
+  onStage: (data: Data, release: OberonRelease, options?: { onSuccess?: () => void }) => void
 }) {
-  const { navigate } = useOberonNavigation()
-  const title = usePuck((s) => {
-    const propsTitle = s.appState.data.root.props?.title
-    if (typeof propsTitle === "string" && propsTitle) return propsTitle
-    return s.appState.data.root.title || path
-  })
+  const canStage = useCan({ action: "releases", permission: "write" })
+  const { releases } = useOpenReleases({ enabled: canStage })
   const getPuck = useGetPuck()
-  const [stageDialogOpen, setStageDialogOpen] = useState(false)
+  const [open, setOpen] = useState(false)
 
   const stagedReleases = releases.filter((release) => Object.hasOwn(release.entries, componentKey))
   const directStageTarget =
@@ -108,26 +88,59 @@ function useEditorHeader({
         ? releases[0]
         : null
 
-  const handleStageClick = () => {
+  const handleClick = () => {
     if (directStageTarget) {
-      onStage(getPuck().appState.data, directStageTarget, { onError: reportError })
+      onStage(getPuck().appState.data, directStageTarget)
       return
     }
-    resetStage()
-    setStageDialogOpen(true)
+    setOpen(true)
   }
 
   return {
-    navigate,
-    title,
-    stageDialogOpen,
-    setStageDialogOpen,
-    handleSave: () => onSave(getPuck().appState.data),
-    handleStageClick,
-    handleSelectRelease: (release: OberonRelease) =>
-      onStage(getPuck().appState.data, release, { onSuccess: () => setStageDialogOpen(false) }),
-    handlePublish: () => onPublish(getPuck().appState.data),
+    canStage,
+    releases,
+    open,
+    setOpen,
+    handleClick,
+    handleSelect: (release: OberonRelease) =>
+      onStage(getPuck().appState.data, release, { onSuccess: () => setOpen(false) }),
   }
+}
+
+function StageAction({
+  componentKey,
+  isPending,
+  onStage,
+}: {
+  componentKey: string
+  isPending: boolean
+  onStage: (data: Data, release: OberonRelease, options?: { onSuccess?: () => void }) => void
+}) {
+  const { canStage, releases, open, setOpen, handleClick, handleSelect } = useStageAction({
+    componentKey,
+    onStage,
+  })
+
+  return (
+    <>
+      <Button
+        disabled={!canStage || isPending || releases.length === 0}
+        variant="outline"
+        onClick={handleClick}
+        size="sm"
+      >
+        Stage
+      </Button>
+      <StagePickerDialog
+        open={open}
+        onOpenChange={setOpen}
+        componentKey={componentKey}
+        releases={releases}
+        isPending={isPending}
+        onSelect={handleSelect}
+      />
+    </>
+  )
 }
 
 export const Header = ({
@@ -136,9 +149,6 @@ export const Header = ({
   type,
   isPublished,
   isPending,
-  stageError,
-  resetStage,
-  releases,
   returnTo,
   onSave,
   onStage,
@@ -150,88 +160,56 @@ export const Header = ({
   type: ComponentType
   isPublished: boolean
   isPending: boolean
-  stageError: Error | null
-  resetStage: () => void
-  releases: OberonRelease[]
   returnTo: string | null
   onSave: (data: Data) => void
-  onStage: (
-    data: Data,
-    release: OberonRelease,
-    options?: { onSuccess?: () => void; onError?: (error: Error) => void },
-  ) => void
+  onStage: (data: Data, release: OberonRelease, options?: { onSuccess?: () => void }) => void
   onPublish: (data: Data) => void
   onUnpublish: () => void
 }) => {
-  const canStage = useCan({ action: "releases", permission: "write" })
-  const {
-    navigate,
-    title,
-    stageDialogOpen,
-    setStageDialogOpen,
-    handleSave,
-    handleStageClick,
-    handleSelectRelease,
-    handlePublish,
-  } = useEditorHeader({
-    componentKey,
-    path,
-    releases,
-    resetStage,
-    onSave,
-    onStage,
-    onPublish,
+  const { navigate } = useOberonNavigation()
+  const getPuck = useGetPuck()
+  const title = usePuck((s) => {
+    const propsTitle = s.appState.data.root.props?.title
+    if (typeof propsTitle === "string" && propsTitle) return propsTitle
+    return s.appState.data.root.title || path
   })
 
   return (
-    <>
-      <Menu title={title} path={type === "page" ? path : undefined}>
-        {type === "shared" && (
-          <Button variant="outline" size="sm" onClick={() => navigate(returnTo ?? "/cms/library")}>
-            {returnTo ? "Back to Page" : "Back to Library"}
-          </Button>
-        )}
-        <Button
-          onClick={() => window.open(previewUrl({ path }), "_blank")?.focus()}
-          variant="outline"
-          size="sm"
-        >
-          Preview
+    <Menu title={title} path={type === "page" ? path : undefined}>
+      {type === "shared" && (
+        <Button variant="outline" size="sm" onClick={() => navigate(returnTo ?? "/cms/library")}>
+          {returnTo ? "Back to Page" : "Back to Library"}
         </Button>
-        {type === "page" && (
-          <Button onClick={() => window.open(path, "_blank")?.focus()} variant="outline" size="sm">
-            View
-          </Button>
-        )}
-        <Button disabled={isPending} variant="outline" onClick={handleSave} size="sm">
-          Save
+      )}
+      <Button
+        onClick={() => window.open(previewUrl({ path }), "_blank")?.focus()}
+        variant="outline"
+        size="sm"
+      >
+        Preview
+      </Button>
+      {type === "page" && (
+        <Button onClick={() => window.open(path, "_blank")?.focus()} variant="outline" size="sm">
+          View
         </Button>
-        <Button
-          disabled={!canStage || isPending || releases.length === 0}
-          variant="outline"
-          onClick={handleStageClick}
-          size="sm"
-        >
-          Stage
+      )}
+      <Button
+        disabled={isPending}
+        variant="outline"
+        onClick={() => onSave(getPuck().appState.data)}
+        size="sm"
+      >
+        Save
+      </Button>
+      <StageAction componentKey={componentKey} isPending={isPending} onStage={onStage} />
+      {isPublished && (
+        <Button disabled={isPending} variant="outline" onClick={onUnpublish} size="sm">
+          Unpublish
         </Button>
-        {isPublished && (
-          <Button disabled={isPending} variant="outline" onClick={onUnpublish} size="sm">
-            Unpublish
-          </Button>
-        )}
-        <Button disabled={isPending} onClick={handlePublish} size="sm">
-          Publish
-        </Button>
-      </Menu>
-      <StagePickerDialog
-        open={stageDialogOpen}
-        error={stageError}
-        onOpenChange={setStageDialogOpen}
-        componentKey={componentKey}
-        releases={releases}
-        isPending={isPending}
-        onSelect={handleSelectRelease}
-      />
-    </>
+      )}
+      <Button disabled={isPending} onClick={() => onPublish(getPuck().appState.data)} size="sm">
+        Publish
+      </Button>
+    </Menu>
   )
 }

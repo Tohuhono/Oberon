@@ -1,22 +1,38 @@
 "use client"
 
-import { useMutation } from "@tanstack/react-query"
 import { Button, buttonVariants } from "@tohuhono/ui/button"
 import { LocalDate } from "@tohuhono/ui/date"
 import { Link } from "@tohuhono/ui/link"
-import { toast } from "@tohuhono/ui/toast"
+import { Spinner } from "@tohuhono/ui/spinner"
 import { Fragment } from "react"
 
-import { useRefresh, reportError } from "../../hooks/use-oberon"
+import { useSharedComponentMap } from "../../hooks/use-components"
+import { useCan } from "../../hooks/use-oberon"
+import { usePagePathMap } from "../../hooks/use-pages"
+import { useReleaseMutations } from "../../hooks/use-releases"
 import type { OberonRelease, OberonSharedComponentRecord } from "../../lib/dtd"
 import { getReleasePreviewHref } from "../../lib/releases"
-import { rpc } from "../../lib/rpc-client"
 import { getSharedComponentTitle, sharedComponentEditorUrl } from "../../lib/shared-components"
 import { ConfirmDialog } from "../confirm-dialog"
 
-export type ReleaseComponentCatalog = {
+type ReleaseComponentCatalog = {
   pathsByKey: Map<string, string>
   sharedByKey: Map<string, OberonSharedComponentRecord>
+}
+
+const emptyPathMap = new Map<string, string>()
+const emptySharedMap = new Map<string, OberonSharedComponentRecord>()
+
+function useReleaseComponentCatalog() {
+  const pages = usePagePathMap()
+  const shared = useSharedComponentMap()
+  return {
+    isPending: pages.isPending || shared.isPending,
+    catalog: {
+      pathsByKey: pages.data ?? emptyPathMap,
+      sharedByKey: shared.data ?? emptySharedMap,
+    },
+  }
 }
 
 function resolveReleaseEntryTarget(componentKey: string, catalog: ReleaseComponentCatalog) {
@@ -35,26 +51,7 @@ function resolveReleaseEntryTarget(componentKey: string, catalog: ReleaseCompone
 }
 
 function useReleaseActions(release: OberonRelease) {
-  const refresh = useRefresh(rpc.releases.key())
-  const refreshPublished = useRefresh(
-    rpc.releases.key(),
-    rpc.pages.key(),
-    rpc.components.key(),
-    rpc.revisions.key(),
-  )
-  const unstage = useMutation(
-    rpc.releases.unstage.mutationOptions({ onSuccess: refresh, onError: reportError }),
-  )
-  const publish = useMutation(
-    rpc.releases.publish.mutationOptions({
-      onSuccess: () => {
-        toast({ title: "Successfully published release " + release.title })
-        return refreshPublished()
-      },
-      onError: reportError,
-    }),
-  )
-  const remove = useMutation(rpc.releases.delete.mutationOptions({ onSuccess: refresh }))
+  const { unstage, publish, remove } = useReleaseMutations(release.title)
   return {
     isPending: unstage.isPending || publish.isPending || remove.isPending,
     handleRemoveEntry: (componentKey: string) => unstage.mutate({ id: release.id, componentKey }),
@@ -63,15 +60,77 @@ function useReleaseActions(release: OberonRelease) {
   }
 }
 
-export function OpenReleaseRow({
-  canWrite,
-  release,
-  catalog,
+function OpenReleaseEntries({
+  entries,
+  releaseTitle,
+  isPending,
+  onRemoveEntry,
 }: {
-  release: OberonRelease
-  catalog: ReleaseComponentCatalog
-  canWrite: boolean
+  entries: string[]
+  releaseTitle: string
+  isPending: boolean
+  onRemoveEntry: (componentKey: string) => void
 }) {
+  const canWrite = useCan({ action: "releases", permission: "write" })
+  const { isPending: isLoadingCatalog, catalog } = useReleaseComponentCatalog()
+  if (isLoadingCatalog) return <Spinner />
+
+  return (
+    <ul className="not-prose m-0 list-none space-y-1 p-0">
+      {entries.map((componentKey) => {
+        const target = resolveReleaseEntryTarget(componentKey, catalog)
+        return (
+          <li key={componentKey} className="flex items-center justify-between gap-2 text-sm">
+            {target.editHref ? (
+              <Link
+                className={buttonVariants({
+                  variant: "ghost",
+                  size: "link",
+                  className: "no-underline",
+                })}
+                href={target.editHref}
+                prefetch={false}
+              >
+                {target.label}
+              </Link>
+            ) : (
+              <span className="text-muted-foreground">{target.label}</span>
+            )}
+            <div className="flex items-center gap-1">
+              {target.editHref && (
+                <Link
+                  className={buttonVariants({
+                    variant: "outline",
+                    size: "sm",
+                    className: "no-underline",
+                  })}
+                  href={target.editHref}
+                  prefetch={false}
+                >
+                  Edit
+                </Link>
+              )}
+              {canWrite && (
+                <Button
+                  aria-label={`Remove ${target.label} from ${releaseTitle}`}
+                  size="sm"
+                  variant="ghost"
+                  disabled={isPending}
+                  onClick={() => onRemoveEntry(componentKey)}
+                >
+                  Remove
+                </Button>
+              )}
+            </div>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+export function OpenReleaseRow({ release }: { release: OberonRelease }) {
+  const canWrite = useCan({ action: "releases", permission: "write" })
   const { isPending, handleRemoveEntry, handlePublishRelease, handleDeleteRelease } =
     useReleaseActions(release)
 
@@ -123,56 +182,12 @@ export function OpenReleaseRow({
       )}
       <div className="col-span-4 pb-3 pl-4">
         {entries.length > 0 ? (
-          <ul className="not-prose m-0 list-none space-y-1 p-0">
-            {entries.map((componentKey) => {
-              const target = resolveReleaseEntryTarget(componentKey, catalog)
-              return (
-                <li key={componentKey} className="flex items-center justify-between gap-2 text-sm">
-                  {target.editHref ? (
-                    <Link
-                      className={buttonVariants({
-                        variant: "ghost",
-                        size: "link",
-                        className: "no-underline",
-                      })}
-                      href={target.editHref}
-                      prefetch={false}
-                    >
-                      {target.label}
-                    </Link>
-                  ) : (
-                    <span className="text-muted-foreground">{target.label}</span>
-                  )}
-                  <div className="flex items-center gap-1">
-                    {target.editHref && (
-                      <Link
-                        className={buttonVariants({
-                          variant: "outline",
-                          size: "sm",
-                          className: "no-underline",
-                        })}
-                        href={target.editHref}
-                        prefetch={false}
-                      >
-                        Edit
-                      </Link>
-                    )}
-                    {canWrite && (
-                      <Button
-                        aria-label={`Remove ${target.label} from ${release.title}`}
-                        size="sm"
-                        variant="ghost"
-                        disabled={isPending}
-                        onClick={() => handleRemoveEntry(componentKey)}
-                      >
-                        Remove
-                      </Button>
-                    )}
-                  </div>
-                </li>
-              )
-            })}
-          </ul>
+          <OpenReleaseEntries
+            entries={entries}
+            releaseTitle={release.title}
+            isPending={isPending}
+            onRemoveEntry={handleRemoveEntry}
+          />
         ) : (
           <p className="m-0 text-xs text-muted-foreground">
             No changes staged yet. Open a Page or Custom component and click Stage to add it.
@@ -183,13 +198,35 @@ export function OpenReleaseRow({
   )
 }
 
-export function PublishedReleaseRow({
-  release,
-  catalog,
-}: {
-  release: OberonRelease
-  catalog: ReleaseComponentCatalog
-}) {
+function PublishedReleaseEntries({ entries }: { entries: string[] }) {
+  const { isPending, catalog } = useReleaseComponentCatalog()
+  if (isPending) return <Spinner />
+
+  return (
+    <ul className="not-prose m-0 list-none space-y-1 p-0 pl-4">
+      {entries.map((componentKey) => {
+        const target = resolveReleaseEntryTarget(componentKey, catalog)
+        return (
+          <li key={componentKey} className="text-sm">
+            {target.editHref ? (
+              <Link
+                className="text-muted-foreground no-underline hover:underline"
+                href={target.editHref}
+                prefetch={false}
+              >
+                {target.label}
+              </Link>
+            ) : (
+              <span>{target.label}</span>
+            )}
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+export function PublishedReleaseRow({ release }: { release: OberonRelease }) {
   const entries = Object.keys(release.entries)
 
   return (
@@ -201,28 +238,7 @@ export function PublishedReleaseRow({
           {release.publishedBy}
         </span>
       </div>
-      {entries.length > 0 && (
-        <ul className="not-prose m-0 list-none space-y-1 p-0 pl-4">
-          {entries.map((componentKey) => {
-            const target = resolveReleaseEntryTarget(componentKey, catalog)
-            return (
-              <li key={componentKey} className="text-sm">
-                {target.editHref ? (
-                  <Link
-                    className="text-muted-foreground no-underline hover:underline"
-                    href={target.editHref}
-                    prefetch={false}
-                  >
-                    {target.label}
-                  </Link>
-                ) : (
-                  <span>{target.label}</span>
-                )}
-              </li>
-            )
-          })}
-        </ul>
-      )}
+      {entries.length > 0 && <PublishedReleaseEntries entries={entries} />}
     </div>
   )
 }
